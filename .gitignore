@@ -1,9 +1,26 @@
-json_datas.pkl
-*.log
-course/
+# Python
 __pycache__/
-build
-dist
-*.egg-info
+*.py[cod]
+*.egg-info/
+.venv/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.pyright/
+
+# Build artifacts
+build/
+dist/
+
+# Runtime state. Never commit these: a saved session grants full access to the
+# academic account, and a captured payload identifies the student.
+local-state/
+state/
+logs/
+*.log
+config.toml
 courses.json
 headers.json
+# Playwright traces contain screenshots of a signed-in session.
+*.zip

@@ -1,6 +1,0 @@
-build
-*.egg-info
-__pycache__
-*_cookies.pkl
-dist
-distribution.txt
