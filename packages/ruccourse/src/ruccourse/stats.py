@@ -1,0 +1,82 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from timeit import default_timer as timer
+
+from .models import SelectionResult
+
+
+def _no_names() -> set[str]:
+    return set()
+
+
+def _no_totals() -> dict[str, CourseCounter]:
+    return {}
+
+
+@dataclass(slots=True)
+class CourseCounter:
+    total: int = 0
+    rejected: int = 0
+
+
+@dataclass(slots=True)
+class RunStats:
+    """Local, in-memory counters. Nothing here ever leaves the machine."""
+
+    started_at: float = field(default_factory=timer)
+    total_requests: int = 0
+    interval_requests: int = 0
+    interval_rejected: int = 0
+    course_info: dict[str, CourseCounter] = field(default_factory=lambda: {})
+    resolved: set[str] = field(default_factory=_no_names)
+    # Cumulative, never reset between rounds -- what the dashboard shows.
+    course_totals: dict[str, CourseCounter] = field(default_factory=_no_totals)
+    last_status: dict[str, str] = field(default_factory=lambda: {})
+
+    def reset_interval(self, course_names: list[str]) -> None:
+        self.started_at = timer()
+        self.interval_requests = 0
+        self.interval_rejected = 0
+        self.course_info = {name: CourseCounter() for name in course_names}
+
+    def record(self, result: SelectionResult) -> None:
+        self.total_requests += 1
+        self.interval_requests += 1
+        total = self.course_totals.setdefault(result.course_name, CourseCounter())
+        total.total += 1
+        if result.rejected:
+            total.rejected += 1
+        self.last_status[result.course_name] = result.status
+        if result.terminal:
+            self.resolved.add(result.course_name)
+        if result.course_name in self.resolved:
+            # Late replies for a course that is already done must not resurrect
+            # it in course_info, or rates() reports on a course we stopped
+            # requesting and warns about a rate that is meant to be zero.
+            self.course_info.pop(result.course_name, None)
+            return
+        counter = self.course_info.setdefault(result.course_name, CourseCounter())
+        counter.total += 1
+        if result.rejected:
+            self.interval_rejected += 1
+            counter.rejected += 1
+
+    def rates(self) -> tuple[float, float, float, float]:
+        """Return (requests/s, accepted/s, rejected ratio, slowest course/s)."""
+        elapsed = max(timer() - self.started_at, 0.001)
+        reqs = self.interval_requests / elapsed
+        true_reqs = (self.interval_requests - self.interval_rejected) / elapsed
+        reject_ratio = (
+            self.interval_rejected / self.interval_requests
+            if self.interval_requests
+            else 0
+        )
+        worst_reqs = float("inf")
+        for counter in self.course_info.values():
+            if counter.total:
+                worst_reqs = min(
+                    worst_reqs,
+                    (counter.total - counter.rejected) / elapsed,
+                )
+        return reqs, true_reqs, reject_ratio, worst_reqs

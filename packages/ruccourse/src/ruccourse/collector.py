@@ -1,0 +1,142 @@
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any, cast
+
+import typer
+from playwright.async_api import Browser, Playwright, Request, async_playwright
+from playwright.async_api import Error as PlaywrightError
+from rich.console import Console
+from ruclogin import LoginSession
+from ruclogin.paths import LoginPaths
+from ruclogin.settings import load_settings as load_login_settings
+
+from .models import course_name, filter_headers
+from .paths import CoursePaths
+
+COURSE_CENTER_URL = "https://jw.ruc.edu.cn/Njw2017/index.html"
+SAVE_ENDPOINT = "saveStuXkByRmdx"
+
+
+def parse_selection_request(
+    url: str,
+    post_data: str | None,
+    headers: Mapping[str, str],
+) -> tuple[dict[str, Any], dict[str, str]] | None:
+    """Extract (payload, headers) from a request, or None if it is not one.
+
+    Split out from the Playwright callback so the matching and parsing rules
+    can be tested without driving a browser.
+    """
+    if SAVE_ENDPOINT not in url or not post_data:
+        return None
+    try:
+        body = cast(object, json.loads(post_data))
+    except ValueError:
+        return None
+    if not isinstance(body, dict):
+        return None
+    body_map = cast(Mapping[object, Any], body)
+    payload = {str(key): value for key, value in body_map.items()}
+    return payload, filter_headers(headers)
+
+
+@dataclass(slots=True)
+class CourseCollector:
+    """Accumulates the selection requests seen while the user clicks."""
+
+    console: Console = field(default_factory=Console)
+    payloads: list[dict[str, Any]] = field(default_factory=lambda: [])
+    headers: dict[str, str] = field(default_factory=lambda: {})
+
+    def offer(
+        self,
+        url: str,
+        post_data: str | None,
+        headers: Mapping[str, str],
+    ) -> bool:
+        parsed = parse_selection_request(url, post_data, headers)
+        if parsed is None:
+            return False
+        payload, allowed_headers = parsed
+        self.payloads.append(payload)
+        self.headers = allowed_headers
+        # Immediate feedback: without it you only learn a click was missed
+        # after finishing, and have to redo the whole session.
+        self.console.print(f"  [green]captured[/green] {course_name(payload)}")
+        return True
+
+
+async def _launch_browser(
+    playwright: Playwright,
+    paths: LoginPaths,
+    console: Console,
+) -> Browser:
+    """Honour the browser chosen for `ruclogin login`, falling back gracefully."""
+    channel = load_login_settings(paths).browser
+    if channel not in {"chrome", "msedge"}:
+        return await playwright.chromium.launch(headless=False)
+    try:
+        return await playwright.chromium.launch(headless=False, channel=channel)
+    except PlaywrightError:
+        console.print(
+            f"Browser channel {channel!r} is unavailable; "
+            "falling back to Playwright's bundled Chromium."
+        )
+        return await playwright.chromium.launch(headless=False)
+
+
+async def collect_courses_async(
+    *,
+    paths: CoursePaths | None = None,
+    trace: bool = False,
+) -> list[dict[str, Any]]:
+    paths = paths or CoursePaths.create()
+    paths.ensure()
+    console = Console()
+    login = LoginSession(paths=paths.login_paths)
+    await login.get_cookies(cache=True, domain="jw")
+    state_path = paths.login_paths.storage_state_path("jw")
+    collector = CourseCollector(console=console)
+
+    def on_request(request: Request) -> None:
+        collector.offer(request.url, request.post_data, request.headers)
+
+    async with async_playwright() as playwright:
+        browser = await _launch_browser(playwright, paths.login_paths, console)
+        context = await browser.new_context(storage_state=str(state_path))
+        trace_path = paths.log_dir / "ruccourse-collect-trace.zip"
+        if trace:
+            await context.tracing.start(screenshots=True, snapshots=True, sources=True)
+        context.on("request", on_request)
+        page = await context.new_page()
+        await page.goto(COURSE_CENTER_URL, wait_until="domcontentloaded")
+        console.print(
+            "[bold]Open the course selection page and click each course you want "
+            "exactly once.[/bold]\n"
+            "Every captured course is listed below as you click. Only the request "
+            "payload and the headers needed to replay it are saved -- no "
+            "credentials."
+        )
+        await asyncio.to_thread(input, "Press Enter when you are done...")
+        if trace:
+            await context.tracing.stop(path=str(trace_path))
+            console.print(f"Playwright trace saved to {trace_path}")
+        await browser.close()
+    # Validate before writing: otherwise a run that captured nothing would
+    # truncate an existing courses.json to [].
+    if not collector.payloads:
+        raise typer.BadParameter(
+            "No course selection request was captured -- make sure you clicked the "
+            f"selection button itself. Left unchanged: {paths.courses_file}"
+        )
+    with paths.courses_file.open("w", encoding="utf-8") as file:
+        json.dump(collector.payloads, file, ensure_ascii=False, indent=2)
+    with paths.headers_file.open("w", encoding="utf-8") as file:
+        json.dump(collector.headers, file, ensure_ascii=False, indent=2)
+    names = ", ".join(course_name(payload) for payload in collector.payloads)
+    console.print(f"Captured {len(collector.payloads)} course(s): {names}")
+    return collector.payloads

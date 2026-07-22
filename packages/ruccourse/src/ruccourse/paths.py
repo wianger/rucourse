@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from platformdirs import user_config_path, user_data_path, user_log_path
+from ruclogin.paths import LoginPaths
+
+APP_NAME = "ruccourse"
+APP_AUTHOR = "RUC"
+
+
+@dataclass(frozen=True, slots=True)
+class CoursePaths:
+    config_dir: Path
+    data_dir: Path
+    log_dir: Path
+    login_paths: LoginPaths
+
+    @classmethod
+    def create(cls, config_dir: str | Path | None = None) -> CoursePaths:
+        if config_dir is not None:
+            base = Path(config_dir).expanduser()
+            return cls(
+                config_dir=base,
+                data_dir=base / "data",
+                log_dir=base / "logs",
+                login_paths=LoginPaths.create(base / "login"),
+            )
+        return cls(
+            config_dir=user_config_path(APP_NAME, APP_AUTHOR),
+            data_dir=user_data_path(APP_NAME, APP_AUTHOR),
+            log_dir=user_log_path(APP_NAME, APP_AUTHOR),
+            login_paths=LoginPaths.create(),
+        )
+
+    @property
+    def config_file(self) -> Path:
+        return self.config_dir / "config.toml"
+
+    @property
+    def courses_file(self) -> Path:
+        return self.data_dir / "courses.json"
+
+    @property
+    def headers_file(self) -> Path:
+        return self.data_dir / "headers.json"
+
+    @property
+    def log_file(self) -> Path:
+        return self.log_dir / "ruccourse.log"
+
+    @property
+    def package_ring_file(self) -> Path:
+        return Path(__file__).with_name("ring.wav")
+
+    def ensure(self) -> None:
+        for path in [self.config_dir, self.data_dir, self.log_dir]:
+            path.mkdir(parents=True, exist_ok=True)
+        self.login_paths.ensure()
