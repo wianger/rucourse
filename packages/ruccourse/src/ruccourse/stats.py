@@ -48,14 +48,15 @@ class RunStats:
         total.total += 1
         if result.rejected:
             total.rejected += 1
-        self.last_status[result.course_name] = result.status
         if result.course_name in self.resolved:
             # A reply for a course that was already done is not part of the work
             # this interval is doing; counting it pads the rate denominators and
             # resurrects the course in course_info, where rates() would then
-            # report on something we stopped requesting.
+            # report on something we stopped requesting. Its status is settled
+            # too -- a late "no seats" must not relabel a course we won.
             self.course_info.pop(result.course_name, None)
             return
+        self.last_status[result.course_name] = result.status
         self.interval_requests += 1
         if result.terminal:
             self.resolved.add(result.course_name)

@@ -13,6 +13,7 @@ REJECT_ERROR_CODES = {
 }
 FULL_ERROR_CODE = "eywxt.save.stuLimit.error"
 TRANSPORT_ERROR_PREFIX = "transport_error:"
+SERVER_ERROR_PREFIX = "server_error:"
 HEADER_ALLOWLIST = {
     "Accept",
     "Accept-Language",
@@ -66,16 +67,19 @@ def filter_headers(headers: Mapping[str, str]) -> dict[str, str]:
     return {key: value for key, value in headers.items() if key in HEADER_ALLOWLIST}
 
 
-def classify_result(
-    payload: Mapping[str, Any],
+def _classify_failed_request(
+    name: str,
+    error_code: str,
     result: dict[str, Any],
-) -> SelectionResult:
-    error_code = str(result.get("errorCode", "unknown"))
-    name = course_name(payload)
+) -> SelectionResult | None:
+    """Handle the codes this client synthesises, or None for a real response.
+
+    The distinction that matters: a transport failure never reached the
+    academic system, while an HTTP status came from it. Reporting the first as
+    a server-side rejection blames the university for a local network problem
+    and sends the user tuning the wrong knob.
+    """
     if error_code.startswith(TRANSPORT_ERROR_PREFIX):
-        # Our own code for "the request never got there". Reporting it as a
-        # server-side rejection blames the academic system for a local network
-        # problem, and sends the user tuning the wrong knob.
         detail = error_code.removeprefix(TRANSPORT_ERROR_PREFIX)
         return SelectionResult(
             course_name=name,
@@ -88,6 +92,30 @@ def classify_result(
             status=f"network: {detail}",
             transport=True,
         )
+    if error_code.startswith(SERVER_ERROR_PREFIX):
+        status = error_code.removeprefix(SERVER_ERROR_PREFIX)
+        return SelectionResult(
+            course_name=name,
+            error_code=error_code,
+            response=result,
+            terminal=False,
+            selected=False,
+            rejected=True,
+            message=f"{name} was refused with HTTP {status}",
+            status=f"HTTP {status}",
+        )
+    return None
+
+
+def classify_result(
+    payload: Mapping[str, Any],
+    result: dict[str, Any],
+) -> SelectionResult:
+    error_code = str(result.get("errorCode", "unknown"))
+    name = course_name(payload)
+    local = _classify_failed_request(name, error_code, result)
+    if local is not None:
+        return local
     if error_code == "success":
         return SelectionResult(
             course_name=name,

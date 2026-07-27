@@ -8,7 +8,13 @@ from typing import Any, cast
 import httpx
 
 from .clock import ServerClock
-from .models import SelectionResult, classify_result, filter_headers
+from .models import (
+    SERVER_ERROR_PREFIX,
+    TRANSPORT_ERROR_PREFIX,
+    SelectionResult,
+    classify_result,
+    filter_headers,
+)
 from .settings import CourseSettings
 
 SELECTION_URL = (
@@ -170,7 +176,18 @@ class CourseClient:
                     break
                 if attempt < attempts - 1:
                     await asyncio.sleep(0.2 * 2**attempt)
-        return classify_result(
-            payload,
-            {"errorCode": f"transport_error:{type(last_error).__name__}"},
-        )
+        return classify_result(payload, {"errorCode": _failure_code(last_error)})
+
+
+def _failure_code(error: Exception | None) -> str:
+    """Name the failure without claiming more than we know.
+
+    A status code or an unreadable body came *from* the server; only a
+    transport error means the request never got there, and the run reports
+    those two very differently.
+    """
+    if isinstance(error, httpx.HTTPStatusError):
+        return f"{SERVER_ERROR_PREFIX}{error.response.status_code}"
+    if isinstance(error, ValueError):
+        return "invalid_json"
+    return f"{TRANSPORT_ERROR_PREFIX}{type(error).__name__}"

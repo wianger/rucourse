@@ -42,6 +42,16 @@ def test_transport_failures_are_not_blamed_on_the_server() -> None:
     assert result.status == "network: ConnectTimeout"
 
 
+def test_an_http_status_is_not_reported_as_a_transport_failure() -> None:
+    """It reached the server; saying otherwise sends the user to check the wifi."""
+    result = classify_result(
+        {"ktmc_name": "Test Course"}, {"errorCode": "server_error:503"}
+    )
+    assert result.transport is False
+    assert result.rejected is True
+    assert result.status == "HTTP 503"
+
+
 def test_a_server_error_code_is_not_mistaken_for_a_transport_failure() -> None:
     result = classify_result(
         {"ktmc_name": "Test Course"}, {"errorCode": "服务器繁忙，请稍后再试！"}
@@ -59,6 +69,18 @@ def test_stats_count_transport_losses_separately() -> None:
 
     assert stats.interval_rejected == 2
     assert stats.interval_transport == 1
+
+
+def test_a_late_reply_cannot_relabel_a_course_that_was_won() -> None:
+    """The table would end the run showing "no seats" for a course you got."""
+    stats = RunStats()
+    stats.reset_interval(["Test Course"])
+    payload = {"ktmc_name": "Test Course"}
+    stats.record(classify_result(payload, {"errorCode": "success"}))
+    stats.record(classify_result(payload, {"errorCode": "eywxt.save.stuLimit.error"}))
+    stats.record(classify_result(payload, {"errorCode": "transport_error:ReadTimeout"}))
+
+    assert stats.last_status["Test Course"] == "selected"
 
 
 def test_stats_ignore_late_replies_for_a_resolved_course() -> None:

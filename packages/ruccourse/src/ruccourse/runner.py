@@ -20,7 +20,12 @@ from .courses import (
     semester_label,
     validate_courses,
 )
-from .models import REJECT_ERROR_CODES, SelectionResult, course_name
+from .models import (
+    REJECT_ERROR_CODES,
+    SERVER_ERROR_PREFIX,
+    SelectionResult,
+    course_name,
+)
 from .paths import CoursePaths
 from .player import Player
 from .settings import CourseSettings, load_settings
@@ -266,6 +271,13 @@ class CourseRunner:
     def _past_deadline(self) -> bool:
         return self.deadline is not None and datetime.now() >= self.deadline
 
+    def _capped_wait(self, wait_seconds: float) -> float:
+        """Never idle past the stop time -- `--until 08:00` means 08:00."""
+        if self.deadline is None:
+            return wait_seconds
+        left = (self.deadline - datetime.now()).total_seconds()
+        return min(wait_seconds, max(left, 0.0))
+
     def _next_course(self, courses: list[dict[str, Any]]) -> dict[str, Any]:
         """Pick the course to aim the next request at.
 
@@ -279,7 +291,11 @@ class CourseRunner:
 
         def cost(item: dict[str, Any]) -> float:
             position = self._priority.get(course_name(item), 0)
-            return self._launched[course_name(item)] * weight**position
+            # Dividing, not multiplying: the cost of a lower choice has to grow
+            # *faster* for it to be picked less often. Multiplying gave the
+            # bottom of the list the larger share -- exactly backwards, and
+            # invisible at the default weight of 1.
+            return self._launched[course_name(item)] / weight**position
 
         payload = min(courses, key=cost)
         self._launched[course_name(payload)] += 1
@@ -299,7 +315,7 @@ class CourseRunner:
         # it: an in-flight request can take as long as the request timeout to
         # finish, and waiting out a stale figure on top of that sleeps straight
         # through the start of the round.
-        wait_seconds = self.window.wait_seconds()
+        wait_seconds = self._capped_wait(self.window.wait_seconds())
         if wait_seconds > 0:
             self.idle = True
             try:
@@ -335,6 +351,28 @@ class CourseRunner:
         if inflight:
             await asyncio.gather(*list(inflight), return_exceptions=True)
 
+    def _warn_about_new_error_code(self, result: SelectionResult) -> None:
+        """Say something the first time an outcome we do not recognise shows up."""
+        if not result.rejected or result.error_code in self.warned_error_codes:
+            return
+        # A transport failure is our own synthesised code and already reads as
+        # "network: ..." in the table; warning about it as an unrecognised
+        # server response points the finger in the wrong direction.
+        if result.transport:
+            return
+        self.warned_error_codes.add(result.error_code)
+        if result.error_code.startswith(SERVER_ERROR_PREFIX):
+            LOGGER.warning(
+                "The academic system refused the request with %s.", result.status
+            )
+            return
+        LOGGER.warning(
+            "Unknown errorCode %r; counting it as a server-side rejection. "
+            "Full response: %s",
+            result.error_code,
+            result.response,
+        )
+
     def _handle_result(
         self,
         result: SelectionResult,
@@ -342,21 +380,7 @@ class CourseRunner:
         courses: list[dict[str, Any]],
     ) -> None:
         self.stats.record(result)
-        if (
-            result.rejected
-            # A transport failure is our own synthesised code, not something
-            # the academic system said; warning about it as an unknown server
-            # response points the finger in the wrong direction.
-            and not result.transport
-            and result.error_code not in self.warned_error_codes
-        ):
-            self.warned_error_codes.add(result.error_code)
-            LOGGER.warning(
-                "Unknown errorCode %r; counting it as a server-side rejection. "
-                "Full response: %s",
-                result.error_code,
-                result.response,
-            )
+        self._warn_about_new_error_code(result)
         if not result.terminal:
             return
         # Several requests for one course can be in flight at once; only the one
@@ -500,9 +524,19 @@ class CourseRunner:
             LOGGER.warning("Session check did not complete; keeping the session.")
         elif not check.valid:
             LOGGER.warning("Cookies expired; re-authenticating.")
-            # The sign-in prompt and the live table fight over the terminal,
-            # and the instructions are what the user needs to read right then.
-            with self.dashboard.paused():
-                cookies = await self.login_session.get_cookies(cache=False, domain="jw")
+            try:
+                # The sign-in prompt and the live table fight over the terminal,
+                # and the instructions are what the user needs to read right then.
+                with self.dashboard.paused():
+                    cookies = await self.login_session.get_cookies(
+                        cache=False, domain="jw"
+                    )
+            except (TimeoutError, RuntimeError, OSError) as exc:
+                # Nobody was at the keyboard to finish the sign-in, or the
+                # browser would not start. Losing the whole run over that is
+                # worse than carrying on: the next check is seconds away, and
+                # an unattended run is exactly when this happens.
+                LOGGER.warning("Re-authentication failed (%s); still trying.", exc)
+                return
         # The client must be handed the fresh cookies, or re-authenticating is a no-op.
         client.update_cookies(cookies)

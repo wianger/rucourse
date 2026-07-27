@@ -5,7 +5,7 @@ from collections.abc import Coroutine
 from datetime import datetime, timedelta
 from importlib.util import find_spec
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 
 import typer
 from rich.console import Console
@@ -37,6 +37,23 @@ courses_app = typer.Typer(
 app.add_typer(courses_app, name="courses")
 
 
+# Failures a user can act on: a missing course list, an expired session, a
+# network that is down. Not bugs.
+EXPECTED_FAILURES = (ValueError, RuntimeError, TimeoutError, OSError)
+
+
+def _expected_messages(exc: BaseException) -> list[str]:
+    """Messages from *exc*, flattening exception groups; empty if unexpected."""
+    if isinstance(exc, BaseExceptionGroup):
+        group = cast(BaseExceptionGroup[BaseException], exc)
+        return [
+            message
+            for nested in group.exceptions
+            for message in _expected_messages(nested)
+        ]
+    return [str(exc)] if isinstance(exc, EXPECTED_FAILURES) else []
+
+
 def _run_async(coro: Coroutine[Any, Any, object]) -> None:
     """Run *coro*, turning expected failures into a one-line message.
 
@@ -50,8 +67,16 @@ def _run_async(coro: Coroutine[Any, Any, object]) -> None:
         # a traceback the user did not ask for.
         console.print("\nInterrupted.")
         raise typer.Exit(130) from None
-    except (ValueError, RuntimeError) as exc:
-        console.print(f"[red]{exc}[/red]")
+    except (BaseExceptionGroup, *EXPECTED_FAILURES) as exc:
+        # Groups are unwrapped because a failure inside the run's TaskGroup
+        # arrives wrapped, and a plain `except RuntimeError` walks straight past
+        # it into a traceback. Anything unexpected still raises: that is a bug,
+        # and hiding it behind a tidy one-line message helps nobody.
+        messages = _expected_messages(exc)
+        if not messages:
+            raise
+        for message in messages:
+            console.print(f"[red]{message}[/red]")
         raise typer.Exit(1) from None
 
 

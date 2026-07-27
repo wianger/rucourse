@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Mapping
+from datetime import datetime, timedelta
 from pathlib import Path
 from timeit import default_timer as timer
 from typing import Any, cast
@@ -213,6 +214,68 @@ def test_rotation_stays_fair_when_a_course_is_removed(tmp_path: Path) -> None:
     ]
 
     assert picked == ["course-1", "course-2", "course-1", "course-2"]
+
+
+def test_priority_weight_favours_the_top_of_the_list(tmp_path: Path) -> None:
+    """Multiplying instead of dividing gave the bottom of the list more requests.
+
+    Invisible at the default weight of 1, which is why it shipped.
+    """
+    runner = _runner(tmp_path, priority_weight=0.5)
+    courses = _courses(2)
+    runner._priority = {"course-0": 0, "course-1": 1}  # pyright: ignore[reportPrivateUsage]
+
+    picked = [
+        course_name(runner._next_course(courses))  # pyright: ignore[reportPrivateUsage]
+        for _ in range(60)
+    ]
+
+    assert picked.count("course-0") == 2 * picked.count("course-1")
+
+
+def test_priority_weight_of_one_shares_requests_equally(tmp_path: Path) -> None:
+    runner = _runner(tmp_path, priority_weight=1.0)
+    courses = _courses(2)
+    runner._priority = {"course-0": 0, "course-1": 1}  # pyright: ignore[reportPrivateUsage]
+
+    picked = [
+        course_name(runner._next_course(courses))  # pyright: ignore[reportPrivateUsage]
+        for _ in range(60)
+    ]
+
+    assert picked.count("course-0") == picked.count("course-1")
+
+
+async def test_a_failed_relogin_does_not_end_the_run(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Nobody is at the keyboard at 3am; losing the whole run is the worse loss."""
+    runner = _runner(tmp_path)
+    monkeypatch.setattr(runner_module, "check_cookies_detailed", _always_invalid)
+
+    class RefusingSession(StubLoginSession):
+        async def get_cookies(self, **kwargs: Any) -> Any:
+            if not kwargs.get("cache", True):
+                raise TimeoutError("nobody signed in")
+            return dict(self.cookies)
+
+    monkeypatch.setattr(runner, "login_session", RefusingSession({"SESSION": "s"}))
+
+    # Must not raise: the next check is seconds away.
+    await runner._refresh_cookies(cast(CourseClient, StubClient()))  # pyright: ignore[reportPrivateUsage]
+
+
+def test_deadline_caps_the_idle(tmp_path: Path) -> None:
+    """--until 08:00 means 08:00, not the next round opening after it."""
+    runner = _runner(tmp_path)
+    assert runner._capped_wait(240) == 240  # pyright: ignore[reportPrivateUsage]
+
+    runner.deadline = datetime.now() + timedelta(seconds=30)
+    assert 25 <= runner._capped_wait(240) <= 30  # pyright: ignore[reportPrivateUsage]
+
+    runner.deadline = datetime.now() - timedelta(seconds=1)
+    assert runner._capped_wait(240) == 0  # pyright: ignore[reportPrivateUsage]
 
 
 def test_handle_result_announces_a_course_once(tmp_path: Path) -> None:

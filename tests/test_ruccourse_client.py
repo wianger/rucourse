@@ -114,6 +114,39 @@ async def test_a_connect_timeout_is_not_retried(httpx_mock: HTTPXMock) -> None:
     assert result.status == "network: ConnectTimeout"
 
 
+async def test_an_http_error_is_reported_as_the_server_refusing(
+    httpx_mock: HTTPXMock,
+) -> None:
+    """A 503 came from the server; calling it a transport failure blames the wifi."""
+    httpx_mock.add_response(method="POST", status_code=503, is_reusable=True)
+    settings = CourseSettings(max_request_retries=0)
+    async with CourseClient(
+        cookies={"SESSION": "s", "token": "t"},
+        headers={"User-Agent": "ua"},
+        settings=settings,
+    ) as client:
+        result = await client.select({"ktmc_name": "Test Course"})
+
+    assert result.transport is False
+    assert result.status == "HTTP 503"
+
+
+async def test_an_unreadable_body_is_not_a_transport_failure(
+    httpx_mock: HTTPXMock,
+) -> None:
+    httpx_mock.add_response(method="POST", text="<html>maintenance</html>")
+    settings = CourseSettings(max_request_retries=0)
+    async with CourseClient(
+        cookies={"SESSION": "s", "token": "t"},
+        headers={"User-Agent": "ua"},
+        settings=settings,
+    ) as client:
+        result = await client.select({"ktmc_name": "Test Course"})
+
+    assert result.transport is False
+    assert result.error_code == "invalid_json"
+
+
 async def test_a_read_timeout_is_still_retried(httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_exception(httpx.ReadTimeout("slow"))
     httpx_mock.add_response(method="POST", json={"errorCode": "success"})
