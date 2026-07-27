@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import datetime
 from types import TracebackType
 from typing import Any
@@ -50,6 +52,18 @@ class RunDashboard:
             self._live.__enter__()
         return self
 
+    @contextmanager
+    def paused(self) -> Generator[None]:
+        """Yield the terminal to something else -- a sign-in prompt, say."""
+        live = self._live
+        if live is not None:
+            live.stop()
+        try:
+            yield
+        finally:
+            if live is not None:
+                live.start(refresh=True)
+
     def __exit__(
         self,
         exc_type: type[BaseException] | None,
@@ -68,13 +82,14 @@ class RunDashboard:
         elapsed: float,
         rate: float,
         idle_until: datetime | None,
+        clock_offset: float = 0.0,
     ) -> None:
         if self._live is None:
             return
         self._frame = (self._frame + 1) % len(SPINNER_FRAMES)
         self._live.update(
             Group(
-                self._header(stats, elapsed, rate, idle_until),
+                self._header(stats, elapsed, rate, idle_until, clock_offset),
                 self._table(stats, courses),
             )
         )
@@ -85,7 +100,10 @@ class RunDashboard:
         elapsed: float,
         rate: float,
         idle_until: datetime | None,
+        clock_offset: float,
     ) -> RenderableType:
+        # Only worth the width once it is big enough to move the window.
+        skew = f" · clock {clock_offset:+.1f}s" if abs(clock_offset) >= 0.5 else ""
         if idle_until is not None:
             remaining = max(0, int((idle_until - datetime.now()).total_seconds()))
             return Text.assemble(
@@ -93,6 +111,7 @@ class RunDashboard:
                 ("Idle", "yellow"),
                 f" until {idle_until.strftime('%H:%M:%S')} ({remaining}s) · ",
                 f"{stats.total_requests} requests in {format_duration(elapsed)}",
+                skew,
             )
         sent, accepted, _reject_ratio, _worst = stats.rates()
         return Text.assemble(
@@ -100,6 +119,7 @@ class RunDashboard:
             (f"{sent:.1f} req/s", "bold"),
             f" sent · {accepted:.1f} accepted · target {rate:.1f} · ",
             f"{stats.total_requests} requests in {format_duration(elapsed)}",
+            skew,
         )
 
     def _table(self, stats: RunStats, courses: list[dict[str, Any]]) -> Table:

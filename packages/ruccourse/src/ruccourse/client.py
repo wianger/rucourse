@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Mapping
 from typing import Any, cast
 
 import httpx
 
+from .clock import ServerClock
 from .models import SelectionResult, classify_result, filter_headers
 from .settings import CourseSettings
 
@@ -19,6 +21,10 @@ SELECTION_PARAMS = {
         "jw.xsd.courseCenter.controller.StuCourseCenterController.saveStuXkByRmdx"
     ),
 }
+WARMUP_URL = "https://jw.ruc.edu.cn/"
+# Long enough that connections opened just before a round survive to the start
+# of it and last through it. httpx's 5s default drops them while we wait.
+KEEPALIVE_EXPIRY_SECONDS = 120.0
 
 
 class CourseClient:
@@ -28,10 +34,12 @@ class CourseClient:
         cookies: Mapping[str, str],
         headers: Mapping[str, str],
         settings: CourseSettings,
+        clock: ServerClock | None = None,
     ) -> None:
         self.cookies = dict(cookies)
         self.headers = filter_headers(headers)
         self.settings = settings
+        self.clock = clock or ServerClock()
         self._client: httpx.AsyncClient | None = None
 
     async def __aenter__(self) -> CourseClient:
@@ -42,9 +50,60 @@ class CourseClient:
             limits=httpx.Limits(
                 max_connections=self.settings.max_concurrent_requests,
                 max_keepalive_connections=self.settings.max_concurrent_requests,
+                keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
             ),
         )
         return self
+
+    async def warm_up(self) -> int:
+        """Open pooled connections, and return how many answered.
+
+        DNS, TCP and TLS cost seconds on a cold pool -- measured at ~2.4s here.
+        Paying that on the first requests of a round means arriving late for
+        exactly the requests that decide whether a seat is won.
+        """
+        if self._client is None:
+            msg = "CourseClient must be used as an async context manager."
+            raise RuntimeError(msg)
+
+        async def open_one() -> bool:
+            try:
+                await self._request(WARMUP_URL, method="GET")
+            except httpx.HTTPError:
+                return False
+            return True
+
+        # Concurrently, so each one has to open its own connection.
+        results = await asyncio.gather(
+            *[open_one() for _ in range(self.settings.max_concurrent_requests)]
+        )
+        return sum(results)
+
+    async def _request(
+        self,
+        url: str,
+        *,
+        method: str,
+        params: Mapping[str, str] | None = None,
+        headers: Mapping[str, str] | None = None,
+        json: Any = None,
+    ) -> httpx.Response:
+        """Send one request and time it against the server's clock."""
+        assert self._client is not None
+        sent_at = time.time()
+        response = await self._client.request(
+            method,
+            url,
+            params=params,
+            headers=headers,
+            json=json,
+        )
+        self.clock.observe(
+            response.headers.get("date"),
+            sent_at=sent_at,
+            received_at=time.time(),
+        )
+        return response
 
     def update_cookies(self, cookies: Mapping[str, str]) -> None:
         """Adopt cookies from a re-login; otherwise requests keep a stale SESSION."""
@@ -72,8 +131,9 @@ class CourseClient:
         attempts = self.settings.max_request_retries + 1
         for attempt in range(attempts):
             try:
-                response = await self._client.post(
+                response = await self._request(
                     SELECTION_URL,
+                    method="POST",
                     params=SELECTION_PARAMS,
                     json=payload,
                     headers=headers,

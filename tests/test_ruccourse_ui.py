@@ -41,6 +41,25 @@ def test_dashboard_renders_a_row_per_course() -> None:
     assert "1m15s" in output
 
 
+def test_dashboard_yields_the_terminal_while_paused() -> None:
+    """A sign-in prompt has to be readable; the live table must step aside."""
+    buffer = StringIO()
+    with RunDashboard(_console(buffer), enabled=True) as dashboard:
+        dashboard.update(
+            stats=_stats(),
+            courses=[],
+            elapsed=1.0,
+            rate=2.0,
+            idle_until=None,
+        )
+        with dashboard.paused():
+            assert dashboard._live is not None  # pyright: ignore[reportPrivateUsage]
+            assert not dashboard._live.is_started  # pyright: ignore[reportPrivateUsage]
+            dashboard.console.print("sign in here")
+        assert dashboard._live.is_started  # pyright: ignore[reportPrivateUsage]
+    assert "sign in here" in buffer.getvalue()
+
+
 def test_dashboard_shows_the_countdown_while_idle() -> None:
     buffer = StringIO()
     next_run = datetime.now() + timedelta(seconds=90)

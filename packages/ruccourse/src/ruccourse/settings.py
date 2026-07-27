@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import tomli_w
-from pydantic import Field
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .paths import CoursePaths
@@ -16,20 +16,62 @@ class CourseSettings(BaseSettings):
     requests_per_second: float = Field(default=2.0, gt=0)
     enabled_dynamic_requests: bool = False
     log_interval_seconds: float = Field(default=2.0, gt=0)
-    gap: int = Field(default=5, ge=2)
+    gap: int = Field(default=5, ge=2, le=60)
+    # The sending window used to be an accident of two magic numbers. It opens
+    # `round_lead_seconds` before every `gap`-minute mark and stays open for
+    # `round_window_seconds`; the defaults reproduce the old :45-to-:16 window.
+    round_lead_seconds: int = Field(default=15, ge=0)
+    round_window_seconds: int = Field(default=31, gt=0)
+    # 1.0 shares requests equally; below 1 aims more of them at the courses
+    # nearer the top of courses.json. 0.5 gives the first choice twice the
+    # share of the second, four times the third, and so on.
+    priority_weight: float = Field(default=1.0, gt=0, le=1)
     reject_warning_threshold: float = Field(default=0.5, gt=0)
-    silent: bool = True
-    request_timeout_seconds: float = Field(default=15.0, gt=0)
-    max_request_retries: int = Field(default=2, ge=0)
+    # A run is meant to be left alone; the chime is the only thing that says a
+    # seat was won while you were doing something else. Set true to mute it.
+    silent: bool = False
+    # A selection request that has not answered in a few seconds is not going
+    # to; waiting 15s for it only pins a concurrency slot that could have been
+    # carrying live requests through the round.
+    request_timeout_seconds: float = Field(default=5.0, gt=0)
+    max_request_retries: int = Field(default=1, ge=0)
     warmup_seconds: int = Field(default=20, ge=0)
     request_speed_hard_limit: float = Field(default=10.0, gt=0)
     cookies_check_interval_seconds: int = Field(default=10, gt=0)
+    cookies_check_timeout_seconds: float = Field(default=10.0, gt=0)
+    connection_warmup_seconds: float = Field(default=5.0, ge=0)
     max_concurrent_requests: int = Field(default=8, ge=1, le=64)
 
     model_config = SettingsConfigDict(
         env_prefix="RUCCOURSE_",
         extra="ignore",
     )
+
+    @field_validator("gap")
+    @classmethod
+    def gap_divides_the_hour(cls, value: int) -> int:
+        # Rounds are placed by minute % gap, which resets at the top of every
+        # hour. A gap that does not divide 60 leaves a short, misaligned block
+        # there, and the window lands somewhere it was never meant to.
+        if 60 % value:
+            msg = (
+                "gap must divide 60 (2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60), "
+                f"got {value}"
+            )
+            raise ValueError(msg)
+        return value
+
+    @model_validator(mode="after")
+    def window_fits_in_the_gap(self) -> CourseSettings:
+        period = self.gap * 60
+        if self.round_lead_seconds + self.round_window_seconds > period:
+            msg = (
+                f"round_lead_seconds + round_window_seconds must fit in gap "
+                f"({period}s), got {self.round_lead_seconds} + "
+                f"{self.round_window_seconds}"
+            )
+            raise ValueError(msg)
+        return self
 
 
 def _read_toml(path: Path) -> dict[str, Any]:

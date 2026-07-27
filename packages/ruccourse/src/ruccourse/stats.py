@@ -42,18 +42,21 @@ class RunStats:
 
     def record(self, result: SelectionResult) -> None:
         self.total_requests += 1
-        self.interval_requests += 1
         total = self.course_totals.setdefault(result.course_name, CourseCounter())
         total.total += 1
         if result.rejected:
             total.rejected += 1
         self.last_status[result.course_name] = result.status
+        if result.course_name in self.resolved:
+            # A reply for a course that was already done is not part of the work
+            # this interval is doing; counting it pads the rate denominators and
+            # resurrects the course in course_info, where rates() would then
+            # report on something we stopped requesting.
+            self.course_info.pop(result.course_name, None)
+            return
+        self.interval_requests += 1
         if result.terminal:
             self.resolved.add(result.course_name)
-        if result.course_name in self.resolved:
-            # Late replies for a course that is already done must not resurrect
-            # it in course_info, or rates() reports on a course we stopped
-            # requesting and warns about a rate that is meant to be zero.
             self.course_info.pop(result.course_name, None)
             return
         counter = self.course_info.setdefault(result.course_name, CourseCounter())

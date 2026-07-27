@@ -1,35 +1,32 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-from collections.abc import Iterable, Mapping
+from collections import Counter
+from collections.abc import Iterable
 from contextlib import suppress
-from datetime import datetime, timedelta
+from datetime import datetime
 from timeit import default_timer as timer
-from typing import Any, cast
+from typing import Any
 
 from rich.console import Console
-from ruclogin import (
-    LoginSession,
-    check_cookies_async,
-    code2semester,
-    gen_semester_codes,
-)
+from ruclogin import LoginSession, check_cookies_detailed
 
 from .client import CourseClient
-from .models import (
-    REJECT_ERROR_CODES,
-    SelectionResult,
-    course_name,
-    filter_headers,
-    semester_code,
+from .clock import ServerClock
+from .courses import (
+    load_courses,
+    load_headers,
+    semester_label,
+    validate_courses,
 )
+from .models import REJECT_ERROR_CODES, SelectionResult, course_name
 from .paths import CoursePaths
 from .player import Player
 from .settings import CourseSettings, load_settings
 from .stats import RunStats
 from .ui import RunDashboard, format_duration
+from .window import RoundWindow
 
 LOGGER = logging.getLogger("ruccourse")
 
@@ -60,65 +57,30 @@ class CourseRunner:
         self.paths = paths or CoursePaths.create()
         self.paths.ensure()
         self.settings = settings or load_settings(self.paths)
-        self.reject_codes = set(REJECT_ERROR_CODES)
+        # Purely a dedupe for the "unknown errorCode" warning: the rejection
+        # itself is decided by classify_result, not by this set.
+        self.warned_error_codes = set(REJECT_ERROR_CODES)
         self.stats = RunStats()
         self.selected: list[str] = []
         self.pending: list[dict[str, Any]] = []
+        # Rounds are aimed at a second on the server's clock, not on ours.
+        self.clock = ServerClock()
+        self.window = RoundWindow(self.settings, self.clock)
+        self._launched: Counter[str] = Counter()
+        # Position in courses.json is the preference order; see _next_course.
+        self._priority: dict[str, int] = {}
         # Always a real object; a disabled one renders nothing.
         self.dashboard = dashboard or RunDashboard(Console(), enabled=False)
-        self.idle_until: datetime | None = None
         self.idle = False
+        self.deadline: datetime | None = None
         self.limiter = RateLimiter(self.settings.requests_per_second)
-        self.login_session = LoginSession(paths=self.paths.login_paths)
-        self.player = Player(self.paths.package_ring_file, silent=self.settings.silent)
-
-    def load_courses(self) -> list[dict[str, Any]]:
-        if not self.paths.courses_file.exists():
-            return []
-        with self.paths.courses_file.open("r", encoding="utf-8") as file:
-            data = cast(object, json.load(file))
-        if not isinstance(data, list):
-            msg = (
-                "Malformed course list (expected a JSON array): "
-                f"{self.paths.courses_file}"
-            )
-            raise ValueError(msg)
-        items = cast(list[object], data)
-        return [
-            dict(cast(Mapping[str, Any], item).items())
-            for item in items
-            if isinstance(item, dict)
-        ]
-
-    def load_headers(self) -> dict[str, str]:
-        if not self.paths.headers_file.exists():
-            LOGGER.warning(
-                "No headers.json found; falling back to a default User-Agent."
-            )
-            return {
-                "User-Agent": (
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                    "(KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
-                )
-            }
-        with self.paths.headers_file.open("r", encoding="utf-8") as file:
-            data = cast(object, json.load(file))
-        if not isinstance(data, dict):
-            return {}
-        header_map = cast(Mapping[object, object], data)
-        return filter_headers(
-            {str(key): str(value) for key, value in header_map.items()}
+        # One Console for everything on screen: a second one would draw its own
+        # live region on top of the dashboard.
+        self.login_session = LoginSession(
+            paths=self.paths.login_paths,
+            console=self.dashboard.console,
         )
-
-    @staticmethod
-    def _semester_label(payload: dict[str, Any]) -> str:
-        """Render the semester, tolerating a hand-written or stale course file."""
-        code = semester_code(payload)
-        try:
-            return code2semester(code)
-        except IndexError, ValueError:
-            LOGGER.warning("Course payload has no usable semester code (jczy013id).")
-            return code or "<unknown>"
+        self.player = Player(self.paths.package_ring_file, silent=self.settings.silent)
 
     def validate_settings(self) -> None:
         if self.settings.requests_per_second > self.settings.request_speed_hard_limit:
@@ -131,64 +93,60 @@ class CourseRunner:
 
     async def check(self) -> str:
         """Preflight everything a run needs, without signing in or requesting."""
-        courses = self.load_courses()
+        # Including the settings: a preflight that passes and a run that then
+        # refuses to start is the worst possible time to find out.
+        self.validate_settings()
+        courses = load_courses(self.paths)
         if not courses:
             msg = f"Course list is empty: {self.paths.courses_file}"
             raise ValueError(msg)
-        headers = self.load_headers()
+        headers = load_headers(self.paths)
         if not headers:
             msg = f"Headers file is empty or malformed: {self.paths.headers_file}"
             raise ValueError(msg)
-        self._check_payloads(courses)
+        validate_courses(courses)
         cookies = await self.login_session.get_cookies(
             cache=True, domain="jw", interactive=False
         )
-        message = await check_cookies_async(cookies, "jw") if cookies else None
-        if not message:
+        if not cookies:
             msg = (
                 "Not authenticated against the academic system; "
                 "run `ruclogin login` first."
             )
             raise RuntimeError(msg)
-        return message
-
-    def _check_payloads(self, courses: list[dict[str, Any]]) -> None:
-        """A stale courses.json passes a cookie check and then fails all night."""
-        missing = [
-            index
-            for index, payload in enumerate(courses, start=1)
-            if not payload.get("ktmc_name") or not semester_code(payload)
-        ]
-        if missing:
+        check = await check_cookies_detailed(
+            cookies,
+            "jw",
+            timeout=self.settings.cookies_check_timeout_seconds,
+        )
+        if not check.reachable:
+            # Sending the user off to sign in again would be the wrong advice:
+            # the saved session was never given a chance to prove itself.
             msg = (
-                f"Course entries {missing} are missing ktmc_name or jczy013id; "
-                "re-run `ruccourse collect`."
+                "Could not reach the academic system to verify the session; "
+                "check the network (or the VPN) and try again."
             )
-            raise ValueError(msg)
-        codes = {semester_code(payload) for payload in courses}
-        if len(codes) > 1:
+            raise RuntimeError(msg)
+        if check.message is None:
             msg = (
-                f"Course list mixes semesters ({', '.join(sorted(codes))}); "
-                "re-run `ruccourse collect`."
+                "The saved session was rejected by the academic system; "
+                "run `ruclogin login` again."
             )
-            raise ValueError(msg)
-        current = gen_semester_codes().split(",")
-        code = codes.pop()
-        if code not in current:
-            LOGGER.warning(
-                "Course list is for %s, which is not a current semester code.",
-                code,
-            )
+            raise RuntimeError(msg)
+        return check.message
 
     async def run(self, *, warmup: bool = False) -> None:
         self.validate_settings()
-        courses = self.load_courses()
-        headers = self.load_headers()
+        courses = load_courses(self.paths)
+        headers = load_headers(self.paths)
         if not courses:
             msg = "Course list is empty; run `ruccourse collect` first."
             raise ValueError(msg)
         self.pending = courses
-        semester = self._semester_label(courses[0])
+        self._priority = {
+            course_name(payload): position for position, payload in enumerate(courses)
+        }
+        semester = semester_label(courses[0])
         LOGGER.info(
             "Starting: %s, %s course(s) at %.1f req/s (max %s in flight)",
             semester,
@@ -196,8 +154,16 @@ class CourseRunner:
             self.settings.requests_per_second,
             self.settings.max_concurrent_requests,
         )
-        for payload in courses:
-            LOGGER.info("Target course: %s", course_name(payload))
+        for position, payload in enumerate(courses, start=1):
+            LOGGER.info("Target course %s: %s", position, course_name(payload))
+        LOGGER.info("Rounds: %s", self.window.schedule())
+        if not warmup:
+            LOGGER.info(
+                "First round opens at %s",
+                self.window.next_open().strftime("%H:%M:%S"),
+            )
+        if self.deadline is not None:
+            LOGGER.info("Stopping at %s", self.deadline.strftime("%Y-%m-%d %H:%M:%S"))
         LOGGER.info("Config: %s", self.paths.config_file)
         LOGGER.info("Log:    %s", self.paths.log_file)
         cookies = await self.login_session.get_cookies(cache=True, domain="jw")
@@ -211,6 +177,7 @@ class CourseRunner:
                         cookies=cookies,
                         headers=headers,
                         settings=self.settings,
+                        clock=self.clock,
                     ) as client,
                     asyncio.TaskGroup() as task_group,
                 ):
@@ -259,27 +226,30 @@ class CourseRunner:
         # the semaphore bounds how many requests are in flight.
         inflight: set[asyncio.Task[None]] = set()
         slots = asyncio.Semaphore(self.settings.max_concurrent_requests)
-        index = 0
         try:
             while courses:
+                if self._past_deadline():
+                    LOGGER.info("Reached the configured stop time.")
+                    break
                 if self._should_apply_gap(warmup=warmup, started_at=started_at):
-                    wait_seconds = self._wait_seconds()
-                    if self._should_wait(wait_seconds):
-                        await self._drain(inflight)
-                        await self._wait_with_cookie_refresh(wait_seconds, client)
-                        self.stats.reset_interval(
-                            [course_name(payload) for payload in courses]
-                        )
-                        if not courses:
-                            break
+                    await self._idle_until_next_round(client, courses, inflight)
+                    if not courses or self._past_deadline():
+                        break
                 await self.limiter.wait()
                 await slots.acquire()
                 if not courses:
                     slots.release()
                     break
-                index %= len(courses)
-                payload = courses[index]
-                index += 1
+                if (
+                    self._should_apply_gap(warmup=warmup, started_at=started_at)
+                    and not self.window.is_open()
+                ):
+                    # Waiting for the pacer or for a free slot can carry us past
+                    # the close of the window; the check at the top of the loop
+                    # happened before both.
+                    slots.release()
+                    continue
+                payload = self._next_course(courses)
                 task = asyncio.create_task(
                     self._dispatch(client, payload, courses, slots)
                 )
@@ -287,8 +257,58 @@ class CourseRunner:
                 task.add_done_callback(inflight.discard)
         finally:
             await self._drain(inflight)
-        LOGGER.info("All courses resolved")
+        if not courses:
+            LOGGER.info("All courses resolved")
         stop_signal.set()
+
+    def _past_deadline(self) -> bool:
+        return self.deadline is not None and datetime.now() >= self.deadline
+
+    def _next_course(self, courses: list[dict[str, Any]]) -> dict[str, Any]:
+        """Pick the course to aim the next request at.
+
+        Whichever has had the fewest requests launched at it, weighted by its
+        position in the list. A rotating index skips a course whenever another
+        one is removed mid-round; counting launches cannot. Weighting matters
+        because the category quota is shared: winning a lower-choice course can
+        spend the quota that the top choice needed.
+        """
+        weight = self.settings.priority_weight
+
+        def cost(item: dict[str, Any]) -> float:
+            position = self._priority.get(course_name(item), 0)
+            return self._launched[course_name(item)] * weight**position
+
+        payload = min(courses, key=cost)
+        self._launched[course_name(payload)] += 1
+        return payload
+
+    async def _idle_until_next_round(
+        self,
+        client: CourseClient,
+        courses: list[dict[str, Any]],
+        inflight: set[asyncio.Task[None]],
+    ) -> None:
+        """Sit out the gap before the next round, if there is one to sit out."""
+        if self.window.is_open():
+            return
+        await self._drain(inflight)
+        # Recompute after draining rather than reusing the figure from before
+        # it: an in-flight request can take as long as the request timeout to
+        # finish, and waiting out a stale figure on top of that sleeps straight
+        # through the start of the round.
+        wait_seconds = self.window.wait_seconds()
+        if wait_seconds > 0:
+            self.idle = True
+            try:
+                await self.window.idle(
+                    wait_seconds,
+                    refresh=lambda: self._refresh_cookies(client),
+                    warm_up=lambda: self._warm_up(client),
+                )
+            finally:
+                self.idle = False
+        self.stats.reset_interval([course_name(payload) for payload in courses])
 
     async def _dispatch(
         self,
@@ -319,11 +339,13 @@ class CourseRunner:
         courses: list[dict[str, Any]],
     ) -> None:
         self.stats.record(result)
-        if result.error_code not in self.reject_codes and result.rejected:
-            self.reject_codes.add(result.error_code)
+        if result.error_code not in self.warned_error_codes and result.rejected:
+            self.warned_error_codes.add(result.error_code)
             LOGGER.warning(
-                "Unknown errorCode %r; counting it as a server-side rejection.",
+                "Unknown errorCode %r; counting it as a server-side rejection. "
+                "Full response: %s",
                 result.error_code,
+                result.response,
             )
         if not result.terminal:
             return
@@ -361,7 +383,8 @@ class CourseRunner:
                 courses=course_list,
                 elapsed=timer() - started_at,
                 rate=self.limiter.rate,
-                idle_until=self.idle_until,
+                idle_until=self.window.idle_until,
+                clock_offset=self.clock.offset,
             )
             since_report += tick
             if since_report < self.settings.log_interval_seconds or self.idle:
@@ -378,7 +401,10 @@ class CourseRunner:
             * self.settings.requests_per_second
             / max(1, course_count)
         )
-        if worst_reqs < threshold and self.stats.interval_requests:
+        # Only when the server is actually turning requests away. In the first
+        # seconds of a round the replies have not landed yet, so the accepted
+        # rate always reads low -- warning on that alone cried wolf every round.
+        if worst_reqs < threshold and self.stats.interval_rejected:
             LOGGER.warning(
                 "%.1f%% of requests rejected; accepted %.2f req/s, "
                 "slowest course %.2f req/s",
@@ -419,42 +445,28 @@ class CourseRunner:
     def _should_apply_gap(self, *, warmup: bool, started_at: float) -> bool:
         return not (warmup and timer() - started_at < self.settings.warmup_seconds)
 
-    def _wait_seconds(self) -> int:
-        current = datetime.now()
-        next_min = self.settings.gap - 1 - current.minute % self.settings.gap
-        next_sec = 45 - current.second
-        return next_min * 60 + next_sec
-
-    def _should_wait(self, wait_seconds: int) -> bool:
-        return 0 < wait_seconds < self.settings.gap * 60 - 30
-
-    async def _wait_with_cookie_refresh(
-        self,
-        wait_seconds: int,
-        client: CourseClient,
-    ) -> None:
-        next_run = datetime.now() + timedelta(seconds=wait_seconds)
-        LOGGER.info(
-            "Idle for %ss, next round at %s",
-            wait_seconds,
-            next_run.strftime("%H:%M:%S"),
-        )
-        self.idle = True
-        self.idle_until = next_run
-        remaining = wait_seconds
-        while remaining > self.settings.cookies_check_interval_seconds + 5:
-            await asyncio.sleep(self.settings.cookies_check_interval_seconds)
-            remaining -= self.settings.cookies_check_interval_seconds
-            await self._refresh_cookies(client)
-        if remaining > 0:
-            await asyncio.sleep(remaining)
-        self.idle = False
-        self.idle_until = None
+    async def _warm_up(self, client: CourseClient) -> None:
+        started = timer()
+        opened = await client.warm_up()
+        LOGGER.debug("Warmed %s connection(s) in %.2fs", opened, timer() - started)
 
     async def _refresh_cookies(self, client: CourseClient) -> None:
         cookies = await self.login_session.get_cookies(cache=True, domain="jw")
-        if not await check_cookies_async(cookies, "jw"):
+        check = await check_cookies_detailed(
+            cookies,
+            "jw",
+            timeout=self.settings.cookies_check_timeout_seconds,
+        )
+        if not check.valid and not check.reachable:
+            # A timed-out check is not an expired session. Re-authenticating on
+            # one would open a browser mid-run and stall the round; the next
+            # check is only seconds away, so keep the cookies and carry on.
+            LOGGER.warning("Session check did not complete; keeping the session.")
+        elif not check.valid:
             LOGGER.warning("Cookies expired; re-authenticating.")
-            cookies = await self.login_session.get_cookies(cache=False, domain="jw")
+            # The sign-in prompt and the live table fight over the terminal,
+            # and the instructions are what the user needs to read right then.
+            with self.dashboard.paused():
+                cookies = await self.login_session.get_cookies(cache=False, domain="jw")
         # The client must be handed the fresh cookies, or re-authenticating is a no-op.
         client.update_cookies(cookies)

@@ -10,11 +10,11 @@ from typing import Any, cast
 import pytest
 from ruccourse import runner as runner_module
 from ruccourse.client import CourseClient
-from ruccourse.models import classify_result
+from ruccourse.models import classify_result, course_name
 from ruccourse.paths import CoursePaths
 from ruccourse.runner import CourseRunner, RateLimiter
 from ruccourse.settings import CourseSettings
-from ruclogin import LoginSession
+from ruclogin import CookieCheck, LoginSession
 
 
 class StubClient:
@@ -27,6 +27,7 @@ class StubClient:
         self.cookies: dict[str, str] = {"SESSION": "old", "token": "old"}
         self.inflight = 0
         self.max_inflight = 0
+        self.warmups = 0
 
     async def select(self, payload: dict[str, Any]) -> Any:
         name = str(payload["ktmc_name"])
@@ -48,14 +49,24 @@ class StubClient:
     def update_cookies(self, cookies: Mapping[str, str]) -> None:
         self.cookies = dict(cookies)
 
+    async def warm_up(self) -> int:
+        self.warmups += 1
+        return 4
+
 
 class StubLoginSession:
     def __init__(self, cookies: dict[str, str]) -> None:
         self.cookies = cookies
         self.forced_relogin = False
 
-    async def get_cookies(self, *, cache: bool = True, domain: str = "v") -> Any:
-        del domain
+    async def get_cookies(
+        self,
+        *,
+        cache: bool = True,
+        domain: str = "v",
+        interactive: bool = True,
+    ) -> Any:
+        del domain, interactive
         if not cache:
             self.forced_relogin = True
         return dict(self.cookies)
@@ -142,7 +153,7 @@ async def test_refresh_cookies_reaches_the_client(
     runner = _runner(tmp_path)
     session = StubLoginSession({"SESSION": "fresh", "token": "fresh"})
     monkeypatch.setattr(runner, "login_session", session)
-    monkeypatch.setattr(runner_module, "check_cookies_async", _always_valid)
+    monkeypatch.setattr(runner_module, "check_cookies_detailed", _always_valid)
     client = StubClient()
 
     await runner._refresh_cookies(cast(CourseClient, client))  # pyright: ignore[reportPrivateUsage]
@@ -158,13 +169,50 @@ async def test_refresh_cookies_relogins_when_invalid(
     runner = _runner(tmp_path)
     session = StubLoginSession({"SESSION": "fresh", "token": "fresh"})
     monkeypatch.setattr(runner, "login_session", session)
-    monkeypatch.setattr(runner_module, "check_cookies_async", _always_invalid)
+    monkeypatch.setattr(runner_module, "check_cookies_detailed", _always_invalid)
     client = StubClient()
 
     await runner._refresh_cookies(cast(CourseClient, client))  # pyright: ignore[reportPrivateUsage]
 
     assert session.forced_relogin is True
     assert client.cookies == {"SESSION": "fresh", "token": "fresh"}
+
+
+async def test_refresh_cookies_keeps_the_session_when_the_check_times_out(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A check that never answered says nothing about the session.
+
+    Treating it as an expiry pops a browser open in the middle of a run and
+    stalls the round that was about to start.
+    """
+    runner = _runner(tmp_path)
+    session = StubLoginSession({"SESSION": "fresh", "token": "fresh"})
+    monkeypatch.setattr(runner, "login_session", session)
+    monkeypatch.setattr(runner_module, "check_cookies_detailed", _unreachable)
+    client = StubClient()
+
+    await runner._refresh_cookies(cast(CourseClient, client))  # pyright: ignore[reportPrivateUsage]
+
+    assert session.forced_relogin is False
+    assert client.cookies == {"SESSION": "fresh", "token": "fresh"}
+
+
+def test_rotation_stays_fair_when_a_course_is_removed(tmp_path: Path) -> None:
+    """A rotating index skips a course whenever the list shrinks under it."""
+    runner = _runner(tmp_path)
+    courses = _courses(3)
+
+    for _ in range(3):
+        runner._next_course(courses)  # pyright: ignore[reportPrivateUsage]
+    courses.remove(courses[0])
+    picked = [
+        course_name(runner._next_course(courses))  # pyright: ignore[reportPrivateUsage]
+        for _ in range(4)
+    ]
+
+    assert picked == ["course-1", "course-2", "course-1", "course-2"]
 
 
 def test_handle_result_announces_a_course_once(tmp_path: Path) -> None:
@@ -183,12 +231,81 @@ def test_handle_result_announces_a_course_once(tmp_path: Path) -> None:
     assert played == [1]
 
 
-def test_wait_window_rejects_out_of_range_values(tmp_path: Path) -> None:
-    runner = _runner(tmp_path, gap=5)
-    assert runner._should_wait(60) is True  # pyright: ignore[reportPrivateUsage]
-    assert runner._should_wait(0) is False  # pyright: ignore[reportPrivateUsage]
-    assert runner._should_wait(-10) is False  # pyright: ignore[reportPrivateUsage]
-    assert runner._should_wait(5 * 60 - 30) is False  # pyright: ignore[reportPrivateUsage]
+def test_window_settings_must_fit_in_the_gap() -> None:
+    with pytest.raises(ValueError, match="must fit in gap"):
+        CourseSettings(gap=2, round_lead_seconds=60, round_window_seconds=61)
+
+
+def test_gap_must_divide_the_hour() -> None:
+    with pytest.raises(ValueError, match="must divide 60"):
+        CourseSettings(gap=7)
+    assert CourseSettings(gap=6).gap == 6
+
+
+async def test_idle_recomputes_the_wait_after_draining(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Draining can take as long as the request timeout; the wait must re-read
+    the clock afterwards instead of sleeping out a figure from before it."""
+    runner = _runner(tmp_path)
+    waits = iter([200.0, 0.0])
+    slept: list[float] = []
+
+    async def slow_drain(_inflight: object) -> None:
+        return None
+
+    async def record_wait(wait_seconds: float, **_actions: object) -> None:
+        slept.append(wait_seconds)
+
+    monkeypatch.setattr(runner.window, "wait_seconds", lambda: next(waits))
+    monkeypatch.setattr(runner, "_drain", slow_drain)
+    monkeypatch.setattr(runner.window, "idle", record_wait)
+
+    await runner._idle_until_next_round(  # pyright: ignore[reportPrivateUsage]
+        cast(CourseClient, StubClient()),
+        _courses(1),
+        set(),
+    )
+
+    # The round started while the drain was running: nothing left to wait out.
+    assert slept == []
+
+
+def test_report_stays_quiet_while_the_rates_are_still_warming_up(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Early in a round the replies have not landed, so the rate always reads low."""
+    runner = _runner(tmp_path, requests_per_second=2)
+    runner.stats.reset_interval(["course-0"])
+    # Ten seconds in with two replies: well under the throughput threshold.
+    runner.stats.started_at = timer() - 10
+    runner.stats.interval_requests = 2
+    runner.stats.course_info["course-0"].total = 2
+
+    with caplog.at_level("WARNING", logger="ruccourse"):
+        runner._report(1)  # pyright: ignore[reportPrivateUsage]
+
+    assert caplog.records == []
+
+
+def test_report_warns_once_requests_are_actually_rejected(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    runner = _runner(tmp_path, requests_per_second=2)
+    runner.stats.reset_interval(["course-0"])
+    runner.stats.started_at = timer() - 10
+    runner.stats.interval_requests = 2
+    runner.stats.interval_rejected = 2
+    runner.stats.course_info["course-0"].total = 2
+    runner.stats.course_info["course-0"].rejected = 2
+
+    with caplog.at_level("WARNING", logger="ruccourse"):
+        runner._report(1)  # pyright: ignore[reportPrivateUsage]
+
+    assert "rejected" in caplog.text
 
 
 def test_gap_below_two_is_rejected() -> None:
@@ -210,21 +327,34 @@ def test_dynamic_rate_never_exceeds_hard_limit(tmp_path: Path) -> None:
     assert runner.limiter.rate <= 5.2
 
 
-async def _always_valid(cookies: dict[str, str], domain: str = "v") -> str | None:
-    del cookies, domain
-    return "ok"
+async def _always_valid(
+    cookies: dict[str, str],
+    domain: str = "v",
+    *,
+    timeout: float = 15.0,
+) -> CookieCheck:
+    del cookies, domain, timeout
+    return CookieCheck(message="ok", reachable=True)
 
 
-async def _always_invalid(cookies: dict[str, str], domain: str = "v") -> str | None:
-    del cookies, domain
-    return None
+async def _always_invalid(
+    cookies: dict[str, str],
+    domain: str = "v",
+    *,
+    timeout: float = 15.0,
+) -> CookieCheck:
+    del cookies, domain, timeout
+    return CookieCheck(message=None, reachable=True)
 
 
-def test_semester_label_tolerates_a_missing_code(tmp_path: Path) -> None:
-    runner = _runner(tmp_path)
-    assert runner._semester_label({"jczy013id": "2023-2024-1"}).startswith("2023-2024")  # pyright: ignore[reportPrivateUsage]
-    # A hand-written course file must not crash the run with an IndexError.
-    assert runner._semester_label({"ktmc_name": "x"}) == "<unknown>"  # pyright: ignore[reportPrivateUsage]
+async def _unreachable(
+    cookies: dict[str, str],
+    domain: str = "v",
+    *,
+    timeout: float = 15.0,
+) -> CookieCheck:
+    del cookies, domain, timeout
+    return CookieCheck(message=None, reachable=False)
 
 
 def test_summary_lists_selected_and_remaining(
@@ -266,17 +396,44 @@ async def test_check_never_opens_a_browser_when_signed_out(
         await runner.check()
 
 
-def test_check_rejects_payloads_missing_required_fields(tmp_path: Path) -> None:
-    runner = _runner(tmp_path)
-    with pytest.raises(ValueError, match="ktmc_name or jczy013id"):
-        runner._check_payloads([{"ktmc_name": "c"}])  # pyright: ignore[reportPrivateUsage]
+async def test_check_blames_the_network_when_it_cannot_reach_the_server(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ "Sign in again" is the wrong advice when the session was never asked."""
+    paths = _write_courses(tmp_path, [{"ktmc_name": "c", "jczy013id": "2024-2025-1"}])
+    runner = CourseRunner(paths=paths, settings=CourseSettings(silent=True))
+    monkeypatch.setattr(
+        runner, "login_session", StubLoginSession({"SESSION": "s", "token": "t"})
+    )
+    monkeypatch.setattr(runner_module, "check_cookies_detailed", _unreachable)
+
+    with pytest.raises(RuntimeError, match="Could not reach"):
+        await runner.check()
 
 
-def test_check_rejects_a_course_list_mixing_semesters(tmp_path: Path) -> None:
-    runner = _runner(tmp_path)
-    courses = [
-        {"ktmc_name": "a", "jczy013id": "2024-2025-1"},
-        {"ktmc_name": "b", "jczy013id": "2025-2026-1"},
-    ]
-    with pytest.raises(ValueError, match="mixes semesters"):
-        runner._check_payloads(courses)  # pyright: ignore[reportPrivateUsage]
+async def test_check_reports_a_rejected_session(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths = _write_courses(tmp_path, [{"ktmc_name": "c", "jczy013id": "2024-2025-1"}])
+    runner = CourseRunner(paths=paths, settings=CourseSettings(silent=True))
+    monkeypatch.setattr(
+        runner, "login_session", StubLoginSession({"SESSION": "s", "token": "t"})
+    )
+    monkeypatch.setattr(runner_module, "check_cookies_detailed", _always_invalid)
+
+    with pytest.raises(RuntimeError, match="ruclogin login"):
+        await runner.check()
+
+
+async def test_check_refuses_a_rate_the_run_would_refuse(tmp_path: Path) -> None:
+    """Finding out at `run` that the rate is illegal is the worst possible time."""
+    paths = _write_courses(tmp_path, [{"ktmc_name": "c", "jczy013id": "2024-2025-1"}])
+    settings = CourseSettings(
+        silent=True, requests_per_second=20, request_speed_hard_limit=10
+    )
+    runner = CourseRunner(paths=paths, settings=settings)
+
+    with pytest.raises(ValueError, match="request_speed_hard_limit"):
+        await runner.check()
