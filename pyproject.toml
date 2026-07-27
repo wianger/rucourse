@@ -3,7 +3,7 @@ name = "ruc-course-selection-tool-workspace"
 version = "1.0.0a0"
 description = "Workspace for RUC course selection tooling."
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.12"
 dependencies = []
 
 [tool.uv]
@@ -24,11 +24,12 @@ dev = [
     "ruff>=0.12,<1",
     "pyright>=1.1,<2",
     "pip-audit>=2.9,<3",
+    "pytest-cov>=7,<8",
 ]
 
 [tool.ruff]
 line-length = 88
-target-version = "py314"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = [
@@ -64,7 +65,7 @@ ignore = [
 ]
 
 [tool.pyright]
-pythonVersion = "3.14"
+pythonVersion = "3.12"
 venvPath = "."
 venv = ".venv"
 typeCheckingMode = "strict"
@@ -77,3 +78,22 @@ include = [
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["ruccourse", "ruclogin"]
+branch = true
+
+[tool.coverage.report]
+# A floor, not a target: it exists so a refactor cannot quietly drop the tests
+# that cover the round timing. The browser-driven paths are not counted -- they
+# need a real Playwright session to mean anything.
+fail_under = 70
+show_missing = true
+omit = [
+    "*/ruclogin/auth.py",
+    "*/ruccourse/collector.py",
+]
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]
