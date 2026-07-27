@@ -1,7 +1,23 @@
+import json
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from ruccourse.cli import app
+import pytest
+from ruccourse.cli import _parse_until, app  # pyright: ignore[reportPrivateUsage]
+from ruccourse.paths import CoursePaths
 from typer.testing import CliRunner
+
+COURSES = [
+    {"ktmc_name": "算法", "jczy013id": "2024-2025-1"},
+    {"ktmc_name": "编译", "jczy013id": "2024-2025-1"},
+]
+
+
+def _with_courses(tmp_path: Path) -> list[str]:
+    paths = CoursePaths.create(tmp_path)
+    paths.ensure()
+    paths.courses_file.write_text(json.dumps(COURSES), encoding="utf-8")
+    return ["--config-dir", str(tmp_path)]
 
 
 def test_paths_command(tmp_path: Path) -> None:
@@ -31,3 +47,51 @@ def test_check_reports_missing_courses_without_a_traceback(tmp_path: Path) -> No
     assert result.exit_code == 1
     assert "Course list is empty" in result.output
     assert "Traceback" not in result.output
+
+
+def test_courses_list_shows_the_order_requests_will_follow(tmp_path: Path) -> None:
+    result = CliRunner().invoke(app, ["courses", "list", *_with_courses(tmp_path)])
+    assert result.exit_code == 0
+    assert result.output.index("算法") < result.output.index("编译")
+
+
+def test_courses_list_says_what_to_do_when_empty(tmp_path: Path) -> None:
+    result = CliRunner().invoke(app, ["courses", "list", "--config-dir", str(tmp_path)])
+    assert result.exit_code == 0
+    assert "ruccourse collect" in result.output
+
+
+def test_courses_move_changes_the_preference_order(tmp_path: Path) -> None:
+    args = _with_courses(tmp_path)
+    runner = CliRunner()
+    assert runner.invoke(app, ["courses", "move", "2", "1", *args]).exit_code == 0
+    result = runner.invoke(app, ["courses", "list", *args])
+    assert result.output.index("编译") < result.output.index("算法")
+
+
+def test_courses_remove_drops_one_entry(tmp_path: Path) -> None:
+    args = _with_courses(tmp_path)
+    runner = CliRunner()
+    assert runner.invoke(app, ["courses", "remove", "1", *args]).exit_code == 0
+    result = runner.invoke(app, ["courses", "list", *args])
+    assert "算法" not in result.output
+    assert "编译" in result.output
+
+
+def test_courses_rejects_a_position_that_is_not_there(tmp_path: Path) -> None:
+    args = _with_courses(tmp_path)
+    assert CliRunner().invoke(app, ["courses", "remove", "9", *args]).exit_code != 0
+
+
+def test_until_accepts_a_bare_time_and_a_full_timestamp() -> None:
+    assert _parse_until("2027-01-02 08:30") == datetime(2027, 1, 2, 8, 30)
+    soon = _parse_until("23:59")
+    assert soon is not None
+    assert soon > datetime.now()
+    # A time that has already passed today means the coming one.
+    assert soon - datetime.now() < timedelta(days=1)
+
+
+def test_until_rejects_nonsense() -> None:
+    with pytest.raises(Exception, match="HH:MM"):
+        _parse_until("half past nine")

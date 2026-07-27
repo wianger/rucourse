@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Coroutine
+from datetime import datetime, timedelta
 from importlib.util import find_spec
 from pathlib import Path
 from typing import Annotated, Any
@@ -10,12 +11,16 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from .clock import ServerClock
 from .collector import collect_courses_async
+from .courses import describe, load_courses, save_courses
 from .logging_utils import configure_logging
+from .models import course_name
 from .paths import CoursePaths
 from .runner import CourseRunner
 from .settings import CourseSettings, load_settings, migrate_settings, write_settings
 from .ui import RunDashboard
+from .window import RoundWindow
 
 console = Console()
 app = typer.Typer(
@@ -26,6 +31,10 @@ app = typer.Typer(
 )
 config_app = typer.Typer(help="Read and change settings.", add_completion=False)
 app.add_typer(config_app, name="config")
+courses_app = typer.Typer(
+    help="Inspect and reorder the captured course list.", add_completion=False
+)
+app.add_typer(courses_app, name="courses")
 
 
 def _run_async(coro: Coroutine[Any, Any, object]) -> None:
@@ -44,6 +53,28 @@ def _run_async(coro: Coroutine[Any, Any, object]) -> None:
     except (ValueError, RuntimeError) as exc:
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(1) from None
+
+
+def _parse_until(value: str | None) -> datetime | None:
+    """Read --until as a clock time today, or a full date and time."""
+    if value is None:
+        return None
+    for pattern in ["%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M", "%H:%M"]:
+        try:
+            parsed = datetime.strptime(value, pattern)
+        except ValueError:
+            continue
+        if pattern != "%H:%M":
+            return parsed
+        now = datetime.now()
+        today = now.replace(
+            hour=parsed.hour, minute=parsed.minute, second=0, microsecond=0
+        )
+        # A bare time that has already passed means the coming one, not a
+        # deadline in the past that would stop the run immediately.
+        return today if today > now else today + timedelta(days=1)
+    msg = f"--until must be HH:MM or YYYY-MM-DD HH:MM, got {value!r}"
+    raise typer.BadParameter(msg)
 
 
 def _settings_overrides(requests_per_second: float | None) -> dict[str, Any]:
@@ -91,17 +122,38 @@ def run(
         float | None,
         typer.Option("--rps", help="Override requests_per_second for this run."),
     ] = None,
+    until: Annotated[
+        str | None,
+        typer.Option(
+            "--until",
+            help="Stop at this time (HH:MM or YYYY-MM-DD HH:MM) instead of running on.",
+        ),
+    ] = None,
     yes: Annotated[
         bool, typer.Option("--yes", "-y", help="Skip the risk confirmation prompt.")
     ] = False,
 ) -> None:
-    """Run the selection loop until every course is resolved."""
+    """Run the selection loop until every course is resolved.
+
+    Requests go out in short rounds rather than continuously; `ruccourse config
+    list` shows the rhythm. Courses are tried in the order they appear in
+    `ruccourse courses`.
+    """
     paths = CoursePaths.create(config_dir)
     settings = load_settings(paths, _settings_overrides(requests_per_second))
     configure_logging(paths.log_file, verbose=verbose, debug=debug, console=console)
     # --verbose/--debug mean the user wants the raw log stream, not a table.
     dashboard = RunDashboard(console, enabled=not (verbose or debug))
-    _run_async(_run(paths, settings, warmup=warmup, assume_yes=yes, dash=dashboard))
+    _run_async(
+        _run(
+            paths,
+            settings,
+            warmup=warmup,
+            assume_yes=yes,
+            dash=dashboard,
+            deadline=_parse_until(until),
+        )
+    )
 
 
 @app.command()
@@ -127,7 +179,12 @@ def check(
         typer.Option("--config-dir", help="Use a self-contained state directory."),
     ] = None,
 ) -> None:
-    """Verify the course list, headers and saved session before a real run."""
+    """Ask the academic system whether the saved session still works.
+
+    The online counterpart to `doctor`: this one makes a network request and
+    reads the course list and headers, so it catches an expired session or a
+    stale courses.json. Run it shortly before a real run.
+    """
     paths = CoursePaths.create(config_dir)
     settings = load_settings(paths)
     configure_logging(paths.log_file, verbose=True, console=console)
@@ -152,7 +209,11 @@ def doctor(
         typer.Option("--config-dir", help="Use a self-contained state directory."),
     ] = None,
 ) -> None:
-    """Check the setup and say what to do about anything missing."""
+    """List what the setup is missing, offline.
+
+    Only looks at files and installed packages -- nothing is sent anywhere. Use
+    `check` to find out whether the saved session is still any good.
+    """
     paths = CoursePaths.create(config_dir)
     settings = load_settings(paths)
     table = Table("Check", "Status", "Next step")
@@ -173,6 +234,10 @@ def doctor(
     )
     table.add_row("requests_per_second", str(settings.requests_per_second), "")
     console.print(table)
+    console.print(
+        f"[dim]Rounds: {RoundWindow(settings, ServerClock()).schedule()}.\n"
+        "`ruccourse check` verifies the session against the server.[/dim]"
+    )
 
 
 @config_app.command("migrate")
@@ -246,6 +311,64 @@ def config_set(
     console.print(f"{key} = {data[key]}")
 
 
+@courses_app.command("list")
+def courses_list(
+    config_dir: Annotated[
+        Path | None,
+        typer.Option("--config-dir", help="Use a self-contained state directory."),
+    ] = None,
+) -> None:
+    """Show the captured courses, in the order they will be tried."""
+    paths = CoursePaths.create(config_dir)
+    entries = describe(load_courses(paths))
+    if not entries:
+        console.print("No courses captured yet. Run `ruccourse collect`.")
+        return
+    table = Table("#", "Course", "Semester")
+    for position, name, semester in entries:
+        table.add_row(str(position), name, semester)
+    console.print(table)
+    console.print("[dim]Earlier entries are tried first; reorder with `move`.[/dim]")
+
+
+@courses_app.command("remove")
+def courses_remove(
+    position: Annotated[int, typer.Argument(help="Row number from `courses list`.")],
+    config_dir: Annotated[
+        Path | None,
+        typer.Option("--config-dir", help="Use a self-contained state directory."),
+    ] = None,
+) -> None:
+    """Drop one course from the list without re-running collect."""
+    paths = CoursePaths.create(config_dir)
+    entries = load_courses(paths)
+    if not 1 <= position <= len(entries):
+        raise typer.BadParameter(f"No course at position {position}.")
+    dropped = entries.pop(position - 1)
+    save_courses(paths, entries)
+    console.print(f"Removed {course_name(dropped)}.")
+
+
+@courses_app.command("move")
+def courses_move(
+    position: Annotated[int, typer.Argument(help="Row number from `courses list`.")],
+    to: Annotated[int, typer.Argument(help="New row number.")],
+    config_dir: Annotated[
+        Path | None,
+        typer.Option("--config-dir", help="Use a self-contained state directory."),
+    ] = None,
+) -> None:
+    """Reorder the list. Position 1 is the course you most want."""
+    paths = CoursePaths.create(config_dir)
+    entries = load_courses(paths)
+    for index in [position, to]:
+        if not 1 <= index <= len(entries):
+            raise typer.BadParameter(f"No course at position {index}.")
+    entries.insert(to - 1, entries.pop(position - 1))
+    save_courses(paths, entries)
+    console.print(f"Moved {course_name(entries[to - 1])} to position {to}.")
+
+
 async def _check(paths: CoursePaths, settings: CourseSettings) -> None:
     message = await CourseRunner(paths=paths, settings=settings).check()
     console.print(message)
@@ -259,17 +382,20 @@ async def _run(
     warmup: bool,
     assume_yes: bool = False,
     dash: RunDashboard | None = None,
+    deadline: datetime | None = None,
 ) -> None:
     if not assume_yes:
         console.print(
             "[bold yellow]Students have been penalised for using automated "
             "course selection tools. If you cannot assess that risk yourself, "
-            "stop here.[/bold yellow]"
+            "stop here.[/bold yellow]\n"
+            "[dim]Pass --yes to skip this prompt.[/dim]"
         )
         if not typer.confirm("I understand the risk. Continue?", default=True):
             raise typer.Exit()
     console.print("Press Ctrl+C at any time to stop; progress is summarised on exit.")
     runner = CourseRunner(paths=paths, settings=settings, dashboard=dash)
+    runner.deadline = deadline
     await runner.run(warmup=warmup)
 
 

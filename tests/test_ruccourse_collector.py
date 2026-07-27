@@ -45,3 +45,15 @@ def test_collector_reports_each_capture_as_it_happens() -> None:
     assert collector.payloads == [PAYLOAD]
     assert collector.headers == {"User-Agent": "ua"}
     assert "captured Algorithms" in buffer.getvalue()
+
+
+def test_collector_keeps_one_entry_per_course() -> None:
+    """A second click would otherwise cost that course double the request budget."""
+    buffer = StringIO()
+    collector = CourseCollector(console=Console(file=buffer, no_color=True))
+
+    assert collector.offer(SELECTION_URL, json.dumps(PAYLOAD), HEADERS) is True
+    assert collector.offer(SELECTION_URL, json.dumps(PAYLOAD), HEADERS) is True
+
+    assert collector.payloads == [PAYLOAD]
+    assert "already captured Algorithms" in buffer.getvalue()

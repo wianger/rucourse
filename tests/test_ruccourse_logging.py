@@ -24,3 +24,17 @@ def test_log_file_handler_rotates(tmp_path: Path) -> None:
         assert "hello" in log_file.read_text(encoding="utf-8")
     finally:
         logging.getLogger().handlers.clear()
+
+
+def test_transport_logging_is_quiet_unless_debugging(tmp_path: Path) -> None:
+    """One httpx line per request crowds out everything that explains a run."""
+    log_file = tmp_path / "logs" / "ruccourse.log"
+    try:
+        configure_logging(log_file)
+        assert logging.getLogger("httpx").level == logging.WARNING
+        configure_logging(log_file, debug=True)
+        assert logging.getLogger("httpx").getEffectiveLevel() == logging.DEBUG
+    finally:
+        logging.getLogger().handlers.clear()
+        logging.getLogger("httpx").setLevel(logging.NOTSET)
+        logging.getLogger("httpcore").setLevel(logging.NOTSET)

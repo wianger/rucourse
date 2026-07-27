@@ -62,8 +62,13 @@ class CourseCollector:
         if parsed is None:
             return False
         payload, allowed_headers = parsed
-        self.payloads.append(payload)
         self.headers = allowed_headers
+        if payload in self.payloads:
+            # Clicking a course twice would otherwise store it twice, and the
+            # runner would spend double the request budget on that one course.
+            self.console.print(f"  already captured {course_name(payload)}")
+            return True
+        self.payloads.append(payload)
         # Immediate feedback: without it you only learn a click was missed
         # after finishing, and have to redo the whole session.
         self.console.print(f"  [green]captured[/green] {course_name(payload)}")
