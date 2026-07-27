@@ -36,7 +36,7 @@ shell afterwards so `uv` is on `PATH`, and check it:
 uv --version
 ```
 
-You do **not** need to install Python yourself. This project requires Python 3.14,
+You do **not** need to install Python yourself. This project requires Python 3.12 or newer,
 and `uv sync` fetches a matching interpreter automatically if the system does not
 have one.
 
@@ -64,18 +64,45 @@ uv run ruclogin paths       # where everything lives
 uv run ruclogin reset       # delete session state and credentials
 
 uv run ruccourse collect    # capture course payloads from the browser
-uv run ruccourse check      # preflight: courses, headers, semester, session
+uv run ruccourse courses    # list / move / remove captured courses
+uv run ruccourse doctor     # offline: what the setup is missing
+uv run ruccourse check      # online: is the saved session still good?
 uv run ruccourse run        # the selection loop (-y skips the confirmation)
 uv run ruccourse paths
-uv run ruccourse doctor     # quick health table
 uv run ruccourse config list
 ```
 
+`doctor` only looks at files and installed packages; `check` makes a request and
+verifies the saved session, that every captured course still carries the fields a
+request needs, and that the course list is for a current semester — a stale
+`courses.json` would otherwise pass a session check and then be rejected all night.
+
 Both `check` commands are read-only: with no saved session they say so and exit
-non-zero rather than opening a browser. `ruccourse check` also verifies that every
-captured course still carries the fields a request needs, and warns when the course
-list belongs to a semester that is no longer current — a stale `courses.json` would
-otherwise pass a session check and then be rejected all night.
+non-zero rather than opening a browser. They distinguish "the server said no" from
+"the server did not answer", so a network blip never sends you off to sign in again.
+
+### Rounds
+
+Requests do not go out continuously. The window opens `round_lead_seconds` before
+every `gap`-minute mark and stays open for `round_window_seconds` — 31 seconds out
+of every 5 minutes by default. Between rounds the session is re-checked and the
+connection pool is opened just before the window, so the first requests of a round
+do not pay for a TLS handshake. The window is aligned to the server's clock, read
+from the `Date` header of the responses.
+
+### Preference order
+
+Courses are tried in the order `ruccourse courses list` shows, first at the top.
+Reorder with `ruccourse courses move 2 1`. This matters beyond taste: the category
+quota is shared, so winning a lower choice can spend the quota the top choice
+needed. Set `priority_weight` below 1 to aim more of the request budget at the
+courses nearer the top.
+
+### Running unattended
+
+```bash
+uv run ruccourse run --yes --until 08:00
+```
 
 ## Configuration
 
@@ -91,12 +118,18 @@ uv run ruccourse config set requests_per_second 3
 | --- | --- | --- |
 | `requests_per_second` | `2.0` | Target launch rate, bounded by `request_speed_hard_limit`. |
 | `max_concurrent_requests` | `8` | In-flight request cap. Requests are issued concurrently, so throughput is not limited by a single round trip. |
-| `gap` | `5` | Minutes between selection rounds. Must be `>= 2`. |
+| `priority_weight` | `1.0` | Below 1 aims more requests at the top of the course list; `0.5` gives the first choice twice the share of the second. |
+| `gap` | `5` | Minutes between selection rounds. Must be `>= 2` and divide 60, since rounds are placed by `minute % gap` and that resets on the hour. |
+| `round_lead_seconds` | `15` | Open the sending window this long before each `gap`-minute mark. |
+| `round_window_seconds` | `31` | How long the window stays open. With the defaults it runs from `:45` to `:16` around every 5-minute mark. |
+| `connection_warmup_seconds` | `5.0` | Open the connection pool this long before the window. A cold pool costs a DNS + TCP + TLS handshake (measured at ~2.4s) on the first requests of a round. `0` disables. |
 | `warmup_seconds` | `20` | With `--warmup`, skip the idle window for this long at startup. |
 | `enabled_dynamic_requests` | `false` | Nudge the launch rate toward the target; never exceeds the hard limit. |
-| `request_timeout_seconds` | `15.0` | Per-request HTTP timeout. |
-| `max_request_retries` | `2` | Retries per request on transport errors. |
-| `silent` | `true` | Set to `false` to play a chime on success. |
+| `request_timeout_seconds` | `5.0` | Per-request HTTP timeout. A request that is still waiting holds one of the concurrency slots, so a long timeout costs throughput during a round. |
+| `max_request_retries` | `1` | Retries per request on transport errors. |
+| `cookies_check_interval_seconds` | `10` | How often the session is re-checked while idle between rounds. |
+| `cookies_check_timeout_seconds` | `10.0` | Timeout for that check. The idle window reserves this much at the end so a hanging check cannot run past the start of a round. |
+| `silent` | `false` | Set to `true` to mute the chime played when a course is won. |
 | `log_interval_seconds` | `2.0` | How often progress is logged while requests are going out. |
 
 `ruclogin` has its own `config.toml` with `username`, `browser`
