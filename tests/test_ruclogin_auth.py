@@ -1,10 +1,14 @@
 import stat
 import sys
+from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
+import httpx
 import pytest
-from ruclogin import code2semester, semester2code
+from ruclogin import code2semester, gen_semester_codes, semester2code
 from ruclogin.auth import (
+    check_cookies_detailed,
     has_required_cookies,
     parse_set_cookie_headers,
     write_cookie_cache,
@@ -16,6 +20,14 @@ from ruclogin.settings import LoginSettings, write_settings
 def test_semester_conversion() -> None:
     assert semester2code("2023-2024学年春季学期") == "2023-2024-1"
     assert code2semester("2023-2024-2") == "2023-2024学年夏季学期"
+
+
+def test_semester_codes_reach_the_coming_academic_year() -> None:
+    """Next year's courses are selected this summer, so its codes must be listed."""
+    year = datetime.now().year
+    codes = gen_semester_codes().split(",")
+    assert f"{year}-{year + 1}-1" in codes
+    assert f"{year - 1}-{year}-1" in codes
 
 
 def test_normalize_domain() -> None:
@@ -50,6 +62,92 @@ def test_parse_set_cookie_headers() -> None:
 posix_only = pytest.mark.skipif(
     sys.platform == "win32", reason="POSIX permission bits are meaningless on Windows"
 )
+
+
+_JW_ROW = {
+    "ndzy_name": "major",
+    "xs_name": "student",
+    "sdxf": 12,
+    "countnum": 4,
+    "pjxfjd": 3.9,
+    "pm": 1,
+}
+_JW_COOKIES = {"SESSION": "s", "token": "t"}
+
+
+def _stub_transport(
+    monkeypatch: pytest.MonkeyPatch,
+    handler: Callable[[httpx.Request], httpx.Response],
+) -> None:
+    real_client = httpx.AsyncClient
+
+    def factory(**kwargs: object) -> httpx.AsyncClient:
+        kwargs["transport"] = httpx.MockTransport(handler)  # pyright: ignore[reportArgumentType]
+        return real_client(**kwargs)  # pyright: ignore[reportArgumentType]
+
+    monkeypatch.setattr(httpx, "AsyncClient", factory)
+
+
+async def test_cookie_check_reports_a_valid_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _stub_transport(
+        monkeypatch,
+        lambda _request: httpx.Response(200, json={"data": [_JW_ROW]}),
+    )
+    check = await check_cookies_detailed(_JW_COOKIES, "jw")
+    assert check.valid
+    assert check.reachable
+
+
+async def test_cookie_check_calls_a_timeout_unreachable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The bug this guards: a timed-out check used to read as an expired session."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    _stub_transport(monkeypatch, handler)
+    check = await check_cookies_detailed(_JW_COOKIES, "jw")
+    assert not check.valid
+    assert not check.reachable
+
+
+async def test_cookie_check_calls_a_server_error_unreachable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _stub_transport(monkeypatch, lambda _request: httpx.Response(502))
+    check = await check_cookies_detailed(_JW_COOKIES, "jw")
+    assert not check.reachable
+
+
+async def test_cookie_check_calls_a_rejected_session_reachable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _stub_transport(monkeypatch, lambda _request: httpx.Response(403))
+    check = await check_cookies_detailed(_JW_COOKIES, "jw")
+    assert not check.valid
+    assert check.reachable
+
+
+async def test_cookie_check_calls_an_empty_body_reachable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A 200 with no rows is how the academic system answers a dead session."""
+    _stub_transport(
+        monkeypatch,
+        lambda _request: httpx.Response(200, json={"data": []}),
+    )
+    check = await check_cookies_detailed(_JW_COOKIES, "jw")
+    assert not check.valid
+    assert check.reachable
+
+
+async def test_cookie_check_without_cookies_never_hits_the_network() -> None:
+    check = await check_cookies_detailed({}, "jw")
+    assert not check.valid
+    assert check.reachable
 
 
 @posix_only
