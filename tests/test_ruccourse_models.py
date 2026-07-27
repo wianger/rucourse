@@ -29,6 +29,38 @@ def test_classify_unknown_error_as_rejected() -> None:
     assert result.rejected is True
 
 
+def test_transport_failures_are_not_blamed_on_the_server() -> None:
+    """A request that never arrived was not rejected by anyone."""
+    result = classify_result(
+        {"ktmc_name": "Test Course"},
+        {"errorCode": "transport_error:ConnectTimeout"},
+    )
+    assert result.transport is True
+    assert result.terminal is False
+    # Still not an accepted request, so the rates must count it as a loss.
+    assert result.rejected is True
+    assert result.status == "network: ConnectTimeout"
+
+
+def test_a_server_error_code_is_not_mistaken_for_a_transport_failure() -> None:
+    result = classify_result(
+        {"ktmc_name": "Test Course"}, {"errorCode": "服务器繁忙，请稍后再试！"}
+    )
+    assert result.transport is False
+    assert result.rejected is True
+
+
+def test_stats_count_transport_losses_separately() -> None:
+    stats = RunStats()
+    stats.reset_interval(["Test Course"])
+    payload = {"ktmc_name": "Test Course"}
+    stats.record(classify_result(payload, {"errorCode": "transport_error:PoolTimeout"}))
+    stats.record(classify_result(payload, {"errorCode": "服务器繁忙，请稍后再试！"}))
+
+    assert stats.interval_rejected == 2
+    assert stats.interval_transport == 1
+
+
 def test_stats_ignore_late_replies_for_a_resolved_course() -> None:
     stats = RunStats()
     stats.reset_interval(["Test Course"])

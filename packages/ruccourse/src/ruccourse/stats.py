@@ -28,6 +28,7 @@ class RunStats:
     total_requests: int = 0
     interval_requests: int = 0
     interval_rejected: int = 0
+    interval_transport: int = 0
     course_info: dict[str, CourseCounter] = field(default_factory=lambda: {})
     resolved: set[str] = field(default_factory=_no_names)
     # Cumulative, never reset between rounds -- what the dashboard shows.
@@ -38,6 +39,7 @@ class RunStats:
         self.started_at = timer()
         self.interval_requests = 0
         self.interval_rejected = 0
+        self.interval_transport = 0
         self.course_info = {name: CourseCounter() for name in course_names}
 
     def record(self, result: SelectionResult) -> None:
@@ -64,6 +66,8 @@ class RunStats:
         if result.rejected:
             self.interval_rejected += 1
             counter.rejected += 1
+            if result.transport:
+                self.interval_transport += 1
 
     def rates(self) -> tuple[float, float, float, float]:
         """Return (requests/s, accepted/s, rejected ratio, slowest course/s)."""

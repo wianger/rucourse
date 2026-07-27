@@ -25,6 +25,7 @@ WARMUP_URL = "https://jw.ruc.edu.cn/"
 # Long enough that connections opened just before a round survive to the start
 # of it and last through it. httpx's 5s default drops them while we wait.
 KEEPALIVE_EXPIRY_SECONDS = 120.0
+POOL_HEADROOM = 4
 
 
 class CourseClient:
@@ -44,12 +45,22 @@ class CourseClient:
 
     async def __aenter__(self) -> CourseClient:
         self._client = httpx.AsyncClient(
-            timeout=httpx.Timeout(self.settings.request_timeout_seconds),
+            timeout=httpx.Timeout(
+                self.settings.request_timeout_seconds,
+                connect=self.settings.connect_timeout_seconds,
+                pool=self.settings.pool_timeout_seconds,
+            ),
             cookies={"SESSION": self.cookies.get("SESSION", "")},
             headers={"User-Agent": self.headers.get("User-Agent", "")},
             limits=httpx.Limits(
-                max_connections=self.settings.max_concurrent_requests,
-                max_keepalive_connections=self.settings.max_concurrent_requests,
+                # Above the in-flight cap on purpose. A connection that is
+                # being retried or closed still counts against the pool for a
+                # moment, and with no headroom that shows up as a pool timeout
+                # on a request that had a slot and should have gone out.
+                max_connections=(self.settings.max_concurrent_requests + POOL_HEADROOM),
+                max_keepalive_connections=(
+                    self.settings.max_concurrent_requests + POOL_HEADROOM
+                ),
                 keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
             ),
         )
@@ -152,6 +163,11 @@ class CourseClient:
                 return classify_result(payload, data)
             except (httpx.HTTPError, ValueError) as exc:
                 last_error = exc
+                if isinstance(exc, httpx.ConnectTimeout | httpx.PoolTimeout):
+                    # The connection layer is already saturated; trying again
+                    # from inside the slot only holds it longer and adds to the
+                    # queue that caused the timeout.
+                    break
                 if attempt < attempts - 1:
                     await asyncio.sleep(0.2 * 2**attempt)
         return classify_result(

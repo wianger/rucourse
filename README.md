@@ -122,11 +122,13 @@ uv run ruccourse config set requests_per_second 3
 | `gap` | `5` | Minutes between selection rounds. Must be `>= 2` and divide 60, since rounds are placed by `minute % gap` and that resets on the hour. |
 | `round_lead_seconds` | `15` | Open the sending window this long before each `gap`-minute mark. |
 | `round_window_seconds` | `31` | How long the window stays open. With the defaults it runs from `:45` to `:16` around every 5-minute mark. |
-| `connection_warmup_seconds` | `5.0` | Open the connection pool this long before the window. A cold pool costs a DNS + TCP + TLS handshake (measured at ~2.4s) on the first requests of a round. `0` disables. |
+| `connection_warmup_seconds` | `8.0` | Open the connection pool this long before the window. A cold pool costs a DNS + TCP + TLS handshake on the first requests of a round; opening eight connections measured 3.2-5.2s here. `0` disables. |
 | `warmup_seconds` | `20` | With `--warmup`, skip the idle window for this long at startup. |
 | `enabled_dynamic_requests` | `false` | Nudge the launch rate toward the target; never exceeds the hard limit. |
-| `request_timeout_seconds` | `5.0` | Per-request HTTP timeout. A request that is still waiting holds one of the concurrency slots, so a long timeout costs throughput during a round. |
-| `max_request_retries` | `1` | Retries per request on transport errors. |
+| `request_timeout_seconds` | `10.0` | Read/write timeout. A request still waiting holds one of the concurrency slots, so this trades throughput against giving a slow server time to answer; the academic system has been measured taking up to 3.6s on a warm connection. |
+| `connect_timeout_seconds` | `15.0` | Budget for opening a connection. DNS + TCP + TLS to `jw.ruc.edu.cn` measures 2-3s when idle and longer under load, which is why it is not shared with the read timeout. |
+| `pool_timeout_seconds` | `15.0` | How long a request waits for a free connection. The pool is sized above the in-flight cap, so reaching this means something is stuck. |
+| `max_request_retries` | `1` | Retries per request on transport errors. Connect and pool timeouts are never retried: the connection layer is already saturated, and retrying from inside the slot only lengthens the queue. |
 | `cookies_check_interval_seconds` | `10` | How often the session is re-checked while idle between rounds. |
 | `cookies_check_timeout_seconds` | `10.0` | Timeout for that check. The idle window reserves this much at the end so a hanging check cannot run past the start of a round. |
 | `silent` | `false` | Set to `true` to mute the chime played when a course is won. |

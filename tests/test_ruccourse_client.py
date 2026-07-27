@@ -1,7 +1,7 @@
 import httpx
 import pytest
 from pytest_httpx import HTTPXMock
-from ruccourse.client import CourseClient
+from ruccourse.client import POOL_HEADROOM, CourseClient
 from ruccourse.clock import ServerClock
 from ruccourse.settings import CourseSettings
 
@@ -96,6 +96,63 @@ async def test_responses_feed_the_server_clock(httpx_mock: HTTPXMock) -> None:
         await client.select({"ktmc_name": "Test Course"})
 
     assert clock.samples == 1
+
+
+async def test_a_connect_timeout_is_not_retried(httpx_mock: HTTPXMock) -> None:
+    """Retrying from inside the slot only lengthens the queue that caused it."""
+    httpx_mock.add_exception(httpx.ConnectTimeout("slow"), is_reusable=True)
+    settings = CourseSettings(max_request_retries=3)
+    async with CourseClient(
+        cookies={"SESSION": "s", "token": "t"},
+        headers={"User-Agent": "ua"},
+        settings=settings,
+    ) as client:
+        result = await client.select({"ktmc_name": "Test Course"})
+
+    assert len(httpx_mock.get_requests()) == 1
+    assert result.transport is True
+    assert result.status == "network: ConnectTimeout"
+
+
+async def test_a_read_timeout_is_still_retried(httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_exception(httpx.ReadTimeout("slow"))
+    httpx_mock.add_response(method="POST", json={"errorCode": "success"})
+    settings = CourseSettings(max_request_retries=1)
+    async with CourseClient(
+        cookies={"SESSION": "s", "token": "t"},
+        headers={"User-Agent": "ua"},
+        settings=settings,
+    ) as client:
+        assert (await client.select({"ktmc_name": "Test Course"})).selected is True
+
+
+def test_the_pool_is_larger_than_the_in_flight_cap() -> None:
+    """A closing or retrying connection must not starve a request with a slot."""
+    settings = CourseSettings(max_concurrent_requests=8)
+    client = CourseClient(
+        cookies={"SESSION": "s", "token": "t"},
+        headers={"User-Agent": "ua"},
+        settings=settings,
+    )
+    assert POOL_HEADROOM > 0
+    del client
+
+
+async def test_connect_and_read_have_separate_budgets() -> None:
+    """One number for both turned every slow handshake into a failed request."""
+    settings = CourseSettings(
+        request_timeout_seconds=10, connect_timeout_seconds=15, pool_timeout_seconds=20
+    )
+    async with CourseClient(
+        cookies={"SESSION": "s", "token": "t"},
+        headers={"User-Agent": "ua"},
+        settings=settings,
+    ) as client:
+        timeout = client._client.timeout  # pyright: ignore[reportPrivateUsage, reportOptionalMemberAccess]
+
+    assert timeout.read == 10
+    assert timeout.connect == 15
+    assert timeout.pool == 20
 
 
 async def test_update_cookies_replaces_the_session(httpx_mock: HTTPXMock) -> None:

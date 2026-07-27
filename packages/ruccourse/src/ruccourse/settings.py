@@ -30,16 +30,29 @@ class CourseSettings(BaseSettings):
     # A run is meant to be left alone; the chime is the only thing that says a
     # seat was won while you were doing something else. Set true to mute it.
     silent: bool = False
-    # A selection request that has not answered in a few seconds is not going
-    # to; waiting 15s for it only pins a concurrency slot that could have been
-    # carrying live requests through the round.
-    request_timeout_seconds: float = Field(default=5.0, gt=0)
+    # Read/write only. A selection request that has not answered in a few
+    # seconds is not going to, and waiting on it pins a concurrency slot that
+    # could have been carrying live requests through the round -- but the
+    # academic system has been measured answering in up to 3.6s on a warm
+    # connection, so the margin here cannot be thin.
+    request_timeout_seconds: float = Field(default=10.0, gt=0)
+    # Opening a connection is a different job with a different budget: DNS,
+    # TCP and TLS to jw.ruc.edu.cn measured 2.0-2.3s idle and longer under
+    # load. Sharing one number with the read timeout turned every slow
+    # handshake into a failed request.
+    connect_timeout_seconds: float = Field(default=15.0, gt=0)
+    # Waiting for a free connection is never worth failing over: the pool is
+    # sized above the in-flight cap, so reaching this means something is stuck.
+    pool_timeout_seconds: float = Field(default=15.0, gt=0)
     max_request_retries: int = Field(default=1, ge=0)
     warmup_seconds: int = Field(default=20, ge=0)
     request_speed_hard_limit: float = Field(default=10.0, gt=0)
     cookies_check_interval_seconds: int = Field(default=10, gt=0)
     cookies_check_timeout_seconds: float = Field(default=10.0, gt=0)
-    connection_warmup_seconds: float = Field(default=5.0, ge=0)
+    # Opening eight connections to jw.ruc.edu.cn measured 3.2s idle and 5.2s
+    # under load, so five seconds of lead was not enough for the warm-up to
+    # finish before the window it was meant to prepare.
+    connection_warmup_seconds: float = Field(default=8.0, ge=0)
     max_concurrent_requests: int = Field(default=8, ge=1, le=64)
 
     model_config = SettingsConfigDict(

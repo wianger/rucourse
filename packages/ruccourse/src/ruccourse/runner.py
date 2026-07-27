@@ -67,6 +67,7 @@ class CourseRunner:
         self.clock = ServerClock()
         self.window = RoundWindow(self.settings, self.clock)
         self._launched: Counter[str] = Counter()
+        self._warned_this_round = False
         # Position in courses.json is the preference order; see _next_course.
         self._priority: dict[str, int] = {}
         # Always a real object; a disabled one renders nothing.
@@ -170,6 +171,7 @@ class CourseRunner:
         stop_signal = asyncio.Event()
         start = timer()
         self.stats.reset_interval([course_name(payload) for payload in courses])
+        self._warned_this_round = False
         try:
             with self.dashboard:
                 async with (
@@ -309,6 +311,7 @@ class CourseRunner:
             finally:
                 self.idle = False
         self.stats.reset_interval([course_name(payload) for payload in courses])
+        self._warned_this_round = False
 
     async def _dispatch(
         self,
@@ -339,7 +342,14 @@ class CourseRunner:
         courses: list[dict[str, Any]],
     ) -> None:
         self.stats.record(result)
-        if result.error_code not in self.warned_error_codes and result.rejected:
+        if (
+            result.rejected
+            # A transport failure is our own synthesised code, not something
+            # the academic system said; warning about it as an unknown server
+            # response points the finger in the wrong direction.
+            and not result.transport
+            and result.error_code not in self.warned_error_codes
+        ):
             self.warned_error_codes.add(result.error_code)
             LOGGER.warning(
                 "Unknown errorCode %r; counting it as a server-side rejection. "
@@ -401,17 +411,13 @@ class CourseRunner:
             * self.settings.requests_per_second
             / max(1, course_count)
         )
-        # Only when the server is actually turning requests away. In the first
+        # Only when requests are actually being turned away. In the first
         # seconds of a round the replies have not landed yet, so the accepted
         # rate always reads low -- warning on that alone cried wolf every round.
+        # Once per round, too: the same line every two seconds is fifteen
+        # copies of one fact.
         if worst_reqs < threshold and self.stats.interval_rejected:
-            LOGGER.warning(
-                "%.1f%% of requests rejected; accepted %.2f req/s, "
-                "slowest course %.2f req/s",
-                reject_ratio * 100,
-                true_reqs,
-                worst_reqs,
-            )
+            self._warn_about_losses(reject_ratio, true_reqs, worst_reqs)
         if not self.dashboard.enabled:
             LOGGER.info(
                 "sent %.2f req/s, accepted %.2f req/s, %s total",
@@ -420,6 +426,36 @@ class CourseRunner:
                 self.stats.total_requests,
             )
         self._maybe_adjust_rate(true_reqs)
+
+    def _warn_about_losses(
+        self,
+        reject_ratio: float,
+        true_reqs: float,
+        worst_reqs: float,
+    ) -> None:
+        if self._warned_this_round:
+            return
+        self._warned_this_round = True
+        transport = self.stats.interval_transport
+        if transport * 2 >= self.stats.interval_rejected:
+            # Most of the losses never reached the academic system, so this is
+            # a network problem here. Saying "rejected" would send the user
+            # tuning requests_per_second, which is not what is wrong.
+            LOGGER.warning(
+                "%s of %s requests never reached the server; the connection is "
+                "the limit, not the server. Accepted %.2f req/s.",
+                transport,
+                self.stats.interval_requests,
+                true_reqs,
+            )
+            return
+        LOGGER.warning(
+            "%.1f%% of requests rejected; accepted %.2f req/s, "
+            "slowest course %.2f req/s",
+            reject_ratio * 100,
+            true_reqs,
+            worst_reqs,
+        )
 
     def _maybe_adjust_rate(self, true_reqs: float) -> None:
         if (

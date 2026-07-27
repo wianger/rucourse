@@ -54,8 +54,12 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 - Requires Python 3.12 or newer (was 3.14). Only two lines of syntax needed the
   newer version; 3.12 and 3.13 are now tested in CI.
-- `request_timeout_seconds` 15 -> 5 and `max_request_retries` 2 -> 1: a request
+- `request_timeout_seconds` 15 -> 10 and `max_request_retries` 2 -> 1: a request
   still waiting holds a concurrency slot, and the worst case used to be 45s.
+- Connecting and reading have separate budgets (`connect_timeout_seconds`,
+  `pool_timeout_seconds`). One number for all of them meant a 2-3s TLS
+  handshake had to fit in the read timeout, and every slow handshake became a
+  failed request reported as a server-side rejection.
 - `silent` now defaults to false. The chime is the only thing that tells you a
   seat was won while you were doing something else.
 - `gap` must divide 60, since rounds are placed by `minute % gap` and that

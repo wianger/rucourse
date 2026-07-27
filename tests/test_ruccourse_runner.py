@@ -308,6 +308,71 @@ def test_report_warns_once_requests_are_actually_rejected(
     assert "rejected" in caplog.text
 
 
+def test_report_warns_once_per_round_not_once_per_interval(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The same line every two seconds is fifteen copies of one fact."""
+    runner = _runner(tmp_path, requests_per_second=2)
+    runner.stats.reset_interval(["course-0"])
+    runner.stats.started_at = timer() - 10
+    runner.stats.interval_requests = 2
+    runner.stats.interval_rejected = 2
+    runner.stats.course_info["course-0"].total = 2
+    runner.stats.course_info["course-0"].rejected = 2
+
+    with caplog.at_level("WARNING", logger="ruccourse"):
+        for _ in range(5):
+            runner._report(1)  # pyright: ignore[reportPrivateUsage]
+
+    assert len(caplog.records) == 1
+
+
+def test_report_names_the_network_when_requests_never_arrived(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Saying "rejected" would send the user tuning the wrong knob."""
+    runner = _runner(tmp_path, requests_per_second=2)
+    runner.stats.reset_interval(["course-0"])
+    runner.stats.started_at = timer() - 10
+    runner.stats.interval_requests = 4
+    runner.stats.interval_rejected = 4
+    runner.stats.interval_transport = 3
+    runner.stats.course_info["course-0"].total = 4
+    runner.stats.course_info["course-0"].rejected = 4
+
+    with caplog.at_level("WARNING", logger="ruccourse"):
+        runner._report(1)  # pyright: ignore[reportPrivateUsage]
+
+    assert "never reached the server" in caplog.text
+    assert "rejected" not in caplog.text
+
+
+def test_unknown_code_warning_skips_our_own_transport_codes(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    runner = _runner(tmp_path)
+    courses = _courses(1)
+    payload = courses[0]
+
+    with caplog.at_level("WARNING", logger="ruccourse"):
+        runner._handle_result(  # pyright: ignore[reportPrivateUsage]
+            classify_result(payload, {"errorCode": "transport_error:ConnectTimeout"}),
+            payload,
+            courses,
+        )
+        runner._handle_result(  # pyright: ignore[reportPrivateUsage]
+            classify_result(payload, {"errorCode": "something.new.from.the.server"}),
+            payload,
+            courses,
+        )
+
+    assert "transport_error" not in caplog.text
+    assert "something.new.from.the.server" in caplog.text
+
+
 def test_gap_below_two_is_rejected() -> None:
     for gap in [0, 1]:
         with pytest.raises(ValueError, match="greater than or equal to 2"):

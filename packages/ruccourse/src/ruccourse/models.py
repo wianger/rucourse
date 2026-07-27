@@ -12,6 +12,7 @@ REJECT_ERROR_CODES = {
     "选课已结束！",
 }
 FULL_ERROR_CODE = "eywxt.save.stuLimit.error"
+TRANSPORT_ERROR_PREFIX = "transport_error:"
 HEADER_ALLOWLIST = {
     "Accept",
     "Accept-Language",
@@ -48,6 +49,8 @@ class SelectionResult:
     message: str
     status: str
     """Short label for the dashboard, without the course name in it."""
+    transport: bool = False
+    """The request never reached the server; nothing was rejected by anyone."""
 
 
 def course_name(payload: Mapping[str, Any]) -> str:
@@ -69,6 +72,22 @@ def classify_result(
 ) -> SelectionResult:
     error_code = str(result.get("errorCode", "unknown"))
     name = course_name(payload)
+    if error_code.startswith(TRANSPORT_ERROR_PREFIX):
+        # Our own code for "the request never got there". Reporting it as a
+        # server-side rejection blames the academic system for a local network
+        # problem, and sends the user tuning the wrong knob.
+        detail = error_code.removeprefix(TRANSPORT_ERROR_PREFIX)
+        return SelectionResult(
+            course_name=name,
+            error_code=error_code,
+            response=result,
+            terminal=False,
+            selected=False,
+            rejected=True,
+            message=f"{name} request did not reach the server ({detail})",
+            status=f"network: {detail}",
+            transport=True,
+        )
     if error_code == "success":
         return SelectionResult(
             course_name=name,
