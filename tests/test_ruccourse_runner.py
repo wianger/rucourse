@@ -99,7 +99,7 @@ def test_rate_limiter_never_divides_by_zero() -> None:
 
 
 async def test_request_loop_finishes_when_all_courses_selected(tmp_path: Path) -> None:
-    runner = _runner(tmp_path, requests_per_second=500, warmup_seconds=3600)
+    runner = _runner(tmp_path, requests_per_second=500, burst_seconds=3600)
     client = StubClient(succeed_after=3)
     courses = _courses(3)
     stop_signal = asyncio.Event()
@@ -108,7 +108,7 @@ async def test_request_loop_finishes_when_all_courses_selected(tmp_path: Path) -
         runner._request_loop(  # pyright: ignore[reportPrivateUsage]
             cast(CourseClient, client),
             courses,
-            warmup=True,
+            burst=True,
             started_at=timer(),
             stop_signal=stop_signal,
         ),
@@ -127,7 +127,7 @@ async def test_request_loop_overlaps_requests(tmp_path: Path) -> None:
         tmp_path,
         requests_per_second=500,
         max_concurrent_requests=4,
-        warmup_seconds=3600,
+        burst_seconds=3600,
     )
     client = StubClient(latency=0.05, succeed_after=6)
     courses = _courses(4)
@@ -136,7 +136,7 @@ async def test_request_loop_overlaps_requests(tmp_path: Path) -> None:
         runner._request_loop(  # pyright: ignore[reportPrivateUsage]
             cast(CourseClient, client),
             courses,
-            warmup=True,
+            burst=True,
             started_at=timer(),
             stop_signal=asyncio.Event(),
         ),
@@ -295,14 +295,16 @@ def test_handle_result_announces_a_course_once(tmp_path: Path) -> None:
 
 
 def test_window_settings_must_fit_in_the_gap() -> None:
-    with pytest.raises(ValueError, match="must fit in gap"):
-        CourseSettings(gap=2, round_lead_seconds=60, round_window_seconds=61)
+    with pytest.raises(ValueError, match="must fit in the round interval"):
+        CourseSettings(
+            round_interval_minutes=2, round_lead_seconds=60, round_window_seconds=61
+        )
 
 
 def test_gap_must_divide_the_hour() -> None:
     with pytest.raises(ValueError, match="must divide 60"):
-        CourseSettings(gap=7)
-    assert CourseSettings(gap=6).gap == 6
+        CourseSettings(round_interval_minutes=7)
+    assert CourseSettings(round_interval_minutes=6).round_interval_minutes == 6
 
 
 async def test_idle_recomputes_the_wait_after_draining(
@@ -437,9 +439,9 @@ def test_unknown_code_warning_skips_our_own_transport_codes(
 
 
 def test_gap_below_two_is_rejected() -> None:
-    for gap in [0, 1]:
+    for interval in [0, 1]:
         with pytest.raises(ValueError, match="greater than or equal to 2"):
-            CourseSettings(gap=gap)
+            CourseSettings(round_interval_minutes=interval)
 
 
 def test_dynamic_rate_never_exceeds_hard_limit(tmp_path: Path) -> None:

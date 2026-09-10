@@ -41,7 +41,7 @@ def test_wait_seconds_tracks_the_sending_window(
     second: int,
     expected: float,
 ) -> None:
-    window = _window(gap=5)
+    window = _window(round_interval_minutes=5)
     frozen = datetime(2026, 7, 27, 15, minute, second)
     monkeypatch.setattr(window.clock, "now", lambda: frozen)
 
@@ -51,7 +51,7 @@ def test_wait_seconds_tracks_the_sending_window(
 
 def test_the_window_follows_the_server_clock(monkeypatch: pytest.MonkeyPatch) -> None:
     """Seats are released on the server's clock; ours only has to agree."""
-    window = _window(gap=5)
+    window = _window(round_interval_minutes=5)
     local = datetime(2026, 7, 27, 15, 0, 20)
     # The server is 10s behind us, so it is still inside the window.
     monkeypatch.setattr(window.clock, "now", lambda: local)
@@ -177,6 +177,6 @@ async def test_idle_without_warmup_still_lands_on_the_deadline(
 
 
 def test_schedule_describes_the_rhythm() -> None:
-    assert _window(gap=5).schedule() == (
+    assert _window(round_interval_minutes=5).schedule() == (
         "every 5min, 31s per round, opening 15s before the mark"
     )

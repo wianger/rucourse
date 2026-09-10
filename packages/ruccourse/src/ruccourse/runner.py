@@ -141,7 +141,7 @@ class CourseRunner:
             raise RuntimeError(msg)
         return check.message
 
-    async def run(self, *, warmup: bool = False) -> None:
+    async def run(self, *, burst: bool = False) -> None:
         self.validate_settings()
         courses = load_courses(self.paths)
         headers = load_headers(self.paths)
@@ -163,7 +163,7 @@ class CourseRunner:
         for position, payload in enumerate(courses, start=1):
             LOGGER.info("Target course %s: %s", position, course_name(payload))
         LOGGER.info("Rounds: %s", self.window.schedule())
-        if not warmup:
+        if not burst:
             LOGGER.info(
                 "First round opens at %s",
                 self.window.next_open().strftime("%H:%M:%S"),
@@ -194,7 +194,7 @@ class CourseRunner:
                     await self._request_loop(
                         client,
                         courses,
-                        warmup=warmup,
+                        burst=burst,
                         started_at=start,
                         stop_signal=stop_signal,
                     )
@@ -223,7 +223,7 @@ class CourseRunner:
         client: CourseClient,
         courses: list[dict[str, Any]],
         *,
-        warmup: bool,
+        burst: bool,
         started_at: float,
         stop_signal: asyncio.Event,
     ) -> None:
@@ -238,7 +238,7 @@ class CourseRunner:
                 if self._past_deadline():
                     LOGGER.info("Reached the configured stop time.")
                     break
-                if self._should_apply_gap(warmup=warmup, started_at=started_at):
+                if self._window_applies(burst=burst, started_at=started_at):
                     await self._idle_until_next_round(client, courses, inflight)
                     if not courses or self._past_deadline():
                         break
@@ -248,7 +248,7 @@ class CourseRunner:
                     slots.release()
                     break
                 if (
-                    self._should_apply_gap(warmup=warmup, started_at=started_at)
+                    self._window_applies(burst=burst, started_at=started_at)
                     and not self.window.is_open()
                 ):
                     # Waiting for the pacer or for a free slot can carry us past
@@ -307,7 +307,7 @@ class CourseRunner:
         courses: list[dict[str, Any]],
         inflight: set[asyncio.Task[None]],
     ) -> None:
-        """Sit out the gap before the next round, if there is one to sit out."""
+        """Sit out the wait before the next round, if there is one to sit out."""
         if self.window.is_open():
             return
         await self._drain(inflight)
@@ -502,8 +502,8 @@ class CourseRunner:
                 self.limiter.rate,
             )
 
-    def _should_apply_gap(self, *, warmup: bool, started_at: float) -> bool:
-        return not (warmup and timer() - started_at < self.settings.warmup_seconds)
+    def _window_applies(self, *, burst: bool, started_at: float) -> bool:
+        return not (burst and timer() - started_at < self.settings.burst_seconds)
 
     async def _warm_up(self, client: CourseClient) -> None:
         started = timer()

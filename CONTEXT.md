@@ -1,0 +1,97 @@
+# RUC Course Selection
+
+Winning seats in Renmin University's academic system by replaying a captured
+selection request during the moments when seats are released. One context
+covering both packages: `ruclogin` acquires the session, `ruccourse` spends it.
+
+## Language
+
+### The target
+
+**Course**:
+One thing a seat is wanted in. Carries a name, a semester code, a preference
+position, and the captured request body that asks for it.
+_Avoid_: payload (that is one field of a Course, not the Course), target, entry
+
+**Payload**:
+The captured HTTP request body for one Course, stored verbatim and never
+interpreted beyond the two fields the glossary names.
+_Avoid_: body, request, course data
+
+**Preference position**:
+A Course's rank in `courses.json`, first being most wanted. Determines its share
+of requests, because the category quota is shared and winning a lower choice can
+spend the quota the top choice needed.
+_Avoid_: priority, index, order
+
+### Timing
+
+**Round**:
+One burst of selection requests, aimed at a single moment when seats are
+released. Rounds repeat on a fixed interval.
+_Avoid_: attempt, cycle, pass
+
+**Round interval**:
+How often a Round comes round, in minutes. Must divide 60, because Rounds are
+placed by minute-of-hour.
+_Avoid_: gap, period, frequency
+
+**Window**:
+The stretch of time within a Round when requests may be sent. It opens a lead
+before the interval mark and stays open for a fixed duration.
+_Avoid_: slot, opening
+
+**Server clock**:
+The academic system's clock, estimated from response `Date` headers. Seats are
+released on it, not on this machine's, so every Round is aimed by it.
+_Avoid_: time offset, drift, skew
+
+**Burst**:
+Sending live selection requests immediately at startup, ignoring the Window, to
+prove the pipeline works before the Round that matters. Real requests against a
+real account, not a rehearsal.
+_Avoid_: warmup, test, dry run
+
+**Warm-up**:
+Opening pooled connections ahead of a Window so the first requests of a Round do
+not pay for DNS, TCP and TLS. Concerns connections only, never scheduling.
+_Avoid_: preheat, priming
+
+### Outcomes
+
+**Outcome**:
+What became of one selection request. Exactly one of: selected, no seats,
+already taken, quota full, refused, undelivered, unrecognised.
+_Avoid_: result status, error code, classification
+
+**Selected**:
+A seat was won. The domain's own word (选课); the only Outcome that is a success.
+_Avoid_: acquired, booked, got
+
+**Resolved**:
+A Course needs no more requests, whether or not it was Selected — a seat was won,
+it was already taken, or its category quota is spent.
+_Avoid_: terminal, done, finished, complete
+
+**Undelivered**:
+The request never reached the academic system. Distinct from refused, because
+blaming the university for a local network fault sends the user tuning the wrong
+setting.
+_Avoid_: transport error, failed, rejected
+
+**Refused**:
+The academic system received the request and declined it — server busy, HTTP
+error, selection closed.
+_Avoid_: rejected, denied, error
+
+### Session
+
+**Session**:
+The authenticated cookies that let a selection request be made. Acquired by
+signing in through the real single sign-on page, then reused until it expires.
+_Avoid_: login, credentials, auth
+
+**Semester code**:
+The academic system's identifier for a term, such as `2023-2024-1`. Every Course
+in a list must share one.
+_Avoid_: term id, year code

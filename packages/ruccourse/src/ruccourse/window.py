@@ -16,7 +16,7 @@ class RoundWindow:
     """When to send, and what to do while waiting to.
 
     Every timing rule lives here: the window opens ``round_lead_seconds`` before
-    each ``gap``-minute mark on the *server's* clock and stays open for
+    each round mark on the *server's* clock and stays open for
     ``round_window_seconds``. Between rounds the session is re-checked and the
     connection pool is opened, both timed so that neither can run past the
     moment the window opens -- overshooting it is the difference between a round
@@ -30,13 +30,13 @@ class RoundWindow:
 
     @property
     def period_seconds(self) -> int:
-        return self.settings.gap * 60
+        return self.settings.round_interval_minutes * 60
 
     def position(self) -> float:
         """Seconds since the window last opened, on the server's clock."""
         now = self.clock.now()
         elapsed = (
-            (now.minute % self.settings.gap) * 60
+            (now.minute % self.settings.round_interval_minutes) * 60
             + now.second
             + now.microsecond / 1_000_000
         )
@@ -59,7 +59,7 @@ class RoundWindow:
     def schedule(self) -> str:
         """One line describing the rhythm, for the run header."""
         return (
-            f"every {self.settings.gap}min, "
+            f"every {self.settings.round_interval_minutes}min, "
             f"{self.settings.round_window_seconds}s per round, "
             f"opening {self.settings.round_lead_seconds}s before the mark"
         )

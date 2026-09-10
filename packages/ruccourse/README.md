@@ -27,7 +27,7 @@ ruclogin login       # save an authenticated session first
 
 ruccourse collect    # click each target course once; the payload is captured
 ruccourse check      # preflight: courses, headers, session
-ruccourse run --warmup
+ruccourse run --burst
 ```
 
 `collect` opens a browser and watches for the course selection request, printing
@@ -52,8 +52,9 @@ ruccourse config list
 ruccourse config set requests_per_second 3
 ```
 
-Key settings: `requests_per_second`, `max_concurrent_requests`, `gap` (minutes
-between rounds, `>= 2`), `warmup_seconds`, `request_timeout_seconds` and `silent`.
+Key settings: `requests_per_second`, `max_concurrent_requests`,
+`round_interval_minutes` (minutes between rounds, `>= 2`), `burst_seconds`,
+`request_timeout_seconds` and `silent`.
 Any of them can also be set through a `RUCCOURSE_*` environment variable. The
 workspace README has the full table.
 

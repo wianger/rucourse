@@ -130,8 +130,11 @@ def _paths_table(paths: CoursePaths) -> Table:
 
 @app.command()
 def run(
-    warmup: Annotated[
-        bool, typer.Option("--warmup", help="Skip the idle window at startup.")
+    burst: Annotated[
+        bool,
+        typer.Option(
+            "--burst", help="Send immediately at startup, ignoring the window."
+        ),
     ] = False,
     verbose: Annotated[
         bool, typer.Option("--verbose", help="Show progress on the console.")
@@ -173,7 +176,7 @@ def run(
         _run(
             paths,
             settings,
-            warmup=warmup,
+            burst=burst,
             assume_yes=yes,
             dash=dashboard,
             deadline=_parse_until(until),
@@ -404,7 +407,7 @@ async def _run(
     paths: CoursePaths,
     settings: CourseSettings,
     *,
-    warmup: bool,
+    burst: bool,
     assume_yes: bool = False,
     dash: RunDashboard | None = None,
     deadline: datetime | None = None,
@@ -421,7 +424,7 @@ async def _run(
     console.print("Press Ctrl+C at any time to stop; progress is summarised on exit.")
     runner = CourseRunner(paths=paths, settings=settings, dashboard=dash)
     runner.deadline = deadline
-    await runner.run(warmup=warmup)
+    await runner.run(burst=burst)
 
 
 def entry_point() -> None:

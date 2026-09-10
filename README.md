@@ -52,7 +52,7 @@ uv run playwright install chromium
 uv run ruclogin login       # sign in manually; session is saved
 uv run ruccourse collect    # click each target course once; payload is captured
 uv run ruccourse check      # verify the saved session and captured payload
-uv run ruccourse run --warmup
+uv run ruccourse run --burst
 ```
 
 ## Commands
@@ -84,7 +84,7 @@ non-zero rather than opening a browser. They distinguish "the server said no" fr
 ### Rounds
 
 Requests do not go out continuously. The window opens `round_lead_seconds` before
-every `gap`-minute mark and stays open for `round_window_seconds` — 31 seconds out
+every round mark and stays open for `round_window_seconds` — 31 seconds out
 of every 5 minutes by default. Between rounds the session is re-checked and the
 connection pool is opened just before the window, so the first requests of a round
 do not pay for a TLS handshake. The window is aligned to the server's clock, read
@@ -119,11 +119,11 @@ uv run ruccourse config set requests_per_second 3
 | `requests_per_second` | `2.0` | Target launch rate, bounded by `request_speed_hard_limit`. |
 | `max_concurrent_requests` | `8` | In-flight request cap. Requests are issued concurrently, so throughput is not limited by a single round trip. |
 | `priority_weight` | `1.0` | Below 1 aims more requests at the top of the course list; `0.5` gives the first choice twice the share of the second. |
-| `gap` | `5` | Minutes between selection rounds. Must be `>= 2` and divide 60, since rounds are placed by `minute % gap` and that resets on the hour. |
-| `round_lead_seconds` | `15` | Open the sending window this long before each `gap`-minute mark. |
+| `round_interval_minutes` | `5` | Minutes between selection rounds. Must be `>= 2` and divide 60, since rounds are placed by `minute % round_interval_minutes` and that resets on the hour. |
+| `round_lead_seconds` | `15` | Open the sending window this long before each round mark. |
 | `round_window_seconds` | `31` | How long the window stays open. With the defaults it runs from `:45` to `:16` around every 5-minute mark. |
 | `connection_warmup_seconds` | `8.0` | Open the connection pool this long before the window. A cold pool costs a DNS + TCP + TLS handshake on the first requests of a round; opening eight connections measured 3.2-5.2s here. `0` disables. |
-| `warmup_seconds` | `20` | With `--warmup`, skip the idle window for this long at startup. |
+| `burst_seconds` | `20` | With `--burst`, send immediately for this long at startup instead of waiting for a window. These are real selection requests. |
 | `enabled_dynamic_requests` | `false` | Nudge the launch rate toward the target; never exceeds the hard limit. |
 | `request_timeout_seconds` | `10.0` | Read/write timeout. A request still waiting holds one of the concurrency slots, so this trades throughput against giving a slow server time to answer; the academic system has been measured taking up to 3.6s on a warm connection. |
 | `connect_timeout_seconds` | `15.0` | Budget for opening a connection. DNS + TCP + TLS to `jw.ruc.edu.cn` measures 2-3s when idle and longer under load, which is why it is not shared with the read timeout. |

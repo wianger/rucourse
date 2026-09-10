@@ -93,9 +93,13 @@ def _position(elapsed: float, settings: CourseSettings) -> float:
     """Where a request landed inside its round, in seconds after the opening."""
     moment = BASE + timedelta(seconds=elapsed)
     into_period = (
-        (moment.minute % settings.gap) * 60 + moment.second + moment.microsecond / 1e6
+        (moment.minute % settings.round_interval_minutes) * 60
+        + moment.second
+        + moment.microsecond / 1e6
     )
-    return (into_period + settings.round_lead_seconds) % (settings.gap * 60)
+    return (into_period + settings.round_lead_seconds) % (
+        settings.round_interval_minutes * 60
+    )
 
 
 async def test_requests_only_go_out_inside_the_window(
@@ -119,7 +123,7 @@ async def test_requests_only_go_out_inside_the_window(
         runner._request_loop(  # pyright: ignore[reportPrivateUsage]
             cast(CourseClient, client),
             courses,
-            warmup=False,
+            burst=False,
             started_at=clock.monotonic(),
             stop_signal=asyncio.Event(),
         ),
@@ -132,7 +136,7 @@ async def test_requests_only_go_out_inside_the_window(
     # The clock is read inside the request coroutine, which the event loop only
     # gets to once the next pacing sleep has already moved it on -- hence one
     # pacing interval of slack. The failure this guards against is a request
-    # landing in the ~270s gap between rounds, not a 0.5s tail.
+    # landing in the ~270s quiet stretch between rounds, not a 0.5s tail.
     slack = 1 / runner.settings.requests_per_second
     assert max(positions) <= runner.settings.round_window_seconds + slack
     # It cannot have finished inside one round: 50 requests at 2/s need 25s,
@@ -155,19 +159,19 @@ async def test_the_run_crosses_the_gap_and_starts_the_next_round_on_time(
         runner._request_loop(  # pyright: ignore[reportPrivateUsage]
             cast(CourseClient, client),
             courses,
-            warmup=False,
+            burst=False,
             started_at=clock.monotonic(),
             stop_signal=asyncio.Event(),
         ),
         timeout=30,
     )
 
-    # A gap was crossed: some requests landed in a later round than the first.
+    # An interval was crossed: some requests landed in a later round.
     rounds = {int((BASE + timedelta(seconds=s)).minute // 5) for s in client.sent_at}
     assert len(rounds) > 1
-    # And the pool was warmed once per gap, before the round it belongs to.
+    # And the pool was warmed once per interval, before its own round.
     assert client.warmed_at
-    period = runner.settings.gap * 60
+    period = runner.settings.round_interval_minutes * 60
     for warmed in client.warmed_at:
         until_open = period - _position(warmed, runner.settings)
         assert 0 < until_open <= runner.settings.connection_warmup_seconds
@@ -178,7 +182,7 @@ async def test_a_deadline_stops_the_run_between_rounds(
     clock: FakeClock,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """--until has to be honoured without waiting out one more full gap."""
+    """--until has to be honoured without waiting out one more interval."""
     runner = _runner(tmp_path, clock)
     client = RecordingClient(clock, succeed_after=10_000)
     monkeypatch.setattr(runner_module, "datetime", _FrozenDatetime(clock))
@@ -191,7 +195,7 @@ async def test_a_deadline_stops_the_run_between_rounds(
         runner._request_loop(  # pyright: ignore[reportPrivateUsage]
             cast(CourseClient, client),
             courses,
-            warmup=False,
+            burst=False,
             started_at=clock.monotonic(),
             stop_signal=asyncio.Event(),
         ),

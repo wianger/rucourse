@@ -29,8 +29,13 @@ def test_paths_command(tmp_path: Path) -> None:
 def test_config_roundtrip(tmp_path: Path) -> None:
     runner = CliRunner()
     args = ["--config-dir", str(tmp_path)]
-    assert runner.invoke(app, ["config", "set", "gap", "10", *args]).exit_code == 0
-    result = runner.invoke(app, ["config", "get", "gap", *args])
+    assert (
+        runner.invoke(
+            app, ["config", "set", "round_interval_minutes", "10", *args]
+        ).exit_code
+        == 0
+    )
+    result = runner.invoke(app, ["config", "get", "round_interval_minutes", *args])
     assert result.exit_code == 0
     assert "10" in result.output
 

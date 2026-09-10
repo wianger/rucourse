@@ -16,9 +16,9 @@ class CourseSettings(BaseSettings):
     requests_per_second: float = Field(default=2.0, gt=0)
     enabled_dynamic_requests: bool = False
     log_interval_seconds: float = Field(default=2.0, gt=0)
-    gap: int = Field(default=5, ge=2, le=60)
+    round_interval_minutes: int = Field(default=5, ge=2, le=60)
     # The sending window used to be an accident of two magic numbers. It opens
-    # `round_lead_seconds` before every `gap`-minute mark and stays open for
+    # `round_lead_seconds` before every round mark and stays open for
     # `round_window_seconds`; the defaults reproduce the old :45-to-:16 window.
     round_lead_seconds: int = Field(default=15, ge=0)
     round_window_seconds: int = Field(default=31, gt=0)
@@ -45,7 +45,7 @@ class CourseSettings(BaseSettings):
     # sized above the in-flight cap, so reaching this means something is stuck.
     pool_timeout_seconds: float = Field(default=15.0, gt=0)
     max_request_retries: int = Field(default=1, ge=0)
-    warmup_seconds: int = Field(default=20, ge=0)
+    burst_seconds: int = Field(default=20, ge=0)
     request_speed_hard_limit: float = Field(default=10.0, gt=0)
     cookies_check_interval_seconds: int = Field(default=10, gt=0)
     cookies_check_timeout_seconds: float = Field(default=10.0, gt=0)
@@ -60,27 +60,28 @@ class CourseSettings(BaseSettings):
         extra="ignore",
     )
 
-    @field_validator("gap")
+    @field_validator("round_interval_minutes")
     @classmethod
     def gap_divides_the_hour(cls, value: int) -> int:
-        # Rounds are placed by minute % gap, which resets at the top of every
-        # hour. A gap that does not divide 60 leaves a short, misaligned block
-        # there, and the window lands somewhere it was never meant to.
+        # Rounds are placed by minute % interval, which resets at the top of
+        # every hour. An interval that does not divide 60 leaves a short,
+        # misaligned block there, and the window lands somewhere it was never
+        # meant to.
         if 60 % value:
             msg = (
-                "gap must divide 60 (2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60), "
-                f"got {value}"
+                "round_interval_minutes must divide 60 "
+                f"(2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60), got {value}"
             )
             raise ValueError(msg)
         return value
 
     @model_validator(mode="after")
     def window_fits_in_the_gap(self) -> CourseSettings:
-        period = self.gap * 60
+        period = self.round_interval_minutes * 60
         if self.round_lead_seconds + self.round_window_seconds > period:
             msg = (
-                f"round_lead_seconds + round_window_seconds must fit in gap "
-                f"({period}s), got {self.round_lead_seconds} + "
+                f"round_lead_seconds + round_window_seconds must fit in the "
+                f"round interval ({period}s), got {self.round_lead_seconds} + "
                 f"{self.round_window_seconds}"
             )
             raise ValueError(msg)
