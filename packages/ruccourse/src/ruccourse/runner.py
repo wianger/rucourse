@@ -173,7 +173,7 @@ class CourseRunner:
         cookies = await self.login_session.get_cookies(cache=True, domain="jw")
         stop_signal = asyncio.Event()
         start = timer()
-        self.stats.reset_interval([course.name for course in courses])
+        self.stats.reset_interval(courses)
         self._warned_this_round = False
         try:
             with self.dashboard:
@@ -323,7 +323,7 @@ class CourseRunner:
                 )
             finally:
                 self.idle = False
-        self.stats.reset_interval([course.name for course in courses])
+        self.stats.reset_interval(courses)
         self._warned_this_round = False
 
     async def _dispatch(
@@ -373,7 +373,7 @@ class CourseRunner:
         course: Course,
         courses: list[Course],
     ) -> None:
-        self.stats.record(result)
+        self.stats.record(course, result)
         self._warn_about_new_error_code(result)
         if not result.resolved:
             return

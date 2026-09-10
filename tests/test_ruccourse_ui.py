@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 from io import StringIO
 
 from rich.console import Console
+from ruccourse.course import Course
 from ruccourse.outcome import classify_result
 from ruccourse.stats import RunStats
 from ruccourse.ui import RunDashboard, format_duration
@@ -13,9 +14,11 @@ def _console(buffer: StringIO) -> Console:
 
 def _stats() -> RunStats:
     stats = RunStats()
-    name = "Algorithms"
-    stats.record(classify_result(name, {"errorCode": "eywxt.save.stuLimit.error"}))
-    stats.record(classify_result(name, {"errorCode": "success"}))
+    course = Course.from_payload({"ktmc_name": "Algorithms"}, 0)
+    stats.record(
+        course, classify_result(course.name, {"errorCode": "eywxt.save.stuLimit.error"})
+    )
+    stats.record(course, classify_result(course.name, {"errorCode": "success"}))
     return stats
 
 

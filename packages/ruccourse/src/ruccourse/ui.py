@@ -127,14 +127,14 @@ class RunDashboard:
         table.add_column("Requests", justify="right")
         table.add_column("Rejected", justify="right")
         table.add_column("Status")
-        pending = {course.name for course in courses}
-        for name, counter in stats.course_totals.items():
+        pending = {course.position for course in courses}
+        for position, counter in stats.course_totals.items():
             share = counter.unproductive / counter.total if counter.total else 0.0
-            status = stats.last_status.get(name, "")
+            status = stats.last_status.get(position, "")
             table.add_row(
-                name,
+                counter.name,
                 str(counter.total),
                 f"{share:.0%}",
-                Text(status, style="cyan" if name in pending else "bold green"),
+                Text(status, style="cyan" if position in pending else "bold green"),
             )
         return table
