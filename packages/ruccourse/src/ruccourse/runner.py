@@ -12,13 +12,8 @@ from ruclogin import LoginSession, check_cookies_detailed
 
 from .client import CourseClient
 from .clock import ServerClock
-from .course import Course, validate_courses
-from .courses import (
-    load_courses,
-    load_headers,
-    semester_label,
-    warn_if_not_current,
-)
+from .course import Course, validate_courses, warn_if_not_current
+from .courses import load_courses, load_headers
 from .outcome import (
     REJECT_ERROR_CODES,
     SERVER_ERROR_PREFIX,
@@ -180,7 +175,7 @@ class CourseRunner:
         self.pending = courses
         validate_courses(courses)
         warn_if_not_current(courses)
-        semester = semester_label(courses[0])
+        semester = courses[0].semester_label
         LOGGER.info(
             "Starting: %s, %s course(s) at %.1f req/s (max %s in flight)",
             semester,

@@ -5,13 +5,7 @@ from pathlib import Path
 
 import pytest
 from ruccourse.course import Course, renumber, validate_courses
-from ruccourse.courses import (
-    describe,
-    load_courses,
-    load_headers,
-    save_courses,
-    semester_label,
-)
+from ruccourse.courses import load_courses, load_headers, save_courses
 from ruccourse.paths import CoursePaths
 
 
@@ -26,9 +20,9 @@ def _paths(tmp_path: Path) -> CoursePaths:
 
 
 def test_semester_label_tolerates_a_missing_code() -> None:
-    assert semester_label(_course("x", "2023-2024-1")).startswith("2023-2024")
+    assert _course("x", "2023-2024-1").semester_label.startswith("2023-2024")
     # A hand-written course file must not crash the run with an IndexError.
-    assert semester_label(Course.from_payload({"ktmc_name": "x"}, 0)) == "<unknown>"
+    assert Course.from_payload({"ktmc_name": "x"}, 0).semester_label == "<unknown>"
 
 
 def test_validate_rejects_payloads_missing_required_fields() -> None:
@@ -64,7 +58,7 @@ def test_courses_round_trip(tmp_path: Path) -> None:
         course.payload for course in courses
     ]
     # Order is the preference order, so it has to survive a round trip.
-    assert [name for _, name, _ in describe(load_courses(paths))] == ["算法", "编译"]
+    assert [course.name for course in load_courses(paths)] == ["算法", "编译"]
 
 
 def test_headers_fall_back_to_a_user_agent(tmp_path: Path) -> None:

@@ -14,7 +14,7 @@ from rich.table import Table
 from .clock import ServerClock
 from .collector import collect_courses_async
 from .course import renumber
-from .courses import describe, load_courses, save_courses
+from .courses import load_courses, save_courses
 from .logging_utils import configure_logging
 from .paths import CoursePaths
 from .runner import CourseRunner
@@ -348,13 +348,13 @@ def courses_list(
 ) -> None:
     """Show the captured courses, in the order they will be tried."""
     paths = CoursePaths.create(config_dir)
-    entries = describe(load_courses(paths))
+    entries = load_courses(paths)
     if not entries:
         console.print("No courses captured yet. Run `ruccourse collect`.")
         return
     table = Table("#", "Course", "Semester")
-    for position, name, semester in entries:
-        table.add_row(str(position), name, semester)
+    for course in entries:
+        table.add_row(str(course.row), course.name, course.semester_label)
     console.print(table)
     console.print("[dim]Earlier entries are tried first; reorder with `move`.[/dim]")
 

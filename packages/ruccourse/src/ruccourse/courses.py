@@ -5,10 +5,8 @@ import logging
 from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
-from ruclogin import code2semester
-
 from .client import filter_headers
-from .course import Course, is_current_semester
+from .course import Course
 from .paths import CoursePaths
 
 LOGGER = logging.getLogger("ruccourse")
@@ -55,27 +53,3 @@ def load_headers(paths: CoursePaths) -> dict[str, str]:
         return {}
     header_map = cast(Mapping[object, object], data)
     return filter_headers({str(key): str(value) for key, value in header_map.items()})
-
-
-# Rendering, still here only until the CLI takes it over.
-def semester_label(course: Course) -> str:
-    """Render the semester, tolerating a hand-written or stale course file."""
-    try:
-        return code2semester(course.semester_code)
-    except (IndexError, ValueError):
-        LOGGER.warning("Course payload has no usable semester code (jczy013id).")
-        return course.semester_code or "<unknown>"
-
-
-def describe(courses: Sequence[Course]) -> list[tuple[int, str, str]]:
-    """(row, name, semester) for each course, for the `courses` command."""
-    return [(course.row, course.name, semester_label(course)) for course in courses]
-
-
-def warn_if_not_current(courses: Sequence[Course]) -> None:
-    """A course list for last year passes every other check and wins nothing."""
-    for code in {course.semester_code for course in courses}:
-        if not is_current_semester(code):
-            LOGGER.warning(
-                "Course list is for %s, which is not a current semester code.", code
-            )

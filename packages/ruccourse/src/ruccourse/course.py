@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from ruclogin import gen_semester_codes
+from ruclogin import code2semester, gen_semester_codes
+
+LOGGER = logging.getLogger("ruccourse")
 
 NAME_FIELD = "ktmc_name"
 SEMESTER_FIELD = "jczy013id"
@@ -35,6 +38,20 @@ class Course:
             position=position,
             payload=dict(payload),
         )
+
+    @property
+    def semester_label(self) -> str:
+        """The semester as a person reads it, tolerating a stale course file.
+
+        Not on the CLI side despite being a label: the run logs the semester
+        it is about to spend the night on, and a hand-written courses.json
+        must not crash that line with an IndexError.
+        """
+        try:
+            return code2semester(self.semester_code)
+        except (IndexError, ValueError):
+            LOGGER.warning("Course payload has no usable semester code (jczy013id).")
+            return self.semester_code or "<unknown>"
 
     @property
     def row(self) -> int:
@@ -76,5 +93,11 @@ def validate_courses(courses: Sequence[Course]) -> None:
         raise ValueError(msg)
 
 
-def is_current_semester(code: str) -> bool:
-    return code in gen_semester_codes().split(",")
+def warn_if_not_current(courses: Sequence[Course]) -> None:
+    """A course list for last year passes every other check and wins nothing."""
+    current = gen_semester_codes().split(",")
+    for code in {course.semester_code for course in courses}:
+        if code not in current:
+            LOGGER.warning(
+                "Course list is for %s, which is not a current semester code.", code
+            )
