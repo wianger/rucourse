@@ -133,6 +133,15 @@ def test_credentials_can_be_set_from_the_environment(
     assert "hunter2" not in result.output
 
 
+def _no_credentials(_paths: LoginPaths) -> tuple[str, str]:
+    return ("", "")
+
+
+async def _no_browser(*_args: object, **_kwargs: object) -> None:
+    """The browser half has no business in a test about a prompt."""
+    return
+
+
 def test_login_asks_for_credentials_when_there_are_none(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -149,11 +158,9 @@ def test_login_asks_for_credentials_when_there_are_none(
         stored.update(username=name, password=password)
 
     monkeypatch.setattr(cli_module, "update_username_and_password", remember)
-    monkeypatch.setattr(
-        cli_module, "get_username_and_password", lambda _paths: ("", "")
-    )
+    monkeypatch.setattr(cli_module, "get_username_and_password", _no_credentials)
     monkeypatch.setattr(cli_module, "_has_a_terminal", lambda: True)
-    monkeypatch.setattr(cli_module.asyncio, "run", lambda _coro: None)
+    monkeypatch.setattr(cli_module, "_login", _no_browser)
 
     result = CliRunner().invoke(
         app,
@@ -176,11 +183,9 @@ def test_login_takes_no_for_an_answer(
         called.append((name, password))
 
     monkeypatch.setattr(cli_module, "update_username_and_password", remember)
-    monkeypatch.setattr(
-        cli_module, "get_username_and_password", lambda _paths: ("", "")
-    )
+    monkeypatch.setattr(cli_module, "get_username_and_password", _no_credentials)
     monkeypatch.setattr(cli_module, "_has_a_terminal", lambda: True)
-    monkeypatch.setattr(cli_module.asyncio, "run", lambda _coro: None)
+    monkeypatch.setattr(cli_module, "_login", _no_browser)
 
     result = CliRunner().invoke(
         app, ["login", "--config-dir", str(tmp_path)], input="\n"
@@ -188,3 +193,48 @@ def test_login_takes_no_for_an_answer(
 
     assert result.exit_code == 0
     assert called == []
+
+
+def test_a_missing_keyring_does_not_take_the_sign_in_down_with_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """There is no keyring on WSL or on a bare server, and it used to abort.
+
+    Worse than aborting: it threw away the password that had just been typed
+    and stopped the sign-in, when the browser behind the prompt would have
+    worked perfectly well.
+    """
+    attempts: list[bool] = []
+
+    def refuse_without_a_keyring(
+        _name: str,
+        _password: str,
+        *,
+        allow_plaintext_fallback: bool = False,
+        **_kwargs: object,
+    ) -> None:
+        attempts.append(allow_plaintext_fallback)
+        if not allow_plaintext_fallback:
+            msg = "The system keyring is unavailable"
+            raise RuntimeError(msg)
+
+    monkeypatch.setattr(
+        cli_module, "update_username_and_password", refuse_without_a_keyring
+    )
+    monkeypatch.setattr(cli_module, "get_username_and_password", _no_credentials)
+    monkeypatch.setattr(cli_module, "_has_a_terminal", lambda: True)
+    monkeypatch.setattr(cli_module, "_login", _no_browser)
+
+    # Student number, password, then "no" to the config-file offer.
+    result = CliRunner().invoke(
+        app,
+        ["login", "--config-dir", str(tmp_path)],
+        input="2021201212\nhunter2\nn\n",
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "keyring" in result.output
+    # Asked once, refused, and did not quietly write it anywhere.
+    assert attempts == [False]
+    assert "Traceback" not in result.output

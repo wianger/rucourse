@@ -51,6 +51,17 @@ The first release from the rewrite. Everything below is against the original
 
 ### Fixed
 
+- **Actionable failures no longer print a traceback.** `entry_point` raised a
+  `typer.Exit` from outside Click's runtime, which is the only thing that turns
+  one into an exit code -- so it escaped as an exception and printed the
+  traceback the function exists to prevent. Both CLIs were affected, and every
+  actionable error surfaced that way.
+- **A missing keyring no longer takes the sign-in down with it.** There is none
+  on WSL or on a bare server, and storing the password failed, threw away the
+  one just typed, and aborted `ruclogin login` -- with the browser that would
+  have worked sitting right behind the prompt. It now offers the config file
+  (mode 600, and says what that means) and carries on to the browser either
+  way.
 - **Every prompt now says why it cannot ask, instead of aborting in one word.**
   `ruclogin credentials` takes `RUCLOGIN_USERNAME`/`RUCLOGIN_PASSWORD` when
   there is no terminal to type at, and `ruccourse run` says to pass `--yes`

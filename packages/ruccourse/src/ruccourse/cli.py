@@ -583,4 +583,8 @@ def entry_point() -> None:
         app()
     except EXPECTED_FAILURES as exc:
         console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(1) from None
+        # SystemExit, not typer.Exit: this is outside Click's runtime, which is
+        # what turns a typer.Exit into an exit code. Raised here it simply
+        # escapes, and the traceback it prints is the exact thing this function
+        # exists to prevent.
+        raise SystemExit(1) from None

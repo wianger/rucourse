@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
+from ruccourse import cli as cli_module
 from ruccourse.cli import _parse_until, app  # pyright: ignore[reportPrivateUsage]
 from ruccourse.paths import CoursePaths
 from typer.testing import CliRunner
@@ -124,3 +125,20 @@ def test_until_accepts_a_bare_time_and_a_full_timestamp() -> None:
 def test_until_rejects_nonsense() -> None:
     with pytest.raises(Exception, match="HH:MM"):
         _parse_until("half past nine")
+
+
+def test_an_actionable_failure_exits_cleanly_rather_than_raising(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`entry_point` sits outside Click's runtime, which is what turns a
+    `typer.Exit` into an exit code. Raised there it simply escaped, and printed
+    the traceback the function exists to prevent."""
+    monkeypatch.setattr(
+        cli_module.sys, "argv", ["ruccourse", "check", "--config-dir", str(tmp_path)]
+    )
+
+    with pytest.raises(SystemExit) as caught:
+        cli_module.entry_point()
+
+    assert caught.value.code == 1
