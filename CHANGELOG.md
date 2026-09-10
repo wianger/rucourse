@@ -6,6 +6,17 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Fixed
 
+- **`ruccourse collect` could not be finished without a terminal.** It waited
+  on `input()` for "Press Enter when you are done", which reaches EOF the
+  instant it is called when stdin is not interactive -- closing the browser
+  before a single course could be clicked and reporting it only as "Aborted."
+  With no terminal attached it now waits for the browser window to be closed
+  instead, and says so.
+- **The pool was warmed even when the wait was too short to fit a warm-up**,
+  which could not finish before the window opened and so spent the first
+  seconds of the round on a handshake the pool did not need.
+- A rehearsal no longer warns that headers are missing when they are not: the
+  simulation's scratch directory is given the real ones.
 - **A stale course list is now refused rather than warned about.** It passes
   every other check -- the session is good, the payloads are complete -- and is
   then refused every request until morning. `--force` covers the other

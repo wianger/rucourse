@@ -191,3 +191,19 @@ async def test_it_announces_when_the_next_round_opens(
         await _count_down(interlude, clock, client, 45)
 
     assert "Idle for 45s" in caplog.text
+
+
+async def test_a_wait_too_short_for_a_warm_up_does_not_start_one() -> None:
+    """It could not finish before the window opens, so it would only delay it.
+
+    The pool it would be opening is still open anyway: a wait this short means
+    the last round was moments ago.
+    """
+    interlude, clock, client, _session = _interlude(
+        warm_seconds=3.0, connection_warmup_seconds=8, start=BETWEEN_ROUNDS
+    )
+
+    await _count_down(interlude, clock, client, 3)
+
+    assert client.warmed_at == []
+    assert 3 <= clock.elapsed <= 4

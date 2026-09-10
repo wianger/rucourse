@@ -129,7 +129,12 @@ class Interlude:
             + self.settings.cookies_check_timeout_seconds
         )
         warmup_at = self.settings.connection_warmup_seconds if warming else 0.0
-        warmed = warmup_at <= 0
+        # A wait shorter than the warm-up budget cannot fit one. Starting it
+        # anyway cannot finish before the window opens, so it spends the first
+        # seconds of the round on a handshake instead of on requests -- and the
+        # pool it would be opening is still open, because a wait that short
+        # means the last round was moments ago.
+        warmed = warmup_at <= 0 or wait_seconds < warmup_at
         try:
             while True:
                 remaining = (deadline - self.server_clock.now()).total_seconds()

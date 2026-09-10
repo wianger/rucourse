@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 from collections.abc import Mapping
+from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any, cast
 
 import typer
-from playwright.async_api import Browser, Playwright, Request, async_playwright
+from playwright.async_api import Browser, Page, Playwright, Request, async_playwright
 from playwright.async_api import Error as PlaywrightError
 from rich.console import Console
 from ruclogin import LoginSession
@@ -101,6 +103,26 @@ async def _launch_browser(
         return await playwright.chromium.launch(headless=False)
 
 
+async def wait_until_finished_clicking(page: Page, console: Console) -> None:
+    """Wait for the user to say they are done, however they can say it.
+
+    With a terminal attached, that is Enter. Without one -- piped, launched
+    from another tool, or run through a wrapper -- `input()` reaches EOF the
+    instant it is called, which closed the browser before a single course could
+    be clicked and reported it as nothing more than "Aborted." So when there is
+    no terminal to prompt at, closing the browser window is the signal instead.
+    """
+    if sys.stdin.isatty():
+        await asyncio.to_thread(input, "Press Enter when you are done...")
+        return
+    console.print(
+        "[dim]No terminal attached, so there is nothing to press Enter on: "
+        "close the browser window when you have clicked every course.[/dim]"
+    )
+    # No timeout. However long the clicking takes is how long this waits.
+    await page.wait_for_event("close", timeout=0)
+
+
 async def collect_courses_async(
     *,
     paths: CoursePaths | None = None,
@@ -133,11 +155,14 @@ async def collect_courses_async(
             "payload and the headers needed to replay it are saved -- no "
             "credentials."
         )
-        await asyncio.to_thread(input, "Press Enter when you are done...")
-        if trace:
-            await context.tracing.stop(path=str(trace_path))
-            console.print(f"Playwright trace saved to {trace_path}")
-        await browser.close()
+        await wait_until_finished_clicking(page, console)
+        # The window may already be gone -- that is one of the ways of saying
+        # "done" -- so neither the trace nor the close may assume it is there.
+        with suppress(PlaywrightError):
+            if trace:
+                await context.tracing.stop(path=str(trace_path))
+                console.print(f"Playwright trace saved to {trace_path}")
+            await browser.close()
     # Validate before writing: otherwise a run that captured nothing would
     # truncate an existing courses.json to [].
     if not collector.payloads:

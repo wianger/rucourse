@@ -14,7 +14,7 @@ from rich.table import Table
 from .clock import Clock, ServerClock, SystemClock
 from .collector import collect_courses_async
 from .course import renumber
-from .courses import load_courses, save_courses
+from .courses import load_courses, load_headers, save_courses
 from .logging_utils import configure_logging
 from .paths import CoursePaths
 from .preflight import Finding, PreFlight, PreFlightReport, Severity
@@ -499,8 +499,9 @@ async def _simulate(
     Runs against a throwaway state directory. The real `courses.json` is never
     written to by a rehearsal.
     """
-    courses = load_courses(paths) or demo_courses()
     captured = bool(load_courses(paths))
+    courses = load_courses(paths) or demo_courses()
+    headers = load_headers(paths) if captured else None
     rounds = 3
     clock = FakeClock(datetime.now().replace(microsecond=0))
     for_seconds = (
@@ -522,6 +523,7 @@ async def _simulate(
             clock=clock,
             system=plausible_system(clock, courses, settings=settings),
             for_seconds=for_seconds,
+            headers=headers,
         )
     _print_simulation(report)
 

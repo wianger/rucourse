@@ -15,7 +15,7 @@ from ruclogin import gen_semester_codes
 
 from .clock import Clock, ServerClock
 from .course import NAME_FIELD, SEMESTER_FIELD, Course
-from .courses import save_courses
+from .courses import save_courses, save_headers
 from .outcome import (
     FULL_ERROR_CODE,
     REJECT_ERROR_CODES,
@@ -426,6 +426,7 @@ async def run_simulation(
     clock: FakeClock,
     system: AcademicSystem,
     for_seconds: float,
+    headers: Mapping[str, str] | None = None,
     session: SimulatedSession | None = None,
     burst: bool = False,
     handshake_seconds: float = 2.4,
@@ -438,6 +439,10 @@ async def run_simulation(
     this code has had lived in how those three interact over hours.
     """
     save_courses(paths, courses)
+    # The scratch directory needs the real headers too, or a rehearsal warns
+    # about a headers.json the user does in fact have.
+    if headers is not None:
+        save_headers(paths, headers)
     session = session or SimulatedSession(clock)
     client = SimulatedClient(
         system=system,

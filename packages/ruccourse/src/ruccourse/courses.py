@@ -43,6 +43,13 @@ def save_courses(paths: CoursePaths, courses: Sequence[Course]) -> None:
         )
 
 
+def save_headers(paths: CoursePaths, headers: Mapping[str, str]) -> None:
+    """Write the replay headers back, allowlisted as they were on the way in."""
+    paths.ensure()
+    with paths.headers_file.open("w", encoding="utf-8") as file:
+        json.dump(filter_headers(headers), file, ensure_ascii=False, indent=2)
+
+
 def load_headers(paths: CoursePaths) -> dict[str, str]:
     if not paths.headers_file.exists():
         LOGGER.warning("No headers.json found; falling back to a default User-Agent.")
