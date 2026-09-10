@@ -13,7 +13,11 @@ LOGGER = logging.getLogger("ruccourse")
 DOMAIN = "jw"
 
 # What `ruclogin` waits for a sign-in before giving up, when it will not say.
-DEFAULT_REAUTHENTICATION_SECONDS = 300.0
+# What a mid-run sign-in may cost. Not `login_timeout_seconds`: that is how
+# long to wait for a *person*, and nobody is there. This is the bound on the
+# automatic attempt -- three submissions and the reads around them -- which is
+# the only kind of sign-in that means anything at three in the morning.
+MID_RUN_SIGN_IN_SECONDS = 60.0
 
 
 class SessionLostError(RuntimeError):
@@ -47,16 +51,14 @@ class SessionKeeper:
 
     @property
     def reauthentication_seconds(self) -> float:
-        """How long signing in may block for.
+        """How long a mid-run sign-in may block for.
 
-        The single sign-on always wants a person -- a captcha, a code -- so a
-        mid-run sign-in is not a network round trip that can be waited out. It
-        is a five-minute hole, which is longer than a whole round.
+        Deliberately not `login_timeout_seconds`. That is how long to wait for
+        a person to solve a captcha, and it is longer than a whole round -- so
+        budgeting for it meant a run could never fit a sign-in and stopped
+        instead, even where the automatic one would have taken twenty seconds.
         """
-        settings = self.login_session.settings
-        if settings is None:
-            return DEFAULT_REAUTHENTICATION_SECONDS
-        return float(settings.login_timeout_seconds)
+        return MID_RUN_SIGN_IN_SECONDS
 
     async def cookies(self) -> dict[str, str]:
         """The session to start the run with, signing in if there is none."""
@@ -98,8 +100,12 @@ class SessionKeeper:
                 # The sign-in prompt and the live table fight over the terminal,
                 # and the instructions are what the user needs to read right then.
                 with self.dashboard.paused():
-                    cookies = await self.login_session.get_cookies(
-                        cache=False, domain=DOMAIN
+                    # Automatic only. Waiting for somebody to appear is five
+                    # minutes of not sending requests followed by the same
+                    # failure, and the round it costs is the round that
+                    # mattered.
+                    cookies = await self.login_session.interactive_login(
+                        domain=DOMAIN, wait_for_human=False
                     )
             except (TimeoutError, RuntimeError, OSError) as exc:
                 # Nobody was at the keyboard. This used to be logged and

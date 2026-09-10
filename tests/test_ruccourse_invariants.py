@@ -459,3 +459,35 @@ def _contains_session_loss(error: BaseException) -> bool:
         group = cast(BaseExceptionGroup[BaseException], error)
         return any(_contains_session_loss(nested) for nested in group.exceptions)
     return False
+
+
+@PROPERTY
+@given(scenario=scenarios(course_names=("wanted",)))
+async def test_a_session_that_can_be_renewed_costs_no_rounds(
+    scenario: Scenario,
+    tmp_path: Path,
+) -> None:
+    """An expiry a run can recover from must not cost it a round.
+
+    This is the whole point of signing in automatically: the sign-in takes
+    seconds rather than the five minutes it takes to fetch a human, and five
+    minutes is longer than a round.
+    """
+    scenario.session = SimulatedSession(
+        scenario.clock,
+        check_seconds=0.4,
+        expires_after=scenario.for_seconds / 3,
+        reauth_seconds=20.0,
+        recovers=True,
+    )
+    report = await _run(scenario, tmp_path)
+
+    assert report.reauths, "the session never expired, so nothing was proved"
+    first = _server_time(report, 0)
+    last = _server_time(report, report.elapsed)
+    for opening in _window_openings(report.settings, first, last):
+        close = opening + timedelta(seconds=report.settings.round_window_seconds)
+        if close > last:
+            continue
+        landed = [r for r in report.requests if opening <= r.arrived_at <= close]
+        assert landed, f"the round opening at {opening} sent nothing"

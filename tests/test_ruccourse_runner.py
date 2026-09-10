@@ -67,6 +67,7 @@ class StubLoginSession:
     def __init__(self, cookies: dict[str, str]) -> None:
         self.cookies = cookies
         self.forced_relogin = False
+        self.waited_for_a_human: bool | None = None
 
     async def get_cookies(
         self,
@@ -78,6 +79,18 @@ class StubLoginSession:
         del domain, interactive
         if not cache:
             self.forced_relogin = True
+        return dict(self.cookies)
+
+    async def interactive_login(
+        self,
+        domain: str = "jw",
+        *,
+        wait_for_human: bool = True,
+        **_kwargs: Any,
+    ) -> Any:
+        del domain
+        self.forced_relogin = True
+        self.waited_for_a_human = wait_for_human
         return dict(self.cookies)
 
 

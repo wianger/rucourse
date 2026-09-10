@@ -51,6 +51,14 @@ The first release from the rewrite. Everything below is against the original
 
 ### Fixed
 
+- **A session that expires mid-run is now renewed without stopping the run.**
+  Automatic sign-in made that possible, but the budget did not: a mid-run
+  sign-in was allowed only if `login_timeout_seconds` (300s) fitted before the
+  window, and the wait between five-minute rounds never is -- so a run would
+  refuse to try and stop, where signing itself in would have taken twenty
+  seconds. The budget is now the cost of the automatic attempt, and a mid-run
+  sign-in never waits for a person: nobody is there, and the five minutes it
+  would spend looking is the round that mattered.
 - **Actionable failures no longer print a traceback.** `entry_point` raised a
   `typer.Exit` from outside Click's runtime, which is the only thing that turns
   one into an exit code -- so it escaped as an exception and printed the

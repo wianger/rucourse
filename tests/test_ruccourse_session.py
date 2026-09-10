@@ -47,6 +47,9 @@ async def test_refresh_cookies_relogins_when_invalid(
     await _keeper(session).refresh(cast(CourseClient, client))
 
     assert session.forced_relogin is True
+    # Nobody is at the keyboard mid-run, so waiting for one is five minutes of
+    # not sending requests followed by the same failure.
+    assert session.waited_for_a_human is False
     assert client.cookies == {"SESSION": "fresh", "token": "fresh"}
 
 
@@ -82,10 +85,9 @@ async def test_a_failed_relogin_ends_the_run(
     monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
 
     class RefusingSession(StubLoginSession):
-        async def get_cookies(self, **kwargs: Any) -> Any:
-            if not kwargs.get("cache", True):
-                raise TimeoutError("nobody signed in")
-            return dict(self.cookies)
+        async def interactive_login(self, *_args: Any, **_kwargs: Any) -> Any:
+            msg = "nobody signed in"
+            raise TimeoutError(msg)
 
     with pytest.raises(SessionLostError, match="ruclogin login"):
         await _keeper(RefusingSession({"SESSION": "s"})).refresh(

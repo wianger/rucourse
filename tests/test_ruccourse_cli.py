@@ -1,4 +1,5 @@
 import json
+import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -135,7 +136,7 @@ def test_an_actionable_failure_exits_cleanly_rather_than_raising(
     `typer.Exit` into an exit code. Raised there it simply escaped, and printed
     the traceback the function exists to prevent."""
     monkeypatch.setattr(
-        cli_module.sys, "argv", ["ruccourse", "check", "--config-dir", str(tmp_path)]
+        sys, "argv", ["ruccourse", "check", "--config-dir", str(tmp_path)]
     )
 
     with pytest.raises(SystemExit) as caught:
