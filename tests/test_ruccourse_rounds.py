@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from typing import Any, cast
 
 import pytest
+from ruccourse import pacing as pacing_module
 from ruccourse import runner as runner_module
 from ruccourse import window as window_module
 from ruccourse.client import CourseClient
@@ -73,6 +74,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FakeClock:
 
     monkeypatch.setattr(asyncio, "sleep", sleep)
     monkeypatch.setattr(runner_module, "timer", fake.monotonic)
+    monkeypatch.setattr(pacing_module, "timer", fake.monotonic)
     monkeypatch.setattr(window_module, "timer", fake.monotonic)
     return fake
 

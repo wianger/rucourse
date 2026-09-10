@@ -13,8 +13,9 @@ from ruccourse import runner as runner_module
 from ruccourse.client import CourseClient
 from ruccourse.course import Course
 from ruccourse.outcome import classify_result
+from ruccourse.pacing import RateLimiter
 from ruccourse.paths import CoursePaths
-from ruccourse.runner import CourseRunner, RateLimiter
+from ruccourse.runner import CourseRunner
 from ruccourse.settings import CourseSettings
 from ruclogin import CookieCheck, LoginSession
 
@@ -83,15 +84,6 @@ def _courses(count: int) -> list[Course]:
         Course.from_payload({"ktmc_name": f"course-{index}"}, index)
         for index in range(count)
     ]
-
-
-async def test_rate_limiter_paces_requests() -> None:
-    limiter = RateLimiter(50)
-    start = timer()
-    for _ in range(5):
-        await limiter.wait()
-    # The first wait returns immediately; the other four cost 1/50s each.
-    assert timer() - start >= 4 / 50 * 0.8
 
 
 def test_rate_limiter_never_divides_by_zero() -> None:
@@ -203,48 +195,6 @@ async def test_refresh_cookies_keeps_the_session_when_the_check_times_out(
     assert client.cookies == {"SESSION": "fresh", "token": "fresh"}
 
 
-def test_rotation_stays_fair_when_a_course_is_removed(tmp_path: Path) -> None:
-    """A rotating index skips a course whenever the list shrinks under it."""
-    runner = _runner(tmp_path)
-    courses = _courses(3)
-
-    for _ in range(3):
-        runner._next_course(courses)  # pyright: ignore[reportPrivateUsage]
-    courses.remove(courses[0])
-    picked = [
-        runner._next_course(courses).name  # pyright: ignore[reportPrivateUsage]
-        for _ in range(4)
-    ]
-
-    assert picked == ["course-1", "course-2", "course-1", "course-2"]
-
-
-def test_priority_weight_favours_the_top_of_the_list(tmp_path: Path) -> None:
-    """Multiplying instead of dividing gave the bottom of the list more requests.
-
-    Invisible at the default weight of 1, which is why it shipped.
-    """
-    runner = _runner(tmp_path, priority_weight=0.5)
-    courses = _courses(2)
-    picked = [
-        runner._next_course(courses).name  # pyright: ignore[reportPrivateUsage]
-        for _ in range(60)
-    ]
-
-    assert picked.count("course-0") == 2 * picked.count("course-1")
-
-
-def test_priority_weight_of_one_shares_requests_equally(tmp_path: Path) -> None:
-    runner = _runner(tmp_path, priority_weight=1.0)
-    courses = _courses(2)
-    picked = [
-        runner._next_course(courses).name  # pyright: ignore[reportPrivateUsage]
-        for _ in range(60)
-    ]
-
-    assert picked.count("course-0") == picked.count("course-1")
-
-
 async def test_a_failed_relogin_does_not_end_the_run(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -306,33 +256,28 @@ def test_gap_must_divide_the_hour() -> None:
     assert CourseSettings(round_interval_minutes=6).round_interval_minutes == 6
 
 
-async def test_idle_recomputes_the_wait_after_draining(
+async def test_idle_does_not_sleep_when_the_round_is_already_open(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Draining can take as long as the request timeout; the wait must re-read
-    the clock afterwards instead of sleeping out a figure from before it."""
+    """The Round drains before it returns, so the wait read here is already
+    post-drain. If it comes back zero, the next round has started and there is
+    nothing to sit out -- sleeping on a stale figure slept through the round."""
     runner = _runner(tmp_path)
-    waits = iter([200.0, 0.0])
     slept: list[float] = []
-
-    async def slow_drain(_inflight: object) -> None:
-        return None
 
     async def record_wait(wait_seconds: float, **_actions: object) -> None:
         slept.append(wait_seconds)
 
-    monkeypatch.setattr(runner.window, "wait_seconds", lambda: next(waits))
-    monkeypatch.setattr(runner, "_drain", slow_drain)
+    monkeypatch.setattr(runner.window, "wait_seconds", lambda: 0.0)
+    monkeypatch.setattr(runner.window, "is_open", lambda: False)
     monkeypatch.setattr(runner.window, "idle", record_wait)
 
     await runner._idle_until_next_round(  # pyright: ignore[reportPrivateUsage]
         cast(CourseClient, StubClient()),
         _courses(1),
-        set(),
     )
 
-    # The round started while the drain was running: nothing left to wait out.
     assert slept == []
 
 

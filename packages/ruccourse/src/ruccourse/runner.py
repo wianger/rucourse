@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections import Counter
 from collections.abc import Iterable
 from contextlib import suppress
 from datetime import datetime
@@ -26,29 +25,16 @@ from .outcome import (
     Outcome,
     SelectionResult,
 )
+from .pacing import RateLimiter
 from .paths import CoursePaths
 from .player import Player
+from .round import CourseSelector, Round
 from .settings import CourseSettings, load_settings
 from .stats import RunStats
 from .ui import RunDashboard, format_duration
 from .window import RoundWindow
 
 LOGGER = logging.getLogger("ruccourse")
-
-
-class RateLimiter:
-    def __init__(self, rate: float) -> None:
-        self.rate = max(rate, 0.001)
-        self._next_at = timer()
-
-    def set_rate(self, rate: float) -> None:
-        self.rate = max(rate, 0.001)
-
-    async def wait(self) -> None:
-        now = timer()
-        if self._next_at > now:
-            await asyncio.sleep(self._next_at - now)
-        self._next_at = max(self._next_at, timer()) + 1 / self.rate
 
 
 class CourseRunner:
@@ -71,13 +57,13 @@ class CourseRunner:
         # Rounds are aimed at a second on the server's clock, not on ours.
         self.clock = ServerClock()
         self.window = RoundWindow(self.settings, self.clock)
-        self._launched: Counter[int] = Counter()
         self._warned_this_round = False
         # Always a real object; a disabled one renders nothing.
         self.dashboard = dashboard or RunDashboard(Console(), enabled=False)
         self.idle = False
         self.deadline: datetime | None = None
         self.limiter = RateLimiter(self.settings.requests_per_second)
+        self.selector = CourseSelector(self.settings.priority_weight)
         # One Console for everything on screen: a second one would draw its own
         # live region on top of the dashboard.
         self.login_session = LoginSession(
@@ -225,43 +211,28 @@ class CourseRunner:
         started_at: float,
         stop_signal: asyncio.Event,
     ) -> None:
-        # Requests go out as background tasks. Awaiting client.select() inline
-        # would cap throughput at one round trip (a 300ms RTT means ~3 req/s), so
-        # the configured rate could never be reached. The limiter paces launches;
-        # the semaphore bounds how many requests are in flight.
-        inflight: set[asyncio.Task[None]] = set()
-        slots = asyncio.Semaphore(self.settings.max_concurrent_requests)
-        try:
-            while courses:
-                if self._past_deadline():
-                    LOGGER.info("Reached the configured stop time.")
+        """Run rounds until the courses, or the time, run out."""
+        round_ = Round(
+            client=client,
+            settings=self.settings,
+            limiter=self.limiter,
+            selector=self.selector,
+            is_open=lambda: (
+                not self._window_applies(burst=burst, started_at=started_at)
+                or self.window.is_open()
+            ),
+            is_finished=self._past_deadline,
+            on_result=self._handle_result,
+        )
+        while courses:
+            if self._past_deadline():
+                LOGGER.info("Reached the configured stop time.")
+                break
+            if self._window_applies(burst=burst, started_at=started_at):
+                await self._idle_until_next_round(client, courses)
+                if not courses or self._past_deadline():
                     break
-                if self._window_applies(burst=burst, started_at=started_at):
-                    await self._idle_until_next_round(client, courses, inflight)
-                    if not courses or self._past_deadline():
-                        break
-                await self.limiter.wait()
-                await slots.acquire()
-                if not courses:
-                    slots.release()
-                    break
-                if (
-                    self._window_applies(burst=burst, started_at=started_at)
-                    and not self.window.is_open()
-                ):
-                    # Waiting for the pacer or for a free slot can carry us past
-                    # the close of the window; the check at the top of the loop
-                    # happened before both.
-                    slots.release()
-                    continue
-                course = self._next_course(courses)
-                task = asyncio.create_task(
-                    self._dispatch(client, course, courses, slots)
-                )
-                inflight.add(task)
-                task.add_done_callback(inflight.discard)
-        finally:
-            await self._drain(inflight)
+            await round_.run(courses)
         if not courses:
             LOGGER.info("All courses resolved")
         stop_signal.set()
@@ -276,42 +247,18 @@ class CourseRunner:
         left = (self.deadline - datetime.now()).total_seconds()
         return min(wait_seconds, max(left, 0.0))
 
-    def _next_course(self, courses: list[Course]) -> Course:
-        """Pick the course to aim the next request at.
-
-        Whichever has had the fewest requests launched at it, weighted by its
-        position in the list. A rotating index skips a course whenever another
-        one is removed mid-round; counting launches cannot. Weighting matters
-        because the category quota is shared: winning a lower-choice course can
-        spend the quota that the top choice needed.
-        """
-        weight = self.settings.priority_weight
-
-        def cost(course: Course) -> float:
-            # Dividing, not multiplying: the cost of a lower choice has to grow
-            # *faster* for it to be picked less often. Multiplying gave the
-            # bottom of the list the larger share -- exactly backwards, and
-            # invisible at the default weight of 1.
-            return self._launched[course.position] / weight**course.position
-
-        course = min(courses, key=cost)
-        self._launched[course.position] += 1
-        return course
-
     async def _idle_until_next_round(
         self,
         client: CourseClient,
         courses: list[Course],
-        inflight: set[asyncio.Task[None]],
     ) -> None:
         """Sit out the wait before the next round, if there is one to sit out."""
         if self.window.is_open():
             return
-        await self._drain(inflight)
-        # Recompute after draining rather than reusing the figure from before
-        # it: an in-flight request can take as long as the request timeout to
-        # finish, and waiting out a stale figure on top of that sleeps straight
-        # through the start of the round.
+        # Read the wait now, not before the round drained: an in-flight request
+        # can take as long as the request timeout to finish, and waiting out a
+        # figure taken before that sleeps straight through the round it was
+        # meant to catch.
         wait_seconds = self._capped_wait(self.window.wait_seconds())
         if wait_seconds > 0:
             self.idle = True
@@ -325,26 +272,6 @@ class CourseRunner:
                 self.idle = False
         self.stats.reset_interval(courses)
         self._warned_this_round = False
-
-    async def _dispatch(
-        self,
-        client: CourseClient,
-        course: Course,
-        courses: list[Course],
-        slots: asyncio.Semaphore,
-    ) -> None:
-        try:
-            result = await client.select(course.name, course.payload)
-            self._handle_result(result, course, courses)
-        except Exception:
-            LOGGER.exception("Unexpected error while requesting %s", course.name)
-        finally:
-            slots.release()
-
-    @staticmethod
-    async def _drain(inflight: set[asyncio.Task[None]]) -> None:
-        if inflight:
-            await asyncio.gather(*list(inflight), return_exceptions=True)
 
     def _warn_about_new_error_code(self, result: SelectionResult) -> None:
         """Say something the first time an outcome we do not recognise shows up."""
