@@ -87,7 +87,14 @@ branch = true
 # A floor, not a target: it exists so a refactor cannot quietly drop the tests
 # that cover the round timing. The browser-driven paths are not counted -- they
 # need a real Playwright session to mean anything.
-fail_under = 70
+#
+# Raised from 70 once the seams pulled out of the runner -- Round, RunTotals,
+# RunReporter, SessionKeeper -- were tested directly and the whole-run path
+# became reachable, which put the real figure near 89%. The gap to 80 is
+# deliberate: the chime and the per-user paths branch by platform, so the
+# figure differs across the three the suite runs on, and the floor has to hold
+# on the lowest of them.
+fail_under = 80
 show_missing = true
 omit = [
     "*/ruclogin/auth.py",
