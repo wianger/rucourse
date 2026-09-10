@@ -31,6 +31,16 @@ from .simulation import (
 from .ui import RunDashboard
 from .window import RoundWindow
 
+
+def _has_a_terminal() -> bool:
+    """Whether there is anyone to prompt.
+
+    A prompt opened without one reaches EOF at once and exits saying only
+    "Aborted.", so every prompt asks this first and explains itself instead.
+    """
+    return sys.stdin.isatty()
+
+
 console = Console()
 app = typer.Typer(
     help="Automated RUC course selection. Start with `ruccourse doctor`.",
@@ -476,7 +486,7 @@ async def _run(
             "stop here.[/bold yellow]\n"
             "[dim]Pass --yes to skip this prompt.[/dim]"
         )
-        if not sys.stdin.isatty():
+        if not _has_a_terminal():
             # A prompt with no terminal aborts the instant it opens, which is
             # a confusing way to be told that accepting a risk requires
             # somebody to accept it.

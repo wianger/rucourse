@@ -63,8 +63,8 @@ them and a demonstration pair before that. It sends nothing.
 ## Commands
 
 ```bash
-uv run ruclogin credentials # store username/password for automatic sign-in
-uv run ruclogin login       # sign in, automatically where it can
+uv run ruclogin login       # sign in; asks for credentials the first time
+uv run ruclogin credentials # change them later, or set them without signing in
 uv run ruclogin check       # verify the saved session (read-only)
 uv run ruclogin paths       # where everything lives
 uv run ruclogin reset       # delete session state and credentials
@@ -82,19 +82,17 @@ uv run ruccourse config list
 ### Signing in
 
 `ruclogin login` tries to sign in on its own: it reads the captcha with
-`ddddocr` and submits the form. Store your credentials first, or there is
-nothing for it to submit:
-
-```bash
-uv run ruclogin credentials
-```
+`ddddocr` and submits the form. The first time, it asks for your student number
+and password, because it has nothing to submit without them — press Enter at
+either prompt to skip and sign in at the browser instead.
 
 The password goes to your system keyring. It is only written to the config file
 if you pass `--allow-plaintext-password`.
 
-Run it in a real terminal so the password is typed rather than passed around.
-Where that is impossible — a script, a container — it reads `RUCLOGIN_USERNAME`
-and `RUCLOGIN_PASSWORD` from the environment instead.
+`ruclogin credentials` changes them later, or sets them without signing in.
+Both commands want a real terminal so the password is typed rather than passed
+around; where that is impossible — a script, a container — they read
+`RUCLOGIN_USERNAME` and `RUCLOGIN_PASSWORD` from the environment instead.
 
 When automatic sign-in cannot get there — an unreadable captcha, a second
 factor, anything the page refuses for a reason it does not attribute to the

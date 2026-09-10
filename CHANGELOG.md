@@ -27,8 +27,12 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
   it cannot -- which is what the original tool this replaces has always done,
   and what the rewrite had dropped. Without it a run is bounded by the life of
   a session, measured at well under two hours. See ADR-0004.
-- **`ruclogin credentials`** stores the username and password automatic sign-in
-  uses. The password goes to the system keyring, and only reaches the config
+- **`ruclogin login` asks for credentials the first time**, since that is the
+  moment you are already thinking about signing in, and a first run should not
+  be a scavenger hunt for a second command. Press Enter to skip and use the
+  browser as before.
+- **`ruclogin credentials`** changes them later, or sets them without signing
+  in. The password goes to the system keyring, and only reaches the config
   file if you pass `--allow-plaintext-password`. Nothing reached
   `update_username_and_password` before this: the function existed with no way
   to call it.

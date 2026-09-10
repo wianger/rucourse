@@ -119,13 +119,11 @@ def test_credentials_can_be_set_from_the_environment(
     monkeypatch.setenv("RUCLOGIN_USERNAME", "2021201212")
     monkeypatch.setenv("RUCLOGIN_PASSWORD", "hunter2")
     stored: dict[str, str] = {}
-    monkeypatch.setattr(
-        cli_module,
-        "update_username_and_password",
-        lambda name, password, **_kwargs: stored.update(
-            username=name, password=password
-        ),
-    )
+
+    def remember(name: str, password: str, **_kwargs: object) -> None:
+        stored.update(username=name, password=password)
+
+    monkeypatch.setattr(cli_module, "update_username_and_password", remember)
 
     result = CliRunner().invoke(app, ["credentials", "--config-dir", str(tmp_path)])
 
@@ -133,3 +131,60 @@ def test_credentials_can_be_set_from_the_environment(
     assert stored == {"username": "2021201212", "password": "hunter2"}
     # The password itself must not be echoed back at anyone.
     assert "hunter2" not in result.output
+
+
+def test_login_asks_for_credentials_when_there_are_none(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A first run should not be a scavenger hunt for a second command.
+
+    Signing in is the moment the user is already thinking about credentials,
+    so that is where they are asked for -- skippably, because signing in by
+    hand at the browser remains a perfectly good answer.
+    """
+    stored: dict[str, str] = {}
+
+    def remember(name: str, password: str, **_kwargs: object) -> None:
+        stored.update(username=name, password=password)
+
+    monkeypatch.setattr(cli_module, "update_username_and_password", remember)
+    monkeypatch.setattr(
+        cli_module, "get_username_and_password", lambda _paths: ("", "")
+    )
+    monkeypatch.setattr(cli_module, "_has_a_terminal", lambda: True)
+    monkeypatch.setattr(cli_module.asyncio, "run", lambda _coro: None)
+
+    result = CliRunner().invoke(
+        app,
+        ["login", "--config-dir", str(tmp_path)],
+        input="2021201212\nhunter2\n",
+    )
+
+    assert result.exit_code == 0
+    assert stored == {"username": "2021201212", "password": "hunter2"}
+
+
+def test_login_takes_no_for_an_answer(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Enter at the prompt means "I will sign in at the browser, thanks"."""
+    called: list[object] = []
+
+    def remember(name: str, password: str, **_kwargs: object) -> None:
+        called.append((name, password))
+
+    monkeypatch.setattr(cli_module, "update_username_and_password", remember)
+    monkeypatch.setattr(
+        cli_module, "get_username_and_password", lambda _paths: ("", "")
+    )
+    monkeypatch.setattr(cli_module, "_has_a_terminal", lambda: True)
+    monkeypatch.setattr(cli_module.asyncio, "run", lambda _coro: None)
+
+    result = CliRunner().invoke(
+        app, ["login", "--config-dir", str(tmp_path)], input="\n"
+    )
+
+    assert result.exit_code == 0
+    assert called == []
