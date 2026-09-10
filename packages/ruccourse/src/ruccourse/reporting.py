@@ -65,7 +65,7 @@ class RunReporter:
     def report(self, course_count: int) -> None:
         reqs, true_reqs, unproductive_ratio, worst_reqs = self.stats.rates()
         threshold = (
-            self.settings.reject_warning_threshold
+            self.settings.loss_warning_threshold
             * self.settings.requests_per_second
             / max(1, course_count)
         )
@@ -108,7 +108,7 @@ class RunReporter:
             )
             return
         LOGGER.warning(
-            "%.1f%% of requests rejected; accepted %.2f req/s, "
+            "%.1f%% of requests refused; accepted %.2f req/s, "
             "slowest course %.2f req/s",
             unproductive_ratio * 100,
             true_reqs,

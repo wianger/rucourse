@@ -125,7 +125,7 @@ class RunDashboard:
         table = Table(box=None, pad_edge=False, expand=False)
         table.add_column("Course", overflow="fold")
         table.add_column("Requests", justify="right")
-        table.add_column("Rejected", justify="right")
+        table.add_column("Unproductive", justify="right")
         table.add_column("Status")
         pending = {course.position for course in courses}
         for position, counter in stats.totals.course_totals.items():

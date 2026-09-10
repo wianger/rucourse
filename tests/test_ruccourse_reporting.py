@@ -51,7 +51,7 @@ def test_report_stays_quiet_while_the_rates_are_still_warming_up(
     assert caplog.records == []
 
 
-def test_report_warns_once_requests_are_actually_rejected(
+def test_report_warns_once_requests_are_actually_refused(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     reporter, stats = _reporter(requests_per_second=2)
@@ -65,7 +65,7 @@ def test_report_warns_once_requests_are_actually_rejected(
     with caplog.at_level("WARNING", logger="ruccourse"):
         reporter.report(1)
 
-    assert "rejected" in caplog.text
+    assert "refused" in caplog.text
 
 
 def test_report_warns_once_per_round_not_once_per_interval(
@@ -104,7 +104,7 @@ def test_report_names_the_network_when_requests_never_arrived(
         reporter.report(1)
 
     assert "never reached the server" in caplog.text
-    assert "rejected" not in caplog.text
+    assert "refused" not in caplog.text
 
 
 def test_summary_lists_selected_and_remaining(

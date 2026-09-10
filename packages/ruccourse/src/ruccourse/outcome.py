@@ -146,7 +146,7 @@ def classify_result(
         error_code=error_code,
         response=result,
         message=f"{name} request not accepted: {error_code}",
-        status=f"rejected: {error_code}",
+        status=f"unrecognised: {error_code}",
     )
 
 

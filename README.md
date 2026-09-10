@@ -75,7 +75,7 @@ uv run ruccourse config list
 `doctor` only looks at files and installed packages; `check` makes a request and
 verifies the saved session, that every captured course still carries the fields a
 request needs, and that the course list is for a current semester — a stale
-`courses.json` would otherwise pass a session check and then be rejected all night.
+`courses.json` would otherwise pass a session check and then be refused all night.
 
 Both `check` commands are read-only: with no saved session they say so and exit
 non-zero rather than opening a browser. They distinguish "the server said no" from
@@ -124,7 +124,9 @@ uv run ruccourse config set requests_per_second 3
 | `round_window_seconds` | `31` | How long the window stays open. With the defaults it runs from `:45` to `:16` around every 5-minute mark. |
 | `connection_warmup_seconds` | `8.0` | Open the connection pool this long before the window. A cold pool costs a DNS + TCP + TLS handshake on the first requests of a round; opening eight connections measured 3.2-5.2s here. `0` disables. |
 | `burst_seconds` | `20` | With `--burst`, send immediately for this long at startup instead of waiting for a window. These are real selection requests. |
-| `enabled_dynamic_requests` | `false` | Nudge the launch rate toward the target; never exceeds the hard limit. |
+| `enabled_dynamic_requests` | `false` | Nudge the launch rate toward the accepted rate; never exceeds the hard limit. Ignores rounds of fewer than five requests, which are too small a sample to steer on. |
+| `request_speed_hard_limit` | `10.0` | Ceiling on requests per second. A run refuses to start if `requests_per_second` is above it, and dynamic pacing never crosses it. |
+| `loss_warning_threshold` | `0.5` | Warn when the slowest course is accepted at less than this fraction of its share of `requests_per_second`. |
 | `request_timeout_seconds` | `10.0` | Read/write timeout. A request still waiting holds one of the concurrency slots, so this trades throughput against giving a slow server time to answer; the academic system has been measured taking up to 3.6s on a warm connection. |
 | `connect_timeout_seconds` | `15.0` | Budget for opening a connection. DNS + TCP + TLS to `jw.ruc.edu.cn` measures 2-3s when idle and longer under load, which is why it is not shared with the read timeout. |
 | `pool_timeout_seconds` | `15.0` | How long a request waits for a free connection. The pool is sized above the in-flight cap, so reaching this means something is stuck. |
@@ -154,7 +156,7 @@ Passwords go to the system keyring, never to disk in plain text unless you pass
 ## Watching a run
 
 `ruccourse run` shows a live table — one row per course with its request count,
-rejection rate and current state — plus a header line with the send rate, the total
+unproductive share and current state — plus a header line with the send rate, the total
 and, between rounds, a countdown to the next one. Warnings and "Selected X" scroll
 above the table rather than disturbing it.
 

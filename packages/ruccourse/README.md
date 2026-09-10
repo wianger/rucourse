@@ -37,7 +37,7 @@ request payload and an allowlisted set of headers are kept — never credentials
 `check` is read-only: it validates the captured payloads and the saved session, and
 reports that you are signed out rather than opening a browser.
 
-While it runs you get a live table: one row per course with request count, rejection
+While it runs you get a live table: one row per course with request count, unproductive share
 rate and current state, plus a countdown between rounds. `--verbose` swaps it for the
 raw log stream, and it is skipped automatically when output is not a terminal.
 

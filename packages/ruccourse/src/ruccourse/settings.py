@@ -26,7 +26,7 @@ class CourseSettings(BaseSettings):
     # nearer the top of courses.json. 0.5 gives the first choice twice the
     # share of the second, four times the third, and so on.
     priority_weight: float = Field(default=1.0, gt=0, le=1)
-    reject_warning_threshold: float = Field(default=0.5, gt=0)
+    loss_warning_threshold: float = Field(default=0.5, gt=0)
     # A run is meant to be left alone; the chime is the only thing that says a
     # seat was won while you were doing something else. Set true to mute it.
     silent: bool = False

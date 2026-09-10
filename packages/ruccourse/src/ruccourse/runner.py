@@ -171,8 +171,7 @@ class CourseRunner:
             raise RuntimeError(msg)
         if check.state is SessionState.EXPIRED:
             msg = (
-                "The saved session was rejected by the academic system; "
-                "run `ruclogin login` again."
+                "The saved session has expired; run `ruclogin login` again."
             )
             raise RuntimeError(msg)
         return check.message or "Session accepted by the academic system."
