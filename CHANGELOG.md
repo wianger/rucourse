@@ -2,7 +2,10 @@
 
 Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
-## Unreleased
+## 1.0.0a1 - 2026-09-10
+
+The first release from the rewrite. Everything below is against the original
+`panjd123/RUC-CourseSelectionTool`, which this replaces.
 
 ### Fixed
 

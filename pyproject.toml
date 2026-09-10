@@ -1,6 +1,6 @@
 [project]
 name = "ruc-course-selection-tool-workspace"
-version = "1.0.0a0"
+version = "1.0.0a1"
 description = "Workspace for RUC course selection tooling."
 readme = "README.md"
 requires-python = ">=3.12"

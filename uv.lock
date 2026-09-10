@@ -1133,7 +1133,7 @@ wheels = [
 
 [[package]]
 name = "ruc-course-selection-tool-workspace"
-version = "1.0.0a0"
+version = "1.0.0a1"
 source = { virtual = "." }
 
 [package.dev-dependencies]
@@ -1166,7 +1166,7 @@ dev = [
 
 [[package]]
 name = "ruccourse"
-version = "1.0.0a0"
+version = "1.0.0a1"
 source = { editable = "packages/ruccourse" }
 dependencies = [
     { name = "httpx" },
@@ -1195,7 +1195,7 @@ requires-dist = [
 
 [[package]]
 name = "ruclogin"
-version = "1.0.0a0"
+version = "1.0.0a1"
 source = { editable = "packages/ruclogin" }
 dependencies = [
     { name = "httpx" },
