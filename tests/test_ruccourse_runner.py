@@ -15,9 +15,10 @@ from ruccourse import runner as runner_module
 from ruccourse.client import CourseClient
 from ruccourse.clock import ServerClock
 from ruccourse.course import Course
-from ruccourse.outcome import classify_result
-from ruccourse.pacing import RateLimiter
+from ruccourse.outcome import REJECT_ERROR_CODES, classify_result
+from ruccourse.pacing import RateController, RateLimiter
 from ruccourse.paths import CoursePaths
+from ruccourse.reporting import RunReporter
 from ruccourse.round import CourseSelector
 from ruccourse.runner import CourseRunner
 from ruccourse.session import SessionKeeper
@@ -216,83 +217,6 @@ async def test_idle_does_not_sleep_when_the_round_is_already_open(
     assert slept == []
 
 
-def test_report_stays_quiet_while_the_rates_are_still_warming_up(
-    tmp_path: Path,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """Early in a round the replies have not landed, so the rate always reads low."""
-    runner = _runner(tmp_path, requests_per_second=2)
-    runner.stats.start_round(_courses(1))
-    # Ten seconds in with two replies: well under the throughput threshold.
-    runner.stats.current_round.started_at = timer() - 10
-    runner.stats.current_round.requests = 2
-    runner.stats.current_round.course_info[0].total = 2
-
-    with caplog.at_level("WARNING", logger="ruccourse"):
-        runner._report(1)  # pyright: ignore[reportPrivateUsage]
-
-    assert caplog.records == []
-
-
-def test_report_warns_once_requests_are_actually_rejected(
-    tmp_path: Path,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    runner = _runner(tmp_path, requests_per_second=2)
-    runner.stats.start_round(_courses(1))
-    runner.stats.current_round.started_at = timer() - 10
-    runner.stats.current_round.requests = 2
-    runner.stats.current_round.unproductive = 2
-    runner.stats.current_round.course_info[0].total = 2
-    runner.stats.current_round.course_info[0].unproductive = 2
-
-    with caplog.at_level("WARNING", logger="ruccourse"):
-        runner._report(1)  # pyright: ignore[reportPrivateUsage]
-
-    assert "rejected" in caplog.text
-
-
-def test_report_warns_once_per_round_not_once_per_interval(
-    tmp_path: Path,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """The same line every two seconds is fifteen copies of one fact."""
-    runner = _runner(tmp_path, requests_per_second=2)
-    runner.stats.start_round(_courses(1))
-    runner.stats.current_round.started_at = timer() - 10
-    runner.stats.current_round.requests = 2
-    runner.stats.current_round.unproductive = 2
-    runner.stats.current_round.course_info[0].total = 2
-    runner.stats.current_round.course_info[0].unproductive = 2
-
-    with caplog.at_level("WARNING", logger="ruccourse"):
-        for _ in range(5):
-            runner._report(1)  # pyright: ignore[reportPrivateUsage]
-
-    assert len(caplog.records) == 1
-
-
-def test_report_names_the_network_when_requests_never_arrived(
-    tmp_path: Path,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """Saying "rejected" would send the user tuning the wrong knob."""
-    runner = _runner(tmp_path, requests_per_second=2)
-    runner.stats.start_round(_courses(1))
-    runner.stats.current_round.started_at = timer() - 10
-    runner.stats.current_round.requests = 4
-    runner.stats.current_round.unproductive = 4
-    runner.stats.current_round.undelivered = 3
-    runner.stats.current_round.course_info[0].total = 4
-    runner.stats.current_round.course_info[0].unproductive = 4
-
-    with caplog.at_level("WARNING", logger="ruccourse"):
-        runner._report(1)  # pyright: ignore[reportPrivateUsage]
-
-    assert "never reached the server" in caplog.text
-    assert "rejected" not in caplog.text
-
-
 def test_unknown_code_warning_skips_our_own_transport_codes(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
@@ -325,34 +249,6 @@ def test_gap_below_two_is_rejected() -> None:
     for interval in [0, 1]:
         with pytest.raises(ValueError, match="greater than or equal to 2"):
             CourseSettings(round_interval_minutes=interval)
-
-
-def test_dynamic_rate_never_exceeds_hard_limit(tmp_path: Path) -> None:
-    runner = _runner(
-        tmp_path,
-        requests_per_second=5,
-        request_speed_hard_limit=5.2,
-        enabled_dynamic_requests=True,
-    )
-    runner.stats.current_round.requests = 100
-    for _ in range(20):
-        runner._maybe_adjust_rate(0.0)  # pyright: ignore[reportPrivateUsage]
-    assert runner.limiter.rate <= 5.2
-
-
-def test_summary_lists_selected_and_remaining(
-    tmp_path: Path,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    runner = _runner(tmp_path)
-    runner.selected = ["course-0"]
-    runner.pending = [Course.from_payload({"ktmc_name": "course-1"}, 0)]
-    with caplog.at_level("INFO", logger="ruccourse"):
-        runner._log_summary(75.0)  # pyright: ignore[reportPrivateUsage]
-    text = caplog.text
-    assert "1m15s" in text
-    assert "Selected: course-0" in text
-    assert "Still unselected: course-1" in text
 
 
 def _write_courses(tmp_path: Path, courses: list[dict[str, Any]]) -> CoursePaths:
@@ -433,22 +329,32 @@ def test_a_runner_can_be_built_from_fakes_without_reaching_in(
     clock = ServerClock()
     player = StubPlayer()
     login_session = StubLoginSession({"SESSION": "x"})
+    stats = RunStats()
+    limiter = RateLimiter(settings.requests_per_second)
+    dashboard = RunDashboard(Console(), enabled=False)
     runner = CourseRunner(
         paths=paths,
         settings=settings,
         clock=clock,
         window=RoundWindow(settings, clock),
-        stats=RunStats(),
-        dashboard=RunDashboard(Console(), enabled=False),
+        stats=stats,
+        dashboard=dashboard,
         login_session=cast(Any, login_session),
         session=SessionKeeper(
             login_session=cast(Any, login_session),
             settings=settings,
-            dashboard=RunDashboard(Console(), enabled=False),
+            dashboard=dashboard,
         ),
         player=cast(Any, player),
-        limiter=RateLimiter(settings.requests_per_second),
+        limiter=limiter,
         selector=CourseSelector(settings.priority_weight),
+        reporter=RunReporter(
+            settings=settings,
+            stats=stats,
+            dashboard=dashboard,
+            controller=RateController(limiter, settings),
+            known_error_codes=REJECT_ERROR_CODES,
+        ),
     )
     courses = _courses(1)
     course = courses[0]

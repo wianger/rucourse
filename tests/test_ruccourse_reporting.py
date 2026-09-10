@@ -1,0 +1,175 @@
+from __future__ import annotations
+
+from timeit import default_timer as timer
+from typing import Any
+
+import pytest
+from rich.console import Console
+from ruccourse.course import Course
+from ruccourse.outcome import REJECT_ERROR_CODES, classify_result
+from ruccourse.pacing import RateController, RateLimiter
+from ruccourse.reporting import RunReporter
+from ruccourse.settings import CourseSettings
+from ruccourse.stats import RunStats
+from ruccourse.ui import RunDashboard
+
+
+def _courses(count: int) -> list[Course]:
+    return [
+        Course.from_payload({"ktmc_name": f"course-{index}"}, index)
+        for index in range(count)
+    ]
+
+
+def _reporter(**overrides: Any) -> tuple[RunReporter, RunStats]:
+    settings = CourseSettings(**overrides)
+    stats = RunStats()
+    reporter = RunReporter(
+        settings=settings,
+        stats=stats,
+        dashboard=RunDashboard(Console(), enabled=False),
+        controller=RateController(RateLimiter(settings.requests_per_second), settings),
+        known_error_codes=REJECT_ERROR_CODES,
+    )
+    return reporter, stats
+
+
+def test_report_stays_quiet_while_the_rates_are_still_warming_up(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Early in a round the replies have not landed, so the rate always reads low."""
+    reporter, stats = _reporter(requests_per_second=2)
+    stats.start_round(_courses(1))
+    # Ten seconds in with two replies: well under the throughput threshold.
+    stats.current_round.started_at = timer() - 10
+    stats.current_round.requests = 2
+    stats.current_round.course_info[0].total = 2
+
+    with caplog.at_level("WARNING", logger="ruccourse"):
+        reporter.report(1)
+
+    assert caplog.records == []
+
+
+def test_report_warns_once_requests_are_actually_rejected(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    reporter, stats = _reporter(requests_per_second=2)
+    stats.start_round(_courses(1))
+    stats.current_round.started_at = timer() - 10
+    stats.current_round.requests = 2
+    stats.current_round.unproductive = 2
+    stats.current_round.course_info[0].total = 2
+    stats.current_round.course_info[0].unproductive = 2
+
+    with caplog.at_level("WARNING", logger="ruccourse"):
+        reporter.report(1)
+
+    assert "rejected" in caplog.text
+
+
+def test_report_warns_once_per_round_not_once_per_interval(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The same line every two seconds is fifteen copies of one fact."""
+    reporter, stats = _reporter(requests_per_second=2)
+    stats.start_round(_courses(1))
+    stats.current_round.started_at = timer() - 10
+    stats.current_round.requests = 2
+    stats.current_round.unproductive = 2
+    stats.current_round.course_info[0].total = 2
+    stats.current_round.course_info[0].unproductive = 2
+
+    with caplog.at_level("WARNING", logger="ruccourse"):
+        for _ in range(5):
+            reporter.report(1)
+
+    assert len(caplog.records) == 1
+
+
+def test_report_names_the_network_when_requests_never_arrived(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Saying "rejected" would send the user tuning the wrong knob."""
+    reporter, stats = _reporter(requests_per_second=2)
+    stats.start_round(_courses(1))
+    stats.current_round.started_at = timer() - 10
+    stats.current_round.requests = 4
+    stats.current_round.unproductive = 4
+    stats.current_round.undelivered = 3
+    stats.current_round.course_info[0].total = 4
+    stats.current_round.course_info[0].unproductive = 4
+
+    with caplog.at_level("WARNING", logger="ruccourse"):
+        reporter.report(1)
+
+    assert "never reached the server" in caplog.text
+    assert "rejected" not in caplog.text
+
+
+def test_summary_lists_selected_and_remaining(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    reporter, _stats = _reporter()
+    with caplog.at_level("INFO", logger="ruccourse"):
+        reporter.summary(75.0, ["course-0"], ["course-1"])
+    text = caplog.text
+    assert "1m15s" in text
+    assert "Selected: course-0" in text
+    assert "Still unselected: course-1" in text
+
+
+def test_an_unknown_error_code_is_warned_about_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """One line the first time, then silence: a round can produce hundreds."""
+    reporter, _stats = _reporter()
+    result = classify_result("course-0", {"errorCode": "something.new"})
+
+    with caplog.at_level("WARNING", logger="ruccourse"):
+        for _ in range(5):
+            reporter.note(result)
+
+    assert len(caplog.records) == 1
+    assert "something.new" in caplog.text
+
+
+def test_an_undelivered_request_is_not_blamed_on_the_server(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """It already reads as "network: ..." in the table; warning about it as an
+    unrecognised server reply points the finger in the wrong direction."""
+    reporter, _stats = _reporter()
+
+    with caplog.at_level("WARNING", logger="ruccourse"):
+        reporter.note(
+            classify_result("c", {"errorCode": "transport_error:ReadTimeout"})
+        )
+
+    assert caplog.records == []
+
+
+def test_the_rate_controller_never_exceeds_the_hard_limit() -> None:
+    settings = CourseSettings(
+        enabled_dynamic_requests=True,
+        requests_per_second=5,
+        request_speed_hard_limit=6,
+    )
+    limiter = RateLimiter(5.9)
+    controller = RateController(limiter, settings)
+
+    for _ in range(20):
+        controller.adjust(true_reqs=0.0, round_requests=50)
+
+    assert limiter.rate <= settings.request_speed_hard_limit
+
+
+def test_the_rate_controller_ignores_a_round_too_small_to_read() -> None:
+    """Under five requests the rate is noise, and acting on noise oscillates."""
+    settings = CourseSettings(enabled_dynamic_requests=True, requests_per_second=5)
+    limiter = RateLimiter(5.0)
+    controller = RateController(limiter, settings)
+
+    controller.adjust(true_reqs=0.0, round_requests=4)
+
+    assert limiter.rate == 5.0

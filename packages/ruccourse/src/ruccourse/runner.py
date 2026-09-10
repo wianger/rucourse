@@ -16,18 +16,17 @@ from .course import Course, validate_courses, warn_if_not_current
 from .courses import load_courses, load_headers
 from .outcome import (
     REJECT_ERROR_CODES,
-    SERVER_ERROR_PREFIX,
-    Outcome,
     SelectionResult,
 )
-from .pacing import RateLimiter
+from .pacing import RateController, RateLimiter
 from .paths import CoursePaths
 from .player import Player
+from .reporting import RunReporter
 from .round import CourseSelector, Round
 from .session import SessionKeeper
 from .settings import CourseSettings, load_settings
 from .stats import RunStats
-from .ui import RunDashboard, format_duration
+from .ui import RunDashboard
 from .window import RoundWindow
 
 LOGGER = logging.getLogger("ruccourse")
@@ -56,6 +55,7 @@ class CourseRunner:
         player: Player,
         limiter: RateLimiter,
         selector: CourseSelector,
+        reporter: RunReporter,
         deadline: datetime | None = None,
     ) -> None:
         self.paths = paths
@@ -69,14 +69,11 @@ class CourseRunner:
         self.player = player
         self.limiter = limiter
         self.selector = selector
+        self.reporter = reporter
         self.deadline = deadline
-        # Purely a dedupe for the "unknown errorCode" warning: the Outcome
-        # itself is decided by classify_result, not by this set.
-        self.warned_error_codes = set(REJECT_ERROR_CODES)
         self.selected: list[str] = []
         self.pending: list[Course] = []
         self.idle = False
-        self._warned_this_round = False
 
     @classmethod
     def create(
@@ -95,6 +92,8 @@ class CourseRunner:
         dashboard = dashboard or RunDashboard(Console(), enabled=False)
         # Rounds are aimed at a second on the server's clock, not on ours.
         clock = ServerClock()
+        stats = RunStats()
+        limiter = RateLimiter(settings.requests_per_second)
         # One Console for everything on screen: a second one would draw its own
         # live region on top of the dashboard.
         login_session = LoginSession(paths=paths.login_paths, console=dashboard.console)
@@ -103,7 +102,7 @@ class CourseRunner:
             settings=settings,
             clock=clock,
             window=RoundWindow(settings, clock),
-            stats=RunStats(),
+            stats=stats,
             dashboard=dashboard,
             login_session=login_session,
             session=SessionKeeper(
@@ -112,8 +111,15 @@ class CourseRunner:
                 dashboard=dashboard,
             ),
             player=Player(paths.package_ring_file, silent=settings.silent),
-            limiter=RateLimiter(settings.requests_per_second),
+            limiter=limiter,
             selector=CourseSelector(settings.priority_weight),
+            reporter=RunReporter(
+                settings=settings,
+                stats=stats,
+                dashboard=dashboard,
+                controller=RateController(limiter, settings),
+                known_error_codes=REJECT_ERROR_CODES,
+            ),
             deadline=deadline,
         )
 
@@ -205,7 +211,7 @@ class CourseRunner:
         stop_signal = asyncio.Event()
         start = timer()
         self.stats.start_round(courses)
-        self._warned_this_round = False
+        self.reporter.start_round()
         try:
             with self.dashboard:
                 async with (
@@ -233,19 +239,11 @@ class CourseRunner:
             self.player.stop()
             # In the finally block so an interrupted run still reports where it
             # got to -- that is exactly when the user most wants to know.
-            self._log_summary(timer() - start)
-
-    def _log_summary(self, elapsed: float) -> None:
-        LOGGER.info(
-            "Stopped after %s requests in %s",
-            self.stats.totals.total_requests,
-            format_duration(elapsed),
-        )
-        if self.selected:
-            LOGGER.info("Selected: %s", ", ".join(self.selected))
-        remaining = [course.name for course in self.pending]
-        if remaining:
-            LOGGER.info("Still unselected: %s", ", ".join(remaining))
+            self.reporter.summary(
+                timer() - start,
+                self.selected,
+                [course.name for course in self.pending],
+            )
 
     async def _request_loop(
         self,
@@ -316,28 +314,7 @@ class CourseRunner:
             finally:
                 self.idle = False
         self.stats.start_round(courses)
-        self._warned_this_round = False
-
-    def _warn_about_new_error_code(self, result: SelectionResult) -> None:
-        """Say something the first time an outcome we do not recognise shows up."""
-        if not result.unproductive or result.error_code in self.warned_error_codes:
-            return
-        # An undelivered request carries our own synthesised code and already
-        # reads as "network: ..." in the table; warning about it as an
-        # unrecognised server reply points the finger in the wrong direction.
-        if result.outcome is Outcome.UNDELIVERED:
-            return
-        self.warned_error_codes.add(result.error_code)
-        if result.error_code.startswith(SERVER_ERROR_PREFIX):
-            LOGGER.warning(
-                "The academic system refused the request with %s.", result.status
-            )
-            return
-        LOGGER.warning(
-            "Unknown errorCode %r; counting it as unproductive. Full response: %s",
-            result.error_code,
-            result.response,
-        )
+        self.reporter.start_round()
 
     def _handle_result(
         self,
@@ -346,7 +323,7 @@ class CourseRunner:
         courses: list[Course],
     ) -> None:
         self.stats.record(course, result)
-        self._warn_about_new_error_code(result)
+        self.reporter.note(result)
         if not result.resolved:
             return
         # Several requests for one course can be in flight at once; only the one
@@ -392,81 +369,7 @@ class CourseRunner:
                 # interval would bury the run in hundreds of useless entries.
                 continue
             since_report = 0.0
-            self._report(len(course_list))
-
-    def _report(self, course_count: int) -> None:
-        reqs, true_reqs, unproductive_ratio, worst_reqs = self.stats.rates()
-        threshold = (
-            self.settings.reject_warning_threshold
-            * self.settings.requests_per_second
-            / max(1, course_count)
-        )
-        # Only when requests are actually being turned away. In the first
-        # seconds of a round the replies have not landed yet, so the accepted
-        # rate always reads low -- warning on that alone cried wolf every round.
-        # Once per round, too: the same line every two seconds is fifteen
-        # copies of one fact.
-        if worst_reqs < threshold and self.stats.current_round.unproductive:
-            self._warn_about_losses(unproductive_ratio, true_reqs, worst_reqs)
-        if not self.dashboard.enabled:
-            LOGGER.info(
-                "sent %.2f req/s, accepted %.2f req/s, %s total",
-                reqs,
-                true_reqs,
-                self.stats.totals.total_requests,
-            )
-        self._maybe_adjust_rate(true_reqs)
-
-    def _warn_about_losses(
-        self,
-        unproductive_ratio: float,
-        true_reqs: float,
-        worst_reqs: float,
-    ) -> None:
-        if self._warned_this_round:
-            return
-        self._warned_this_round = True
-        undelivered = self.stats.current_round.undelivered
-        if undelivered * 2 >= self.stats.current_round.unproductive:
-            # Most of the losses never reached the academic system, so this is
-            # a network problem here. Saying "rejected" would send the user
-            # tuning requests_per_second, which is not what is wrong.
-            LOGGER.warning(
-                "%s of %s requests never reached the server; the connection is "
-                "the limit, not the server. Accepted %.2f req/s.",
-                undelivered,
-                self.stats.current_round.requests,
-                true_reqs,
-            )
-            return
-        LOGGER.warning(
-            "%.1f%% of requests rejected; accepted %.2f req/s, "
-            "slowest course %.2f req/s",
-            unproductive_ratio * 100,
-            true_reqs,
-            worst_reqs,
-        )
-
-    def _maybe_adjust_rate(self, true_reqs: float) -> None:
-        if (
-            not self.settings.enabled_dynamic_requests
-            or self.stats.current_round.requests < 5
-        ):
-            return
-        target = self.settings.requests_per_second
-        hard_limit = self.settings.request_speed_hard_limit
-        if true_reqs < target * 0.9 and self.limiter.rate < hard_limit:
-            self.limiter.set_rate(min(self.limiter.rate * 1.05, hard_limit))
-            LOGGER.info(
-                "Accepted rate below target; raised pacing to %.2f req/s",
-                self.limiter.rate,
-            )
-        elif true_reqs > target * 1.1:
-            self.limiter.set_rate(self.limiter.rate * 0.95)
-            LOGGER.info(
-                "Accepted rate above target; lowered pacing to %.2f req/s",
-                self.limiter.rate,
-            )
+            self.reporter.report(len(course_list))
 
     def _window_applies(self, *, burst: bool, started_at: float) -> bool:
         return not (burst and timer() - started_at < self.settings.burst_seconds)
