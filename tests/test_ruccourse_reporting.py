@@ -13,6 +13,9 @@ from ruccourse.settings import CourseSettings
 from ruccourse.stats import RunStats
 from ruccourse.ui import RunDashboard
 
+FULL = "eywxt.save.stuLimit.error"
+BUSY = "服务器繁忙，请稍后再试！"
+
 
 def _courses(count: int) -> list[Course]:
     return [
@@ -211,3 +214,26 @@ def test_the_rate_controller_ignores_a_round_too_small_to_read() -> None:
     controller.adjust(true_reqs=0.0, round_requests=4)
 
     assert limiter.rate == 5.0
+
+
+def test_summary_says_what_the_academic_system_said(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A run that won nothing must still say why, per course.
+
+    "Still unselected" alone cannot distinguish a full course from a refused
+    one from a network that was never carrying the requests -- three findings
+    with three different answers, only one worth changing a setting over.
+    """
+    reporter, stats = _reporter()
+    courses = _courses(2)
+    stats.start_round(courses)
+    for _ in range(3):
+        stats.record(courses[0], classify_result("course-0", {"errorCode": FULL}))
+    stats.record(courses[1], classify_result("course-1", {"errorCode": BUSY}))
+
+    with caplog.at_level("INFO", logger="ruccourse"):
+        reporter.summary(10.0, ["course-0", "course-1"])
+
+    assert "course-0: 3 requests -- 3 no seats" in caplog.text
+    assert "course-1: 1 requests -- 1 refused" in caplog.text

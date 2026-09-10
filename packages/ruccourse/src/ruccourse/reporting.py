@@ -160,6 +160,18 @@ class RunReporter:
             self.stats.totals.total_requests,
             format_duration(elapsed),
         )
+        # What the academic system actually said, per course. Without it a run
+        # reports only that nothing was won, and leaves the reader unable to
+        # tell a full course from a refused one from a network that was never
+        # carrying the requests at all -- three findings with three different
+        # answers, and only one of them worth changing a setting over.
+        for counter in self.stats.totals.course_totals.values():
+            LOGGER.info(
+                "%s: %s requests -- %s",
+                counter.name,
+                counter.total,
+                counter.summarise(),
+            )
         if selected:
             LOGGER.info("Selected: %s", ", ".join(selected))
         if pending:

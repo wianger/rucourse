@@ -529,16 +529,16 @@ async def _simulate(
 
 
 def _print_simulation(report: SimulationReport) -> None:
-    outcomes: dict[str, int] = {}
-    for record in report.requests:
-        outcomes[record.outcome.value] = outcomes.get(record.outcome.value, 0) + 1
-    table = Table("What happened", "Count")
-    table.add_row("requests sent", str(len(report.requests)))
-    for outcome, count in sorted(outcomes.items()):
-        table.add_row(f"  {outcome}", str(count))
-    table.add_row("rounds warmed", str(max(len(report.warm_ups) - 1, 0)))
-    table.add_row("session checks", str(len(report.checks)))
+    # The same breakdown a real run logs, so what you read in a rehearsal is
+    # what you will read in the morning.
+    table = Table("Course", "Requests", "What came back")
+    for name, requests, breakdown in report.per_course:
+        table.add_row(name, str(requests), breakdown)
     console.print(table)
+    console.print(
+        f"[dim]{max(len(report.warm_ups) - 1, 0)} round(s) warmed, "
+        f"{len(report.checks)} session check(s).[/dim]"
+    )
     if report.selected:
         console.print(
             f"[green]Won:[/green] {', '.join(report.selected)} -- a seat was "

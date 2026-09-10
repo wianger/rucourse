@@ -2,6 +2,18 @@
 
 Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
+## Unreleased
+
+### Added
+
+- **A run now says what the academic system actually told it**, per course, at
+  the end: `强化学习01班: 40 requests -- 38 no seats, 1 refused, 1 undelivered`.
+  "Still unselected" alone could not distinguish a full course from a refused
+  one from a network that was never carrying the requests -- three findings
+  with three different answers, and only one of them worth changing a setting
+  over. `--simulate` prints the same breakdown, so a rehearsal reads the way
+  the morning will.
+
 ## 1.0.0a1 - 2026-09-10
 
 The first release from the rewrite. Everything below is against the original

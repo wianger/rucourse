@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from .clock import Clock, SystemClock
 from .course import Course
-from .outcome import SelectionResult
+from .outcome import Outcome, SelectionResult
 
 
 def _no_positions() -> set[int]:
@@ -20,11 +21,34 @@ def _no_statuses() -> dict[int, str]:
     return {}
 
 
+def _no_outcomes() -> Counter[Outcome]:
+    return Counter()
+
+
 @dataclass(slots=True)
 class CourseCounter:
     name: str
     total: int = 0
     unproductive: int = 0
+    outcomes: Counter[Outcome] = field(default_factory=_no_outcomes)
+    """Every reply, by what it actually said.
+
+    The unproductive count alone cannot tell a refusal from a request that
+    never arrived, and those two send the reader to fix completely different
+    things -- so the run cannot report what it was told without keeping this.
+    """
+
+    def summarise(self) -> str:
+        """The night, in the academic system's own terms.
+
+        Ordered by how often each answer came back, because the common one is
+        the story and the rare one is the footnote.
+        """
+        if not self.outcomes:
+            return "no replies"
+        return ", ".join(
+            f"{count} {outcome.value}" for outcome, count in self.outcomes.most_common()
+        )
 
 
 @dataclass(slots=True)
@@ -57,6 +81,7 @@ class RunTotals:
         self.total_requests += 1
         total = self.course_totals.setdefault(position, CourseCounter(course.name))
         total.total += 1
+        total.outcomes[result.outcome] += 1
         if result.unproductive:
             total.unproductive += 1
         if position in self.resolved:

@@ -72,7 +72,10 @@ def test_simulate_rehearses_a_night_without_a_captured_course(
     )
     assert result.exit_code == 0
     assert "fake academic system" in result.output
-    assert "requests sent" in result.output
+    # The same per-course breakdown a real run logs, so a rehearsal reads the
+    # way the morning will.
+    assert "What came back" in result.output
+    assert "no seats" in result.output
 
 
 def test_courses_list_shows_the_order_requests_will_follow(tmp_path: Path) -> None:

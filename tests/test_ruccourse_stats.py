@@ -1,6 +1,6 @@
 from ruccourse.course import Course
 from ruccourse.outcome import classify_result
-from ruccourse.stats import RunStats, RunTotals
+from ruccourse.stats import CourseCounter, RunStats, RunTotals
 
 
 def _course(name: str = "Test Course", position: int = 0) -> Course:
@@ -114,3 +114,28 @@ def test_totals_refuse_a_late_reply_without_being_asked() -> None:
     assert totals.total_requests == 2
     # ...but it must not relabel a course that was won.
     assert totals.last_status[course.position] == "selected"
+
+
+def test_a_course_counter_says_what_came_back() -> None:
+    """Refused and undelivered are the distinction the summary exists to keep.
+
+    The unproductive count alone conflates them, and they send the reader to
+    fix completely different things.
+    """
+    totals = RunTotals()
+    course = Course.from_payload({"ktmc_name": "算法"}, 0)
+    for code in ["eywxt.save.stuLimit.error"] * 3 + [
+        "服务器繁忙，请稍后再试！",
+        "transport_error:ConnectTimeout",
+    ]:
+        totals.record(course, classify_result(course.name, {"errorCode": code}))
+
+    counter = totals.course_totals[0]
+
+    assert counter.total == 5
+    # Most common first: the common answer is the story, the rare one a footnote.
+    assert counter.summarise() == "3 no seats, 1 refused, 1 undelivered"
+
+
+def test_a_course_nothing_came_back_for_says_so() -> None:
+    assert CourseCounter("算法").summarise() == "no replies"

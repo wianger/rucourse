@@ -401,6 +401,8 @@ class SimulationReport:
     pending: list[str]
     elapsed: float
     skew_seconds: float
+    per_course: list[tuple[str, int, str]]
+    """(course, requests, what came back) -- the same breakdown a real run logs."""
 
     def requests_for(self, course_name: str) -> list[RequestRecord]:
         return [record for record in self.requests if record.course_name == course_name]
@@ -487,6 +489,10 @@ async def run_simulation(
         pending=[course.name for course in runner.pending],
         elapsed=clock.monotonic(),
         skew_seconds=system.skew_seconds,
+        per_course=[
+            (counter.name, counter.total, counter.summarise())
+            for counter in runner.stats.totals.course_totals.values()
+        ],
     )
 
 
