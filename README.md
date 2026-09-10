@@ -92,6 +92,10 @@ uv run ruclogin credentials
 The password goes to your system keyring. It is only written to the config file
 if you pass `--allow-plaintext-password`.
 
+Run it in a real terminal so the password is typed rather than passed around.
+Where that is impossible — a script, a container — it reads `RUCLOGIN_USERNAME`
+and `RUCLOGIN_PASSWORD` from the environment instead.
+
 When automatic sign-in cannot get there — an unreadable captcha, a second
 factor, anything the page refuses for a reason it does not attribute to the
 captcha — the browser is already open and waiting, exactly as it was before.

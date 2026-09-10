@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 from collections.abc import Coroutine
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -475,6 +476,15 @@ async def _run(
             "stop here.[/bold yellow]\n"
             "[dim]Pass --yes to skip this prompt.[/dim]"
         )
+        if not sys.stdin.isatty():
+            # A prompt with no terminal aborts the instant it opens, which is
+            # a confusing way to be told that accepting a risk requires
+            # somebody to accept it.
+            console.print(
+                "[red]No terminal to confirm at.[/red] Pass --yes if you accept "
+                "the risk above."
+            )
+            raise typer.Exit(1)
         if not typer.confirm("I understand the risk. Continue?", default=True):
             raise typer.Exit()
     console.print("Press Ctrl+C at any time to stop; progress is summarised on exit.")

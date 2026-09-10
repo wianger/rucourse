@@ -89,3 +89,47 @@ def test_login_rejects_an_unknown_browser(tmp_path: Path) -> None:
         app, ["login", "--browser", "netscape", *_args(tmp_path)]
     )
     assert result.exit_code != 0
+
+
+def test_credentials_says_why_it_cannot_ask_without_a_terminal(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A prompt with no terminal reaches EOF at once and aborts in one word.
+
+    The same shape of bug as `ruccourse collect` waiting on Enter: the fix is
+    to say which of the two ways forward the user has, not to abort.
+    """
+    monkeypatch.delenv("RUCLOGIN_USERNAME", raising=False)
+    monkeypatch.delenv("RUCLOGIN_PASSWORD", raising=False)
+
+    result = CliRunner().invoke(
+        app, ["credentials", "--config-dir", str(tmp_path)], input=""
+    )
+
+    assert result.exit_code == 1
+    assert "No terminal" in result.output
+    assert "RUCLOGIN_PASSWORD" in result.output
+
+
+def test_credentials_can_be_set_from_the_environment(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RUCLOGIN_USERNAME", "2021201212")
+    monkeypatch.setenv("RUCLOGIN_PASSWORD", "hunter2")
+    stored: dict[str, str] = {}
+    monkeypatch.setattr(
+        cli_module,
+        "update_username_and_password",
+        lambda name, password, **_kwargs: stored.update(
+            username=name, password=password
+        ),
+    )
+
+    result = CliRunner().invoke(app, ["credentials", "--config-dir", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert stored == {"username": "2021201212", "password": "hunter2"}
+    # The password itself must not be echoed back at anyone.
+    assert "hunter2" not in result.output

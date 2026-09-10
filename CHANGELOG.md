@@ -47,6 +47,10 @@ The first release from the rewrite. Everything below is against the original
 
 ### Fixed
 
+- **Every prompt now says why it cannot ask, instead of aborting in one word.**
+  `ruclogin credentials` takes `RUCLOGIN_USERNAME`/`RUCLOGIN_PASSWORD` when
+  there is no terminal to type at, and `ruccourse run` says to pass `--yes`
+  rather than dying on a confirmation nobody could answer.
 - **`ruccourse collect` could not be finished without a terminal.** It waited
   on `input()` for "Press Enter when you are done", which reaches EOF the
   instant it is called when stdin is not interactive -- closing the browser
