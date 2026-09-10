@@ -24,6 +24,7 @@ from .pacing import RateLimiter
 from .paths import CoursePaths
 from .player import Player
 from .round import CourseSelector, Round
+from .session import SessionKeeper
 from .settings import CourseSettings, load_settings
 from .stats import RunStats
 from .ui import RunDashboard, format_duration
@@ -51,6 +52,7 @@ class CourseRunner:
         stats: RunStats,
         dashboard: RunDashboard,
         login_session: LoginSession,
+        session: SessionKeeper,
         player: Player,
         limiter: RateLimiter,
         selector: CourseSelector,
@@ -63,6 +65,7 @@ class CourseRunner:
         self.stats = stats
         self.dashboard = dashboard
         self.login_session = login_session
+        self.session = session
         self.player = player
         self.limiter = limiter
         self.selector = selector
@@ -92,6 +95,9 @@ class CourseRunner:
         dashboard = dashboard or RunDashboard(Console(), enabled=False)
         # Rounds are aimed at a second on the server's clock, not on ours.
         clock = ServerClock()
+        # One Console for everything on screen: a second one would draw its own
+        # live region on top of the dashboard.
+        login_session = LoginSession(paths=paths.login_paths, console=dashboard.console)
         return cls(
             paths=paths,
             settings=settings,
@@ -99,11 +105,11 @@ class CourseRunner:
             window=RoundWindow(settings, clock),
             stats=RunStats(),
             dashboard=dashboard,
-            # One Console for everything on screen: a second one would draw its
-            # own live region on top of the dashboard.
-            login_session=LoginSession(
-                paths=paths.login_paths,
-                console=dashboard.console,
+            login_session=login_session,
+            session=SessionKeeper(
+                login_session=login_session,
+                settings=settings,
+                dashboard=dashboard,
             ),
             player=Player(paths.package_ring_file, silent=settings.silent),
             limiter=RateLimiter(settings.requests_per_second),
@@ -195,7 +201,7 @@ class CourseRunner:
             LOGGER.info("Stopping at %s", self.deadline.strftime("%Y-%m-%d %H:%M:%S"))
         LOGGER.info("Config: %s", self.paths.config_file)
         LOGGER.info("Log:    %s", self.paths.log_file)
-        cookies = await self.login_session.get_cookies(cache=True, domain="jw")
+        cookies = await self.session.cookies()
         stop_signal = asyncio.Event()
         start = timer()
         self.stats.start_round(courses)
@@ -304,7 +310,7 @@ class CourseRunner:
             try:
                 await self.window.idle(
                     wait_seconds,
-                    refresh=lambda: self._refresh_cookies(client),
+                    refresh=lambda: self.session.refresh(client),
                     warm_up=lambda: self._warm_up(client),
                 )
             finally:
@@ -469,34 +475,3 @@ class CourseRunner:
         started = timer()
         opened = await client.warm_up()
         LOGGER.debug("Warmed %s connection(s) in %.2fs", opened, timer() - started)
-
-    async def _refresh_cookies(self, client: CourseClient) -> None:
-        cookies = await self.login_session.get_cookies(cache=True, domain="jw")
-        check = await check_cookies_detailed(
-            cookies,
-            "jw",
-            timeout=self.settings.cookies_check_timeout_seconds,
-        )
-        if not check.valid and not check.reachable:
-            # A timed-out check is not an expired session. Re-authenticating on
-            # one would open a browser mid-run and stall the round; the next
-            # check is only seconds away, so keep the cookies and carry on.
-            LOGGER.warning("Session check did not complete; keeping the session.")
-        elif not check.valid:
-            LOGGER.warning("Cookies expired; re-authenticating.")
-            try:
-                # The sign-in prompt and the live table fight over the terminal,
-                # and the instructions are what the user needs to read right then.
-                with self.dashboard.paused():
-                    cookies = await self.login_session.get_cookies(
-                        cache=False, domain="jw"
-                    )
-            except (TimeoutError, RuntimeError, OSError) as exc:
-                # Nobody was at the keyboard to finish the sign-in, or the
-                # browser would not start. Losing the whole run over that is
-                # worse than carrying on: the next check is seconds away, and
-                # an unattended run is exactly when this happens.
-                LOGGER.warning("Re-authentication failed (%s); still trying.", exc)
-                return
-        # The client must be handed the fresh cookies, or re-authenticating is a no-op.
-        client.update_cookies(cookies)

@@ -84,10 +84,16 @@ def _runner(tmp_path: Any, clock: FakeClock, **overrides: Any) -> CourseRunner:
     runner = CourseRunner.create(paths=CoursePaths.create(tmp_path), settings=settings)
     runner.window.clock = cast(Any, clock)
 
-    async def no_refresh(_client: object) -> None:
+    class QuietSession:
         """The session has its own tests; here it must not open a browser."""
 
-    runner._refresh_cookies = no_refresh  # pyright: ignore[reportAttributeAccessIssue, reportPrivateUsage]
+        async def cookies(self) -> dict[str, str]:
+            return {"SESSION": "s"}
+
+        async def refresh(self, _client: object) -> None:
+            return None
+
+    runner.session = cast(Any, QuietSession())
     return runner
 
 

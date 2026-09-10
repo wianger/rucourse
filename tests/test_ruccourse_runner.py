@@ -9,6 +9,7 @@ from timeit import default_timer as timer
 from typing import Any, cast
 
 import pytest
+from cookie_checks import always_invalid, unreachable
 from rich.console import Console
 from ruccourse import runner as runner_module
 from ruccourse.client import CourseClient
@@ -19,11 +20,12 @@ from ruccourse.pacing import RateLimiter
 from ruccourse.paths import CoursePaths
 from ruccourse.round import CourseSelector
 from ruccourse.runner import CourseRunner
+from ruccourse.session import SessionKeeper
 from ruccourse.settings import CourseSettings
 from ruccourse.stats import RunStats
 from ruccourse.ui import RunDashboard
 from ruccourse.window import RoundWindow
-from ruclogin import CookieCheck, LoginSession
+from ruclogin import LoginSession
 
 
 class StubClient:
@@ -146,79 +148,6 @@ async def test_request_loop_overlaps_requests(tmp_path: Path) -> None:
 
     assert client.max_inflight > 1
     assert client.max_inflight <= 4
-
-
-async def test_refresh_cookies_reaches_the_client(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    runner = _runner(tmp_path)
-    session = StubLoginSession({"SESSION": "fresh", "token": "fresh"})
-    monkeypatch.setattr(runner, "login_session", session)
-    monkeypatch.setattr(runner_module, "check_cookies_detailed", _always_valid)
-    client = StubClient()
-
-    await runner._refresh_cookies(cast(CourseClient, client))  # pyright: ignore[reportPrivateUsage]
-
-    assert client.cookies == {"SESSION": "fresh", "token": "fresh"}
-    assert session.forced_relogin is False
-
-
-async def test_refresh_cookies_relogins_when_invalid(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    runner = _runner(tmp_path)
-    session = StubLoginSession({"SESSION": "fresh", "token": "fresh"})
-    monkeypatch.setattr(runner, "login_session", session)
-    monkeypatch.setattr(runner_module, "check_cookies_detailed", _always_invalid)
-    client = StubClient()
-
-    await runner._refresh_cookies(cast(CourseClient, client))  # pyright: ignore[reportPrivateUsage]
-
-    assert session.forced_relogin is True
-    assert client.cookies == {"SESSION": "fresh", "token": "fresh"}
-
-
-async def test_refresh_cookies_keeps_the_session_when_the_check_times_out(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A check that never answered says nothing about the session.
-
-    Treating it as an expiry pops a browser open in the middle of a run and
-    stalls the round that was about to start.
-    """
-    runner = _runner(tmp_path)
-    session = StubLoginSession({"SESSION": "fresh", "token": "fresh"})
-    monkeypatch.setattr(runner, "login_session", session)
-    monkeypatch.setattr(runner_module, "check_cookies_detailed", _unreachable)
-    client = StubClient()
-
-    await runner._refresh_cookies(cast(CourseClient, client))  # pyright: ignore[reportPrivateUsage]
-
-    assert session.forced_relogin is False
-    assert client.cookies == {"SESSION": "fresh", "token": "fresh"}
-
-
-async def test_a_failed_relogin_does_not_end_the_run(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Nobody is at the keyboard at 3am; losing the whole run is the worse loss."""
-    runner = _runner(tmp_path)
-    monkeypatch.setattr(runner_module, "check_cookies_detailed", _always_invalid)
-
-    class RefusingSession(StubLoginSession):
-        async def get_cookies(self, **kwargs: Any) -> Any:
-            if not kwargs.get("cache", True):
-                raise TimeoutError("nobody signed in")
-            return dict(self.cookies)
-
-    monkeypatch.setattr(runner, "login_session", RefusingSession({"SESSION": "s"}))
-
-    # Must not raise: the next check is seconds away.
-    await runner._refresh_cookies(cast(CourseClient, StubClient()))  # pyright: ignore[reportPrivateUsage]
 
 
 def test_deadline_caps_the_idle(tmp_path: Path) -> None:
@@ -411,36 +340,6 @@ def test_dynamic_rate_never_exceeds_hard_limit(tmp_path: Path) -> None:
     assert runner.limiter.rate <= 5.2
 
 
-async def _always_valid(
-    cookies: dict[str, str],
-    domain: str = "v",
-    *,
-    timeout: float = 15.0,
-) -> CookieCheck:
-    del cookies, domain, timeout
-    return CookieCheck(message="ok", reachable=True)
-
-
-async def _always_invalid(
-    cookies: dict[str, str],
-    domain: str = "v",
-    *,
-    timeout: float = 15.0,
-) -> CookieCheck:
-    del cookies, domain, timeout
-    return CookieCheck(message=None, reachable=True)
-
-
-async def _unreachable(
-    cookies: dict[str, str],
-    domain: str = "v",
-    *,
-    timeout: float = 15.0,
-) -> CookieCheck:
-    del cookies, domain, timeout
-    return CookieCheck(message=None, reachable=False)
-
-
 def test_summary_lists_selected_and_remaining(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
@@ -490,7 +389,7 @@ async def test_check_blames_the_network_when_it_cannot_reach_the_server(
     monkeypatch.setattr(
         runner, "login_session", StubLoginSession({"SESSION": "s", "token": "t"})
     )
-    monkeypatch.setattr(runner_module, "check_cookies_detailed", _unreachable)
+    monkeypatch.setattr(runner_module, "check_cookies_detailed", unreachable)
 
     with pytest.raises(RuntimeError, match="Could not reach"):
         await runner.check()
@@ -505,7 +404,7 @@ async def test_check_reports_a_rejected_session(
     monkeypatch.setattr(
         runner, "login_session", StubLoginSession({"SESSION": "s", "token": "t"})
     )
-    monkeypatch.setattr(runner_module, "check_cookies_detailed", _always_invalid)
+    monkeypatch.setattr(runner_module, "check_cookies_detailed", always_invalid)
 
     with pytest.raises(RuntimeError, match="ruclogin login"):
         await runner.check()
@@ -533,6 +432,7 @@ def test_a_runner_can_be_built_from_fakes_without_reaching_in(
     paths.ensure()
     clock = ServerClock()
     player = StubPlayer()
+    login_session = StubLoginSession({"SESSION": "x"})
     runner = CourseRunner(
         paths=paths,
         settings=settings,
@@ -540,7 +440,12 @@ def test_a_runner_can_be_built_from_fakes_without_reaching_in(
         window=RoundWindow(settings, clock),
         stats=RunStats(),
         dashboard=RunDashboard(Console(), enabled=False),
-        login_session=cast(Any, StubLoginSession({"SESSION": "x"})),
+        login_session=cast(Any, login_session),
+        session=SessionKeeper(
+            login_session=cast(Any, login_session),
+            settings=settings,
+            dashboard=RunDashboard(Console(), enabled=False),
+        ),
         player=cast(Any, player),
         limiter=RateLimiter(settings.requests_per_second),
         selector=CourseSelector(settings.priority_weight),
