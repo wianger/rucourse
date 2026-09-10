@@ -6,6 +6,32 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Fixed
 
+- **A run's first round was aimed by the local clock, not the server's.**
+  Nothing fed the server clock until the first pool warm-up, which happens at
+  the *end* of the first wait -- so with a server a few seconds off, the first
+  round's session check and its warm-up both ran past the moment the window
+  opened. The pool is now warmed once at startup, before anything is timed.
+- **Warming the pool biased the clock and aimed every round early.** The
+  requests that open connections pay for DNS, TCP and TLS before they are sent,
+  putting the midpoint of their round trip over a second after the moment the
+  server saw them. Those are no longer timed; one further request on an
+  already-open connection provides the sample instead.
+- **A won seat could go unannounced.** The academic system answers a second
+  request with "already taken" once the first has committed, and that reply can
+  overtake the success that caused it. The course was then reported as merely
+  already taken, appeared in neither the selected nor the pending list at the
+  end of the run, and no chime played.
+- **The academic system's own refusals were reported as unrecognised replies.**
+  "Server busy", "preparing data" and "selection closed" now read as refusals,
+  which is what they are, instead of inviting the reader to go looking for a
+  reply we had failed to understand.
+- **The wait between rounds could not correct itself.** Its deadline was fixed
+  as a local instant at the moment the server's clock was least well known; it
+  is now held on the server's clock, so every reply that lands during the wait
+  sharpens the aim.
+- **The pool was warmed for rounds the stop time would never allow**, pushing
+  the stop past the second it was asked for.
+
 - **A run could sit out every round and never send a request.** The idle
   countdown between rounds subtracted only the time spent sleeping, not the
   session check's round trip, so it overshot the start of the round by about a

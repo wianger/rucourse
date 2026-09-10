@@ -37,7 +37,18 @@ them without reading this:
   round's aim silently — nothing fails, the requests simply arrive at the wrong
   second and win nothing.
 
-With no samples the offset is zero, so the first round of a run is aimed by the
-local clock and later rounds correct themselves. That is deliberate: a run
-usually starts minutes before the first window, and by then responses from the
-session checks have already arrived.
+With no samples the offset is zero, so a run must get one before its first
+round. It was once assumed that the session checks provided this — they do not:
+`check_cookies_detailed` lives in `ruclogin` and never reaches this clock, so
+nothing fed it until the first pool warm-up, at the *end* of the first wait.
+The simulation caught it: with a server a few seconds ahead, the first round's
+reserved tail and its warm-up both landed after the window had already opened.
+A run therefore warms the pool once at startup, before anything is timed.
+
+Which exposed the second half of it. The requests that *open* the pool pay for
+DNS, TCP and TLS before they are sent, so the midpoint of their round trip sits
+half a handshake — over a second, on a cold pool — after the moment the server
+saw them. Feeding those to the clock biases the offset and aims every round of
+the run early. So `warm_up` opens its connections untimed and then makes one
+further request on an already-open connection, purely to read a `Date` worth
+believing.

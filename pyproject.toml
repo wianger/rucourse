@@ -25,6 +25,7 @@ dev = [
     "pyright>=1.1,<2",
     "pip-audit>=2.9,<3",
     "pytest-cov>=7,<8",
+    "hypothesis>=6,<7",
 ]
 
 [tool.ruff]

@@ -31,6 +31,11 @@ from .window import RoundWindow
 LOGGER = logging.getLogger("ruccourse")
 
 
+async def _nothing() -> None:
+    """A warm-up that is not worth doing."""
+    return
+
+
 class ClientFactory(Protocol):
     """How a run gets the client it sends through."""
 
@@ -106,8 +111,15 @@ class CourseRunner:
         dashboard: RunDashboard | None = None,
         deadline: datetime | None = None,
         clock: Clock | None = None,
+        session: SessionKeeper | None = None,
+        client_factory: ClientFactory | None = None,
     ) -> CourseRunner:
-        """Wire up a runner the ordinary way, for the CLI."""
+        """Wire up a runner the ordinary way, for the CLI.
+
+        The session and the client may be supplied instead of built, which is
+        how a simulated run replaces the network without any caller having to
+        reassign an attribute after construction.
+        """
         paths = paths or CoursePaths.create()
         paths.ensure()
         settings = settings or load_settings(paths)
@@ -130,7 +142,8 @@ class CourseRunner:
             stats=stats,
             dashboard=dashboard,
             login_session=login_session,
-            session=SessionKeeper(
+            session=session
+            or SessionKeeper(
                 login_session=login_session,
                 settings=settings,
                 dashboard=dashboard,
@@ -145,6 +158,7 @@ class CourseRunner:
                 controller=RateController(limiter, settings),
                 known_error_codes=REJECT_ERROR_CODES,
             ),
+            client_factory=client_factory or CourseClient,
             deadline=deadline,
         )
 
@@ -249,6 +263,11 @@ class CourseRunner:
                     task_group.create_task(
                         self._log_loop(stop_signal, courses, started_at=start)
                     )
+                    # Before anything is timed. The pool has to be opened at
+                    # some point anyway, and until one reply has been read the
+                    # server's clock is a guess -- which is exactly the state
+                    # the first idle would otherwise do its reserving in.
+                    await self._warm_up(client)
                     await self._request_loop(
                         client,
                         courses,
@@ -325,14 +344,19 @@ class CourseRunner:
         # can take as long as the request timeout to finish, and waiting out a
         # figure taken before that sleeps straight through the round it was
         # meant to catch.
-        wait_seconds = self._capped_wait(self.window.wait_seconds())
+        until_open = self.window.wait_seconds()
+        wait_seconds = self._capped_wait(until_open)
+        # A wait the stop time cut short ends the run rather than opening a
+        # round, and warming a pool for a round that will never happen only
+        # pushes the stop past the second it was asked for.
+        ending = wait_seconds < until_open
         if wait_seconds > 0:
             self.idle = True
             try:
                 await self.window.idle(
                     wait_seconds,
                     refresh=lambda: self.session.refresh(client),
-                    warm_up=lambda: self._warm_up(client),
+                    warm_up=_nothing if ending else (lambda: self._warm_up(client)),
                 )
             finally:
                 self.idle = False
@@ -349,16 +373,28 @@ class CourseRunner:
         self.reporter.note(result)
         if not result.resolved:
             return
+        won = result.selected and result.course_name not in self.selected
         # Several requests for one course can be in flight at once; only the one
         # that actually removes it from the list announces the outcome.
+        removed = self._remove(course, courses)
+        # Unless it says a seat was won. The academic system answers a second
+        # request with "already taken" once the first has committed, and that
+        # reply can overtake the success that caused it -- which used to end
+        # the night with the won course announced as merely already taken,
+        # missing from both the selected and the pending list, and no chime.
+        if removed or won:
+            LOGGER.info(result.message)
+        if won:
+            self.selected.append(result.course_name)
+            self.player.play()
+
+    @staticmethod
+    def _remove(course: Course, courses: list[Course]) -> bool:
         try:
             courses.remove(course)
         except ValueError:
-            return
-        LOGGER.info(result.message)
-        if result.selected:
-            self.selected.append(result.course_name)
-            self.player.play()
+            return False
+        return True
 
     async def _log_loop(
         self,

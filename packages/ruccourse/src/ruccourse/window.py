@@ -92,7 +92,16 @@ class RoundWindow:
         # check is a network round trip, and charging only the sleep to the
         # budget overshot the window by a third -- long enough to sleep through
         # the start of the round and never send a single request.
-        deadline = self.clock.monotonic() + wait_seconds
+        #
+        # The deadline is held on the *server's* clock rather than as a fixed
+        # local instant, because it is set at the moment that clock is least
+        # well known -- before the first round of a run, not known at all -- and
+        # every reply that lands during the wait sharpens the estimate. A fixed
+        # local deadline keeps the original error for the whole wait: with a
+        # server a few seconds ahead, the tail reserved for the last session
+        # check, and the warm-up behind it, both land after the window has
+        # already opened.
+        deadline = self.server_clock.now() + timedelta(seconds=wait_seconds)
         # A check that hangs runs until its own timeout, so only start one that
         # still fits. Anything less and the last check of a round overruns the
         # moment it was meant to protect.
@@ -104,7 +113,15 @@ class RoundWindow:
         warmed = warmup_at <= 0
         try:
             while True:
-                remaining = deadline - self.clock.monotonic()
+                # The smaller of the fixed budget and what the window now says
+                # is left. The budget alone cannot be trusted for the whole
+                # wait: it is fixed at the moment the server's clock is least
+                # well known -- before a run's first round, not at all -- and
+                # every reply that lands during the wait sharpens the estimate.
+                # Taking the minimum keeps the original overshoot protection
+                # and still moves the target in when the aim turns out to have
+                # been late.
+                remaining = (deadline - self.server_clock.now()).total_seconds()
                 if remaining <= 0:
                     return
                 if not warmed and remaining <= warmup_at:

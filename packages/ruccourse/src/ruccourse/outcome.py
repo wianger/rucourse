@@ -4,13 +4,15 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
-# Verbatim errorCode strings returned by the academic system. Do not translate:
-# they are compared against the raw response.
-REJECT_ERROR_CODES = {
-    "服务器繁忙，请稍后再试！",
-    "正在准备数据，请稍后重试...",
-    "选课已结束！",
+# Verbatim errorCode strings returned by the academic system, each with the
+# short label the dashboard shows. Do not translate the keys: they are compared
+# against the raw response.
+REFUSAL_LABELS = {
+    "服务器繁忙，请稍后再试！": "server busy",
+    "正在准备数据，请稍后重试...": "preparing data",
+    "选课已结束！": "selection closed",
 }
+REJECT_ERROR_CODES = set(REFUSAL_LABELS)
 FULL_ERROR_CODE = "eywxt.save.stuLimit.error"
 TRANSPORT_ERROR_PREFIX = "transport_error:"
 SERVER_ERROR_PREFIX = "server_error:"
@@ -169,3 +171,18 @@ _KNOWN_CODES: dict[str, tuple[Outcome, str, str]] = {
         "no seats",
     ),
 }
+
+# The academic system's own refusals. They belong in the table above rather
+# than falling through to UNRECOGNISED: the request arrived and was declined,
+# which is what Refused means, and reporting "unrecognised: 服务器繁忙" invites
+# the reader to go looking for a reply we failed to understand.
+_KNOWN_CODES.update(
+    {
+        code: (
+            Outcome.REFUSED,
+            f"{{name}} was refused: {label}",
+            label,
+        )
+        for code, label in REFUSAL_LABELS.items()
+    }
+)

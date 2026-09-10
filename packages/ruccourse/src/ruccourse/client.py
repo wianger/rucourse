@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
+from contextlib import suppress
 from typing import Any, cast
 
 import httpx
@@ -118,7 +119,13 @@ class CourseClient:
 
         async def open_one() -> bool:
             try:
-                await self._request(WARMUP_URL, method="GET")
+                # Not timed against the server's clock: this request pays for
+                # DNS, TCP and TLS before it is even sent, so the midpoint of
+                # its round trip is a second or more later than the moment the
+                # server actually saw it. Feeding that to the clock biases the
+                # offset by half a handshake and aims every round of the run
+                # early -- silently, because nothing fails.
+                await self._request(WARMUP_URL, method="GET", observe=False)
             except httpx.HTTPError:
                 return False
             return True
@@ -127,7 +134,15 @@ class CourseClient:
         results = await asyncio.gather(
             *[open_one() for _ in range(self.settings.max_concurrent_requests)]
         )
-        return sum(results)
+        opened = sum(results)
+        if opened:
+            # One more, on a connection that is now open, purely to read a
+            # `Date` the clock can trust. It is the cheapest honest sample
+            # there is, and without it a run's first round is aimed by a local
+            # clock that has never been corrected.
+            with suppress(httpx.HTTPError):
+                await self._request(WARMUP_URL, method="GET")
+        return opened
 
     async def _request(
         self,
@@ -137,8 +152,9 @@ class CourseClient:
         params: Mapping[str, str] | None = None,
         headers: Mapping[str, str] | None = None,
         json: Any = None,
+        observe: bool = True,
     ) -> httpx.Response:
-        """Send one request and time it against the server's clock."""
+        """Send one request, timing it against the server's clock unless told not to."""
         assert self._client is not None
         sent_at = self.server_clock.local_time()
         response = await self._client.request(
@@ -148,11 +164,12 @@ class CourseClient:
             headers=headers,
             json=json,
         )
-        self.server_clock.observe(
-            response.headers.get("date"),
-            sent_at=sent_at,
-            received_at=self.server_clock.local_time(),
-        )
+        if observe:
+            self.server_clock.observe(
+                response.headers.get("date"),
+                sent_at=sent_at,
+                received_at=self.server_clock.local_time(),
+            )
         return response
 
     def update_cookies(self, cookies: Mapping[str, str]) -> None:

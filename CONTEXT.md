@@ -36,6 +36,11 @@ How often a Round comes round, in minutes. Must divide 60, because Rounds are
 placed by minute-of-hour.
 _Avoid_: gap, period, frequency
 
+**Seat release**:
+A moment on the Server clock when seats appear in a Course. What a Round is
+aimed at, and the only thing that makes winning one possible.
+_Avoid_: drop, opening, release time
+
 **Window**:
 The stretch of time within a Round when requests may be sent. It opens a lead
 before the interval mark and stays open for a fixed duration.

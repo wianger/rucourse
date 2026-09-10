@@ -179,6 +179,33 @@ def test_handle_result_announces_a_course_once(tmp_path: Path) -> None:
     assert played == [1]
 
 
+def test_a_win_is_announced_even_when_an_already_taken_reply_overtakes_it(
+    tmp_path: Path,
+) -> None:
+    """The academic system answers the second request once the first commits.
+
+    That "already taken" can come back before the "selected" that caused it,
+    and the seat is still won. It used to end the night with the course
+    announced as merely already taken, absent from both the selected and the
+    pending list, and no chime -- the one piece of good news, swallowed.
+    """
+    runner = _runner(tmp_path)
+    courses = _courses(1)
+    course = courses[0]
+    played: list[int] = []
+    runner.player.play = lambda: played.append(1)  # pyright: ignore[reportAttributeAccessIssue]
+
+    overtaking = classify_result(
+        course.name, {"errorCode": "eywxt.save.cantXkByCopy.error"}
+    )
+    runner._handle_result(overtaking, course, courses)  # pyright: ignore[reportPrivateUsage]
+    won = classify_result(course.name, {"errorCode": "success"})
+    runner._handle_result(won, course, courses)  # pyright: ignore[reportPrivateUsage]
+
+    assert runner.selected == [course.name]
+    assert played == [1]
+
+
 def test_window_settings_must_fit_in_the_gap() -> None:
     with pytest.raises(ValueError, match="must fit in the round interval"):
         CourseSettings(

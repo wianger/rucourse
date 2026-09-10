@@ -1,4 +1,4 @@
-from ruccourse.outcome import Outcome, classify_result
+from ruccourse.outcome import REJECT_ERROR_CODES, Outcome, classify_result
 
 
 def _classify(code: str):
@@ -61,7 +61,19 @@ def test_an_http_status_is_refused_not_undelivered() -> None:
 
 
 def test_a_busy_server_is_refused_not_undelivered() -> None:
+    """The request arrived and was declined, which is what Refused means.
+
+    It used to fall through to UNRECOGNISED, which reads on the dashboard as
+    "unrecognised: 服务器繁忙" -- inviting the reader to go looking for a reply
+    we had failed to understand, when in fact we understand it perfectly.
+    """
     result = _classify("服务器繁忙，请稍后再试！")
-    assert result.outcome is Outcome.UNRECOGNISED
+    assert result.outcome is Outcome.REFUSED
     assert result.undelivered is False
     assert result.unproductive is True
+    assert result.status == "server busy"
+
+
+def test_every_refusal_the_system_speaks_is_recognised() -> None:
+    for code in REJECT_ERROR_CODES:
+        assert _classify(code).outcome is Outcome.REFUSED
