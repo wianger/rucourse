@@ -2,10 +2,37 @@
 
 Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
-## Unreleased
+## 1.0.0a2 - 2026-09-11
+
+Signing in no longer needs a person, and a run now says what it was told.
+Exercised against the real academic system for the first time: a burst of
+forty requests, and an automatic sign-in through the captcha.
 
 ### Fixed
 
+- **A session that expires mid-run is now renewed without stopping the run.**
+  Automatic sign-in made that possible, but the budget did not: a mid-run
+  sign-in was allowed only if `login_timeout_seconds` (300s) fitted before the
+  window, and the wait between five-minute rounds never is -- so a run would
+  refuse to try and stop, where signing itself in would have taken twenty
+  seconds. The budget is now the cost of the automatic attempt, and a mid-run
+  sign-in never waits for a person: nobody is there, and the five minutes it
+  would spend looking is the round that mattered.
+- **Actionable failures no longer print a traceback.** `entry_point` raised a
+  `typer.Exit` from outside Click's runtime, which is the only thing that turns
+  one into an exit code -- so it escaped as an exception and printed the
+  traceback the function exists to prevent. Both CLIs were affected, and every
+  actionable error surfaced that way.
+- **A missing keyring no longer takes the sign-in down with it.** There is none
+  on WSL or on a bare server, and storing the password failed, threw away the
+  one just typed, and aborted `ruclogin login` -- with the browser that would
+  have worked sitting right behind the prompt. It now offers the config file
+  (mode 600, and says what that means) and carries on to the browser either
+  way.
+- **Every prompt now says why it cannot ask, instead of aborting in one word.**
+  `ruclogin credentials` takes `RUCLOGIN_USERNAME`/`RUCLOGIN_PASSWORD` when
+  there is no terminal to type at, and `ruccourse run` says to pass `--yes`
+  rather than dying on a confirmation nobody could answer.
 - **An expired session no longer ends the night in silence.** The single
   sign-on always wants a person, so a mid-run sign-in cannot succeed with
   nobody at the keyboard -- and the old behaviour was to log the failure and
@@ -51,29 +78,6 @@ The first release from the rewrite. Everything below is against the original
 
 ### Fixed
 
-- **A session that expires mid-run is now renewed without stopping the run.**
-  Automatic sign-in made that possible, but the budget did not: a mid-run
-  sign-in was allowed only if `login_timeout_seconds` (300s) fitted before the
-  window, and the wait between five-minute rounds never is -- so a run would
-  refuse to try and stop, where signing itself in would have taken twenty
-  seconds. The budget is now the cost of the automatic attempt, and a mid-run
-  sign-in never waits for a person: nobody is there, and the five minutes it
-  would spend looking is the round that mattered.
-- **Actionable failures no longer print a traceback.** `entry_point` raised a
-  `typer.Exit` from outside Click's runtime, which is the only thing that turns
-  one into an exit code -- so it escaped as an exception and printed the
-  traceback the function exists to prevent. Both CLIs were affected, and every
-  actionable error surfaced that way.
-- **A missing keyring no longer takes the sign-in down with it.** There is none
-  on WSL or on a bare server, and storing the password failed, threw away the
-  one just typed, and aborted `ruclogin login` -- with the browser that would
-  have worked sitting right behind the prompt. It now offers the config file
-  (mode 600, and says what that means) and carries on to the browser either
-  way.
-- **Every prompt now says why it cannot ask, instead of aborting in one word.**
-  `ruclogin credentials` takes `RUCLOGIN_USERNAME`/`RUCLOGIN_PASSWORD` when
-  there is no terminal to type at, and `ruccourse run` says to pass `--yes`
-  rather than dying on a confirmation nobody could answer.
 - **`ruccourse collect` could not be finished without a terminal.** It waited
   on `input()` for "Press Enter when you are done", which reaches EOF the
   instant it is called when stdin is not interactive -- closing the browser
