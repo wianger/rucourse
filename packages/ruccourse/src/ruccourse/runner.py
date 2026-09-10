@@ -13,6 +13,7 @@ from .client import CourseClient
 from .clock import Clock, ServerClock, SystemClock
 from .course import Course, validate_courses, warn_if_not_current
 from .courses import load_courses, load_headers
+from .interlude import Interlude
 from .outcome import (
     REJECT_ERROR_CODES,
     SelectionResult,
@@ -29,11 +30,6 @@ from .ui import RunDashboard
 from .window import RoundWindow
 
 LOGGER = logging.getLogger("ruccourse")
-
-
-async def _nothing() -> None:
-    """A warm-up that is not worth doing."""
-    return
 
 
 class ClientFactory(Protocol):
@@ -67,11 +63,11 @@ class CourseRunner:
         clock: Clock,
         server_clock: ServerClock,
         window: RoundWindow,
+        interlude: Interlude,
         stats: RunStats,
         dashboard: RunDashboard,
         login_session: LoginSession,
         session: SessionKeeper,
-        player: Player,
         limiter: RateLimiter,
         selector: CourseSelector,
         reporter: RunReporter,
@@ -86,11 +82,11 @@ class CourseRunner:
         self.clock = clock
         self.server_clock = server_clock
         self.window = window
+        self.interlude = interlude
         self.stats = stats
         self.dashboard = dashboard
         self.login_session = login_session
         self.session = session
-        self.player = player
         self.limiter = limiter
         self.selector = selector
         self.reporter = reporter
@@ -98,9 +94,7 @@ class CourseRunner:
         # a fake here means a test can drive run() without a network.
         self.client_factory = client_factory
         self.deadline = deadline
-        self.selected: list[str] = []
         self.pending: list[Course] = []
-        self.idle = False
 
     @classmethod
     def create(
@@ -133,22 +127,29 @@ class CourseRunner:
         # One Console for everything on screen: a second one would draw its own
         # live region on top of the dashboard.
         login_session = LoginSession(paths=paths.login_paths, console=dashboard.console)
+        window = RoundWindow(settings, server_clock, clock)
+        keeper = session or SessionKeeper(
+            login_session=login_session,
+            settings=settings,
+            dashboard=dashboard,
+        )
         return cls(
             paths=paths,
             settings=settings,
             clock=clock,
             server_clock=server_clock,
-            window=RoundWindow(settings, server_clock, clock),
+            window=window,
+            interlude=Interlude(
+                settings=settings,
+                window=window,
+                clock=clock,
+                server_clock=server_clock,
+                session=keeper,
+            ),
             stats=stats,
             dashboard=dashboard,
             login_session=login_session,
-            session=session
-            or SessionKeeper(
-                login_session=login_session,
-                settings=settings,
-                dashboard=dashboard,
-            ),
-            player=Player(paths.package_ring_file, silent=settings.silent),
+            session=keeper,
             limiter=limiter,
             selector=CourseSelector(settings.priority_weight),
             reporter=RunReporter(
@@ -157,6 +158,7 @@ class CourseRunner:
                 dashboard=dashboard,
                 controller=RateController(limiter, settings),
                 known_error_codes=REJECT_ERROR_CODES,
+                player=Player(paths.package_ring_file, silent=settings.silent),
             ),
             client_factory=client_factory or CourseClient,
             deadline=deadline,
@@ -267,7 +269,7 @@ class CourseRunner:
                     # some point anyway, and until one reply has been read the
                     # server's clock is a guess -- which is exactly the state
                     # the first idle would otherwise do its reserving in.
-                    await self._warm_up(client)
+                    await self.interlude.warm_up(client)
                     await self._request_loop(
                         client,
                         courses,
@@ -278,12 +280,10 @@ class CourseRunner:
                     stop_signal.set()
         finally:
             stop_signal.set()
-            self.player.stop()
             # In the finally block so an interrupted run still reports where it
             # got to -- that is exactly when the user most wants to know.
             self.reporter.summary(
                 self.clock.monotonic() - start,
-                self.selected,
                 [course.name for course in self.pending],
             )
 
@@ -314,7 +314,7 @@ class CourseRunner:
                 LOGGER.info("Reached the configured stop time.")
                 break
             if self._window_applies(burst=burst, started_at=started_at):
-                await self._idle_until_next_round(client, courses)
+                await self._between_rounds(client, courses)
                 if not courses or self._past_deadline():
                     break
             await round_.run(courses)
@@ -325,41 +325,16 @@ class CourseRunner:
     def _past_deadline(self) -> bool:
         return self.deadline is not None and self.clock.now() >= self.deadline
 
-    def _capped_wait(self, wait_seconds: float) -> float:
-        """Never idle past the stop time -- `--until 08:00` means 08:00."""
-        if self.deadline is None:
-            return wait_seconds
-        left = (self.deadline - self.clock.now()).total_seconds()
-        return min(wait_seconds, max(left, 0.0))
-
-    async def _idle_until_next_round(
+    async def _between_rounds(
         self,
         client: CourseClient,
         courses: list[Course],
     ) -> None:
-        """Sit out the wait before the next round, if there is one to sit out."""
-        if self.window.is_open():
-            return
-        # Read the wait now, not before the round drained: an in-flight request
-        # can take as long as the request timeout to finish, and waiting out a
-        # figure taken before that sleeps straight through the round it was
-        # meant to catch.
-        until_open = self.window.wait_seconds()
-        wait_seconds = self._capped_wait(until_open)
-        # A wait the stop time cut short ends the run rather than opening a
-        # round, and warming a pool for a round that will never happen only
-        # pushes the stop past the second it was asked for.
-        ending = wait_seconds < until_open
-        if wait_seconds > 0:
-            self.idle = True
-            try:
-                await self.window.idle(
-                    wait_seconds,
-                    refresh=lambda: self.session.refresh(client),
-                    warm_up=_nothing if ending else (lambda: self._warm_up(client)),
-                )
-            finally:
-                self.idle = False
+        # The Interlude reads the wait itself, after the round has drained: an
+        # in-flight request can take as long as the request timeout to finish,
+        # and waiting out a figure taken before that sleeps straight through the
+        # round it was meant to catch.
+        await self.interlude.wait(client, stop_time=self.deadline)
         self.stats.start_round(courses)
         self.reporter.start_round()
 
@@ -373,20 +348,7 @@ class CourseRunner:
         self.reporter.note(result)
         if not result.resolved:
             return
-        won = result.selected and result.course_name not in self.selected
-        # Several requests for one course can be in flight at once; only the one
-        # that actually removes it from the list announces the outcome.
-        removed = self._remove(course, courses)
-        # Unless it says a seat was won. The academic system answers a second
-        # request with "already taken" once the first has committed, and that
-        # reply can overtake the success that caused it -- which used to end
-        # the night with the won course announced as merely already taken,
-        # missing from both the selected and the pending list, and no chime.
-        if removed or won:
-            LOGGER.info(result.message)
-        if won:
-            self.selected.append(result.course_name)
-            self.player.play()
+        self.reporter.announce(result, removed=self._remove(course, courses))
 
     @staticmethod
     def _remove(course: Course, courses: list[Course]) -> bool:
@@ -420,11 +382,14 @@ class CourseRunner:
                 courses=course_list,
                 elapsed=self.clock.monotonic() - started_at,
                 rate=self.limiter.rate,
-                idle_until=self.window.idle_until,
+                idle_until=self.interlude.idle_until,
                 clock_offset=self.server_clock.offset,
             )
             since_report += tick
-            if since_report < self.settings.log_interval_seconds or self.idle:
+            if (
+                since_report < self.settings.log_interval_seconds
+                or self.interlude.waiting
+            ):
                 # Between rounds nothing is sent, and a "0.00 req/s" line every
                 # interval would bury the run in hundreds of useless entries.
                 continue
@@ -447,12 +412,3 @@ class CourseRunner:
         finally:
             for task in (sleeping, stopping):
                 task.cancel()
-
-    async def _warm_up(self, client: CourseClient) -> None:
-        started = self.clock.monotonic()
-        opened = await client.warm_up()
-        LOGGER.debug(
-            "Warmed %s connection(s) in %.2fs",
-            opened,
-            self.clock.monotonic() - started,
-        )

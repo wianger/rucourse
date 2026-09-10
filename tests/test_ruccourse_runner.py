@@ -15,6 +15,7 @@ from ruccourse import runner as runner_module
 from ruccourse.client import CourseClient
 from ruccourse.clock import ServerClock, SystemClock
 from ruccourse.course import Course
+from ruccourse.interlude import Interlude
 from ruccourse.outcome import REJECT_ERROR_CODES, classify_result
 from ruccourse.pacing import RateController, RateLimiter
 from ruccourse.paths import CoursePaths
@@ -153,14 +154,12 @@ async def test_request_loop_overlaps_requests(tmp_path: Path) -> None:
 
 def test_deadline_caps_the_idle(tmp_path: Path) -> None:
     """--until 08:00 means 08:00, not the next round opening after it."""
-    runner = _runner(tmp_path)
-    assert runner._capped_wait(240) == 240  # pyright: ignore[reportPrivateUsage]
+    interlude = _runner(tmp_path).interlude
+    capped = interlude._capped  # pyright: ignore[reportPrivateUsage]
 
-    runner.deadline = datetime.now() + timedelta(seconds=30)
-    assert 25 <= runner._capped_wait(240) <= 30  # pyright: ignore[reportPrivateUsage]
-
-    runner.deadline = datetime.now() - timedelta(seconds=1)
-    assert runner._capped_wait(240) == 0  # pyright: ignore[reportPrivateUsage]
+    assert capped(240, None) == 240
+    assert 25 <= capped(240, datetime.now() + timedelta(seconds=30)) <= 30
+    assert capped(240, datetime.now() - timedelta(seconds=1)) == 0
 
 
 def test_handle_result_announces_a_course_once(tmp_path: Path) -> None:
@@ -168,7 +167,7 @@ def test_handle_result_announces_a_course_once(tmp_path: Path) -> None:
     courses = _courses(1)
     course = courses[0]
     played: list[int] = []
-    runner.player.play = lambda: played.append(1)  # pyright: ignore[reportAttributeAccessIssue]
+    runner.reporter.player.play = lambda: played.append(1)  # pyright: ignore[reportAttributeAccessIssue]
     result = classify_result(course.name, {"errorCode": "success"})
 
     # Concurrently, several requests for one course can all report success.
@@ -193,7 +192,7 @@ def test_a_win_is_announced_even_when_an_already_taken_reply_overtakes_it(
     courses = _courses(1)
     course = courses[0]
     played: list[int] = []
-    runner.player.play = lambda: played.append(1)  # pyright: ignore[reportAttributeAccessIssue]
+    runner.reporter.player.play = lambda: played.append(1)  # pyright: ignore[reportAttributeAccessIssue]
 
     overtaking = classify_result(
         course.name, {"errorCode": "eywxt.save.cantXkByCopy.error"}
@@ -202,7 +201,7 @@ def test_a_win_is_announced_even_when_an_already_taken_reply_overtakes_it(
     won = classify_result(course.name, {"errorCode": "success"})
     runner._handle_result(won, course, courses)  # pyright: ignore[reportPrivateUsage]
 
-    assert runner.selected == [course.name]
+    assert runner.reporter.selected == [course.name]
     assert played == [1]
 
 
@@ -219,27 +218,26 @@ def test_gap_must_divide_the_hour() -> None:
     assert CourseSettings(round_interval_minutes=6).round_interval_minutes == 6
 
 
-async def test_idle_does_not_sleep_when_the_round_is_already_open(
+async def test_a_round_that_is_already_open_is_not_slept_through(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The Round drains before it returns, so the wait read here is already
     post-drain. If it comes back zero, the next round has started and there is
     nothing to sit out -- sleeping on a stale figure slept through the round."""
-    runner = _runner(tmp_path)
+    interlude = _runner(tmp_path).interlude
     slept: list[float] = []
 
-    async def record_wait(wait_seconds: float, **_actions: object) -> None:
+    async def record_wait(
+        wait_seconds: float, *_args: object, **_kwargs: object
+    ) -> None:
         slept.append(wait_seconds)
 
-    monkeypatch.setattr(runner.window, "wait_seconds", lambda: 0.0)
-    monkeypatch.setattr(runner.window, "is_open", lambda: False)
-    monkeypatch.setattr(runner.window, "idle", record_wait)
+    monkeypatch.setattr(interlude.window, "wait_seconds", lambda: 0.0)
+    monkeypatch.setattr(interlude.window, "is_open", lambda: False)
+    monkeypatch.setattr(interlude, "_count_down", record_wait)
 
-    await runner._idle_until_next_round(  # pyright: ignore[reportPrivateUsage]
-        cast(CourseClient, StubClient()),
-        _courses(1),
-    )
+    await interlude.wait(cast(CourseClient, StubClient()))
 
     assert slept == []
 
@@ -360,21 +358,29 @@ def test_a_runner_can_be_built_from_fakes_without_reaching_in(
     stats = RunStats()
     limiter = RateLimiter(settings.requests_per_second)
     dashboard = RunDashboard(Console(), enabled=False)
+    window = RoundWindow(settings, server_clock, clock)
+    session = SessionKeeper(
+        login_session=cast(Any, login_session),
+        settings=settings,
+        dashboard=dashboard,
+    )
     runner = CourseRunner(
         paths=paths,
         settings=settings,
         clock=clock,
         server_clock=server_clock,
-        window=RoundWindow(settings, server_clock, clock),
+        window=window,
+        interlude=Interlude(
+            settings=settings,
+            window=window,
+            clock=clock,
+            server_clock=server_clock,
+            session=session,
+        ),
         stats=stats,
         dashboard=dashboard,
         login_session=cast(Any, login_session),
-        session=SessionKeeper(
-            login_session=cast(Any, login_session),
-            settings=settings,
-            dashboard=dashboard,
-        ),
-        player=cast(Any, player),
+        session=session,
         limiter=limiter,
         selector=CourseSelector(settings.priority_weight),
         reporter=RunReporter(
@@ -383,6 +389,7 @@ def test_a_runner_can_be_built_from_fakes_without_reaching_in(
             dashboard=dashboard,
             controller=RateController(limiter, settings),
             known_error_codes=REJECT_ERROR_CODES,
+            player=cast(Any, player),
         ),
     )
     courses = _courses(1)
@@ -394,7 +401,7 @@ def test_a_runner_can_be_built_from_fakes_without_reaching_in(
         courses,
     )
 
-    assert runner.selected == [course.name]
+    assert runner.reporter.selected == [course.name]
     assert player.played == 1
 
 
@@ -432,7 +439,7 @@ async def test_a_whole_run_selects_every_course_and_says_so(
     with caplog.at_level("INFO", logger="ruccourse"):
         await asyncio.wait_for(runner.run(burst=True), timeout=10)
 
-    assert sorted(runner.selected) == sorted(["算法", "编译"])
+    assert sorted(runner.reporter.selected) == sorted(["算法", "编译"])
     assert runner.pending == []
     text = caplog.text
     assert "Target course 1: 算法" in text

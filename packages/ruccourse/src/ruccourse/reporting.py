@@ -4,6 +4,7 @@ import logging
 
 from .outcome import SERVER_ERROR_PREFIX, Outcome, SelectionResult
 from .pacing import RateController
+from .player import Player
 from .settings import CourseSettings
 from .stats import RunStats
 from .ui import RunDashboard, format_duration
@@ -28,11 +29,15 @@ class RunReporter:
         dashboard: RunDashboard,
         controller: RateController,
         known_error_codes: set[str],
+        player: Player,
     ) -> None:
         self.settings = settings
         self.stats = stats
         self.dashboard = dashboard
         self.controller = controller
+        self.player = player
+        self.selected: list[str] = []
+        """Course names won, in the order the news arrived."""
         # Purely a dedupe for the "unknown errorCode" warning: the Outcome
         # itself is decided by classify_result, not by this set.
         self.warned_error_codes = set(known_error_codes)
@@ -61,6 +66,26 @@ class RunReporter:
             result.error_code,
             result.response,
         )
+
+    def announce(self, result: SelectionResult, *, removed: bool) -> None:
+        """Say what became of a course, once, when it is finished with.
+
+        Several requests for one course are in flight at a time, so the same
+        outcome arrives more than once; only the reply that actually took the
+        course off the list says so.
+
+        Except a win, which is announced whoever got here first. The academic
+        system answers a second request with "already taken" once the first has
+        committed, and that reply can overtake the success that caused it --
+        which used to end the night with the won course reported as merely
+        already taken, missing from both lists, and no chime.
+        """
+        won = result.selected and result.course_name not in self.selected
+        if removed or won:
+            LOGGER.info(result.message)
+        if won:
+            self.selected.append(result.course_name)
+            self.player.play()
 
     def report(self, course_count: int) -> None:
         reqs, true_reqs, unproductive_ratio, worst_reqs = self.stats.rates()
@@ -115,7 +140,11 @@ class RunReporter:
             worst_reqs,
         )
 
-    def summary(self, elapsed: float, selected: list[str], pending: list[str]) -> None:
+    def summary(self, elapsed: float, pending: list[str]) -> None:
+        # The run is over, and a chime still ringing over the summary is the
+        # last thing anyone needs at three in the morning.
+        self.player.stop()
+        selected = self.selected
         LOGGER.info(
             "Stopped after %s requests in %s",
             self.stats.totals.total_requests,

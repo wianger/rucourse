@@ -46,6 +46,12 @@ The stretch of time within a Round when requests may be sent. It opens a lead
 before the interval mark and stays open for a fixed duration.
 _Avoid_: slot, opening
 
+**Interlude**:
+The stretch between one Window and the next. Two jobs have to finish inside it
+— the Session is re-checked and the connection pool is warmed — and neither can
+be interrupted once started, so both are timed to end before the Window opens.
+_Avoid_: idle, gap, downtime, between rounds
+
 **Server clock**:
 The academic system's clock, estimated from response `Date` headers. Seats are
 released on it, not on this machine's, so every Round is aimed by it.

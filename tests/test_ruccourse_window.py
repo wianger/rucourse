@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from typing import Any
@@ -38,10 +37,6 @@ def _skew(clock: FakeClock, server_clock: ServerClock, seconds: float) -> None:
     )
     at = local.timestamp()
     server_clock.observe(header, sent_at=at, received_at=at)
-
-
-async def _noop() -> None:
-    return None
 
 
 @pytest.mark.parametrize(
@@ -84,84 +79,6 @@ def test_the_window_follows_the_server_clock() -> None:
     _skew(clock, server_clock, -10)
     assert server_clock.offset == pytest.approx(-9.5)
     assert window.is_open() is True
-
-
-def _costing(clock: FakeClock, seconds: float) -> Callable[[], Awaitable[None]]:
-    async def action() -> None:
-        clock.advance(seconds)
-
-    return action
-
-
-async def test_idle_ends_on_time_when_session_checks_are_slow() -> None:
-    """A session check is a network round trip; it must come out of the budget.
-
-    Charging only the sleep to the countdown overshot the window by a third,
-    which slept through the start of the round and sent nothing at all.
-    """
-    window, clock, _server = _window(
-        cookies_check_interval_seconds=10, cookies_check_timeout_seconds=10
-    )
-    refreshes = 0
-
-    async def refresh() -> None:
-        nonlocal refreshes
-        refreshes += 1
-        clock.advance(3.5)
-
-    await clock.run(window.idle(223, refresh=refresh, warm_up=_noop))
-
-    assert refreshes > 0
-    assert 223 <= clock.elapsed <= 224
-    assert window.idle_until is None
-
-
-async def test_idle_never_starts_a_check_it_cannot_finish() -> None:
-    """A check runs until its own timeout, so the tail of the window is reserved."""
-    window, clock, _server = _window(
-        cookies_check_interval_seconds=10,
-        cookies_check_timeout_seconds=10,
-        connection_warmup_seconds=0,
-    )
-
-    await clock.run(window.idle(223, refresh=_costing(clock, 10.0), warm_up=_noop))
-
-    assert 223 <= clock.elapsed <= 224
-
-
-async def test_idle_warms_the_pool_just_before_the_window_opens() -> None:
-    """A cold pool costs a full handshake on the first requests of the round."""
-    window, clock, _server = _window(
-        cookies_check_interval_seconds=10,
-        cookies_check_timeout_seconds=10,
-        connection_warmup_seconds=5,
-    )
-    warmed_at: list[float] = []
-
-    async def warm_up() -> None:
-        warmed_at.append(clock.elapsed)
-        clock.advance(3.0)
-
-    await clock.run(window.idle(223, refresh=_costing(clock, 1.0), warm_up=warm_up))
-
-    assert len(warmed_at) == 1
-    # Late enough that the connections are still open when the round starts.
-    assert 218 <= warmed_at[0] <= 223
-    assert 223 <= clock.elapsed <= 224
-
-
-async def test_idle_without_warmup_still_lands_on_the_deadline() -> None:
-    window, clock, _server = _window(connection_warmup_seconds=0)
-    warmups = 0
-
-    async def warm_up() -> None:
-        nonlocal warmups
-        warmups += 1
-
-    await clock.run(window.idle(30, refresh=_costing(clock, 1.0), warm_up=warm_up))
-
-    assert warmups == 0
-    assert 30 <= clock.elapsed <= 31
 
 
 def test_next_open_is_local_time() -> None:

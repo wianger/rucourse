@@ -88,6 +88,14 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
   while waits, elapsed times, the stop time and everything on screen are on
   this machine's. They differ by the measured offset, and the two can no longer
   be swapped for one another by accident. See ADR-0002.
+- **The between-rounds work is its own thing now, called an Interlude.**
+  `RoundWindow` is left with the window geometry and nothing else -- every
+  question it answers is a pure function of the settings and the time -- while
+  the countdown, the session check and the pool warm-up moved out. The two had
+  been sharing a file: a geometry that has never been wrong, and a countdown
+  that has been wrong four times.
+- The runner no longer owns the chime or the list of what was won. Announcing a
+  result is the reporter's job, which is what everything else it does is too.
 - Requires Python 3.12 or newer (was 3.14). Only two lines of syntax needed the
   newer version; 3.12 and 3.13 are now tested in CI.
 - `request_timeout_seconds` 15 -> 10 and `max_request_retries` 2 -> 1: a request

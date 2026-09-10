@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from timeit import default_timer as timer
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from rich.console import Console
@@ -21,6 +21,20 @@ def _courses(count: int) -> list[Course]:
     ]
 
 
+class SilentPlayer:
+    """The chime has its own tests; here it must not open an audio device."""
+
+    def __init__(self) -> None:
+        self.played = 0
+        self.stopped = 0
+
+    def play(self) -> None:
+        self.played += 1
+
+    def stop(self) -> None:
+        self.stopped += 1
+
+
 def _reporter(**overrides: Any) -> tuple[RunReporter, RunStats]:
     settings = CourseSettings(**overrides)
     stats = RunStats()
@@ -30,6 +44,7 @@ def _reporter(**overrides: Any) -> tuple[RunReporter, RunStats]:
         dashboard=RunDashboard(Console(), enabled=False),
         controller=RateController(RateLimiter(settings.requests_per_second), settings),
         known_error_codes=REJECT_ERROR_CODES,
+        player=cast(Any, SilentPlayer()),
     )
     return reporter, stats
 
@@ -111,8 +126,9 @@ def test_summary_lists_selected_and_remaining(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     reporter, _stats = _reporter()
+    reporter.selected.append("course-0")
     with caplog.at_level("INFO", logger="ruccourse"):
-        reporter.summary(75.0, ["course-0"], ["course-1"])
+        reporter.summary(75.0, ["course-1"])
     text = caplog.text
     assert "1m15s" in text
     assert "Selected: course-0" in text

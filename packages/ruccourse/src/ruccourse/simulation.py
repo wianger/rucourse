@@ -478,7 +478,7 @@ async def run_simulation(
         warm_ups=client.warm_ups,
         checks=session.checks,
         reauths=session.reauths,
-        selected=list(runner.selected),
+        selected=list(runner.reporter.selected),
         pending=[course.name for course in runner.pending],
         elapsed=clock.monotonic(),
         skew_seconds=system.skew_seconds,
