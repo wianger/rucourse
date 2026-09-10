@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import tomli_w
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .paths import CoursePaths
@@ -55,9 +55,13 @@ class CourseSettings(BaseSettings):
     connection_warmup_seconds: float = Field(default=8.0, ge=0)
     max_concurrent_requests: int = Field(default=8, ge=1, le=64)
 
+    # An unknown key is an error, not something to skip past. Ignoring one
+    # means a config file that says `gap = 3` after a rename keeps its default
+    # of 5 in silence, and the only symptom is a round that opens at the wrong
+    # minute -- days later, in the dark, on the one night it mattered.
     model_config = SettingsConfigDict(
         env_prefix="RUCCOURSE_",
-        extra="ignore",
+        extra="forbid",
     )
 
     @field_validator("round_interval_minutes")
@@ -113,7 +117,30 @@ def load_settings(
         data.update(
             {key: value for key, value in overrides.items() if value is not None}
         )
-    return CourseSettings(**data)
+    try:
+        return CourseSettings(**data)
+    except ValidationError as exc:
+        raise _settings_error(exc, paths.config_file) from exc
+
+
+def _settings_error(exc: ValidationError, config_file: Path) -> ValueError:
+    """Say which key is wrong and where it lives, not just that one is.
+
+    A pydantic report names the field and nothing else, which is no help when
+    the field came out of a file the user has to go and find.
+    """
+    unknown = [
+        str(error["loc"][0])
+        for error in exc.errors()
+        if error["type"] == "extra_forbidden" and error["loc"]
+    ]
+    if unknown:
+        known = ", ".join(CourseSettings.model_fields)
+        return ValueError(
+            f"Unknown setting(s) {', '.join(unknown)} in {config_file}. "
+            f"Remove or rename them. Known settings: {known}"
+        )
+    return ValueError(f"Invalid settings in {config_file}:\n{exc}")
 
 
 def write_settings(settings: CourseSettings, paths: CoursePaths | None = None) -> None:

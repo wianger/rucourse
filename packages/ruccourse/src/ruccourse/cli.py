@@ -428,4 +428,14 @@ async def _run(
 
 
 def entry_point() -> None:
-    app()
+    """Run the CLI, keeping actionable failures off the traceback path.
+
+    `_run_async` covers the commands that await something; this covers the
+    ones that do their work synchronously, where a bad config file would
+    otherwise arrive as a wall of red frames.
+    """
+    try:
+        app()
+    except EXPECTED_FAILURES as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from None
