@@ -1,7 +1,7 @@
 import httpx
 import pytest
 from pytest_httpx import HTTPXMock
-from ruccourse.client import POOL_HEADROOM, CourseClient
+from ruccourse.client import POOL_HEADROOM, CourseClient, filter_headers
 from ruccourse.clock import ServerClock
 from ruccourse.settings import CourseSettings
 
@@ -203,3 +203,16 @@ async def test_update_cookies_replaces_the_session(httpx_mock: HTTPXMock) -> Non
     assert request is not None
     assert request.headers["TOKEN"] == "new"
     assert "SESSION=new" in request.headers["cookie"]
+
+
+def test_filter_headers_removes_sensitive_values() -> None:
+    headers = {
+        "User-Agent": "ua",
+        "TOKEN": "secret",
+        "Cookie": "secret",
+        "X-Requested-With": "XMLHttpRequest",
+    }
+    assert filter_headers(headers) == {
+        "User-Agent": "ua",
+        "X-Requested-With": "XMLHttpRequest",
+    }

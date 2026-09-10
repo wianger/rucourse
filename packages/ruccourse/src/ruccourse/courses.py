@@ -7,8 +7,8 @@ from typing import Any, cast
 
 from ruclogin import code2semester
 
+from .client import filter_headers
 from .course import Course, is_current_semester
-from .models import filter_headers
 from .paths import CoursePaths
 
 LOGGER = logging.getLogger("ruccourse")

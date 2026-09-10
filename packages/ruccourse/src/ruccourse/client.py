@@ -8,7 +8,6 @@ from typing import Any, cast
 import httpx
 
 from .clock import ServerClock
-from .models import filter_headers
 from .outcome import (
     SERVER_ERROR_PREFIX,
     TRANSPORT_ERROR_PREFIX,
@@ -16,6 +15,39 @@ from .outcome import (
     classify_result,
 )
 from .settings import CourseSettings
+
+# The only headers ever copied from a capture or persisted to headers.json.
+# An allowlist, not a denylist: a new header the academic system starts
+# sending must be reviewed before it can carry a credential into a file.
+HEADER_ALLOWLIST = {
+    "Accept",
+    "Accept-Language",
+    "Cache-Control",
+    "Connection",
+    "Content-Type",
+    "Origin",
+    "Pragma",
+    "Referer",
+    "Sec-Fetch-Dest",
+    "Sec-Fetch-Mode",
+    "Sec-Fetch-Site",
+    "Simulated-By",
+    "User-Agent",
+    "X-Requested-With",
+    "app",
+    "locale",
+    "sec-ch-ua",
+    "sec-ch-ua-mobile",
+    "sec-ch-ua-platform",
+    "userAgent",
+    "userRoleCode",
+}
+
+
+def filter_headers(headers: Mapping[str, str]) -> dict[str, str]:
+    """Keep only allowlisted headers, so no credential is ever persisted."""
+    return {key: value for key, value in headers.items() if key in HEADER_ALLOWLIST}
+
 
 SELECTION_URL = (
     "https://jw.ruc.edu.cn/resService/jwxtpt/v1/xsd/"

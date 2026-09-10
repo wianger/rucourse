@@ -14,8 +14,8 @@ from ruclogin import LoginSession
 from ruclogin.paths import LoginPaths
 from ruclogin.settings import load_settings as load_login_settings
 
+from .client import filter_headers
 from .course import Course
-from .models import filter_headers
 from .paths import CoursePaths
 
 
