@@ -367,6 +367,7 @@ class SimulatedSession:
         self.recovers = recovers
         self.checks: list[tuple[float, float]] = []
         self.reauths: list[tuple[float, float]] = []
+        self.deferrals = 0
         self._renewed = False
 
     @property
@@ -382,8 +383,11 @@ class SimulatedSession:
         self.checks.append((started, self.clock.monotonic()))
         if self._expired(started):
             if not may_reauthenticate:
-                msg = "no room to sign in again before the round opens"
-                raise SessionLostError(msg)
+                # Deferred, as the real keeper defers: a wait always begins
+                # with room, so the next one signs in, and the round in between
+                # is the price of not throwing away the night.
+                self.deferrals += 1
+                return
             renewing = self.clock.monotonic()
             await self.clock.sleep(self.reauth_seconds)
             self.reauths.append((renewing, self.clock.monotonic()))

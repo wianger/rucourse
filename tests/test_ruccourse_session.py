@@ -95,20 +95,40 @@ async def test_a_failed_relogin_ends_the_run(
         )
 
 
-async def test_a_sign_in_is_not_attempted_when_it_cannot_fit(
+async def test_a_sign_in_that_cannot_fit_waits_for_the_next_gap(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Signing in needs a person and blocks for as long as they take.
+    """Starting one with seconds left would run straight through the window.
 
-    That is longer than a whole round, so it is not something to start with
-    seconds left before the window -- it would run straight through it.
+    Stopping instead would cost the whole night to save one round, and a wait
+    always begins with room -- so this defers, and the round in between runs
+    with a dead session and wins nothing. That is the price.
     """
     monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
     login = StubLoginSession({"SESSION": "s"})
 
-    with pytest.raises(SessionLostError, match="no room"):
-        await _keeper(login).refresh(
-            cast(CourseClient, StubClient()), may_reauthenticate=False
-        )
+    await _keeper(login).refresh(
+        cast(CourseClient, StubClient()), may_reauthenticate=False
+    )
 
     assert login.forced_relogin is False
+
+
+async def test_deferring_forever_is_still_a_lost_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The guard against the failure all of this was written to prevent.
+
+    A run that could never fit a sign-in would otherwise defer quietly until
+    morning, which is exactly the silent night this replaced.
+    """
+    monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
+    keeper = _keeper(StubLoginSession({"SESSION": "s"}))
+    client = cast(CourseClient, StubClient())
+
+    async def defer_until_it_gives_up() -> None:
+        for _ in range(session_module.MAX_DEFERRALS + 1):
+            await keeper.refresh(client, may_reauthenticate=False)
+
+    with pytest.raises(SessionLostError, match="never room"):
+        await defer_until_it_gives_up()

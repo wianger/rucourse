@@ -19,6 +19,13 @@ DOMAIN = "jw"
 # the only kind of sign-in that means anything at three in the morning.
 MID_RUN_SIGN_IN_SECONDS = 60.0
 
+# How many checks may pass with an expired session and no room to sign in
+# before the run gives up. A wait always begins with room, so a deferral is
+# normally resolved by the next one; this is only here so that a run cannot
+# defer forever and go quiet, which is the failure the whole of this was
+# written to prevent.
+MAX_DEFERRALS = 30
+
 
 class SessionLostError(RuntimeError):
     """The session is gone and cannot be restored from where the run stands.
@@ -48,6 +55,7 @@ class SessionKeeper:
         self.login_session = login_session
         self.settings = settings
         self.dashboard = dashboard
+        self._deferrals = 0
 
     @property
     def reauthentication_seconds(self) -> float:
@@ -82,6 +90,8 @@ class SessionKeeper:
             DOMAIN,
             timeout=self.settings.cookies_check_timeout_seconds,
         )
+        if check.state is not SessionState.EXPIRED:
+            self._deferrals = 0
         if check.state is SessionState.UNREACHABLE:
             # A timed-out check is not an expired session. Re-authenticating on
             # one would open a browser mid-run and stall the round; the next
@@ -89,12 +99,24 @@ class SessionKeeper:
             LOGGER.warning("Session check did not complete; keeping the session.")
         elif check.state is SessionState.EXPIRED:
             if not may_reauthenticate:
-                msg = (
-                    "The session expired with no room to sign in again before "
-                    "the round opens. Sign in with `ruclogin login` and start "
-                    "the run again."
+                # No room before the window. Stopping here would cost the whole
+                # night to save one round, and a wait always begins with room,
+                # so the next one signs in. The round in between runs with a
+                # dead session and wins nothing, which is the price.
+                self._deferrals += 1
+                if self._deferrals > MAX_DEFERRALS:
+                    msg = (
+                        "The session expired and there was never room to sign "
+                        "in again before a round. Sign in with `ruclogin "
+                        "login` and start the run again."
+                    )
+                    raise SessionLostError(msg)
+                LOGGER.warning(
+                    "Session expired with no room to sign in before the round; "
+                    "will sign in during the next wait."
                 )
-                raise SessionLostError(msg)
+                return
+            self._deferrals = 0
             LOGGER.warning("Cookies expired; re-authenticating.")
             try:
                 # The sign-in prompt and the live table fight over the terminal,

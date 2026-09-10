@@ -29,6 +29,49 @@ def _name(payload: Mapping[str, Any]) -> str:
 COURSE_CENTER_URL = "https://jw.ruc.edu.cn/Njw2017/index.html"
 SAVE_ENDPOINT = "saveStuXkByRmdx"
 
+# The way to the page where courses are actually selected: it is not a URL you
+# can go to. The academic system is a single-page application, so the route is
+# three clicks through its menu -- open the section, pick the entry, press the
+# button -- and the last one opens the page in a tab of its own.
+#
+# Brittle by nature: these are positions in a menu, and they move when the menu
+# does. Failing to find one is not an error, it just means the browser stops on
+# the index and the user clicks through themselves, which is what they had to
+# do before any of this.
+MENU_STEPS = (
+    'xpath=//*[@id="app"]/div[2]/div[1]/div/div[3]/div[1]/div/ul/div/li[1]/div',
+    'xpath=//*[@id="app"]/div[2]/div[1]/div/div[3]/div[1]/div/ul/div/li[1]/ul/div/li[2]',
+)
+ENTER_BUTTON = (
+    'xpath=//*[@id="app"]/div[2]/div[2]/div/div[1]/div/div[1]'
+    "/div/div/div/div[2]/button[1]"
+)
+STEP_TIMEOUT_MS = 15_000
+
+
+async def open_the_selection_page(page: Page, console: Console) -> Page:
+    """Click through to where courses are selected, and return the page to watch.
+
+    The page it lands on is a new tab, which is why this returns one: the tab
+    the user ends up clicking in is not the tab we started with.
+    """
+    try:
+        for step in MENU_STEPS:
+            await page.locator(step).first.click(timeout=STEP_TIMEOUT_MS)
+        async with page.context.expect_page(timeout=STEP_TIMEOUT_MS) as opened:
+            await page.locator(ENTER_BUTTON).first.click(timeout=STEP_TIMEOUT_MS)
+        selection = await opened.value
+        await selection.bring_to_front()
+    except PlaywrightError:
+        console.print(
+            "[dim]Could not open the selection page for you -- the menu has "
+            "probably moved. Navigate to it yourself; everything else works "
+            "the same.[/dim]"
+        )
+        return page
+    else:
+        return selection
+
 
 def parse_selection_request(
     url: str,

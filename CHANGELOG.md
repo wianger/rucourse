@@ -2,6 +2,24 @@
 
 Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
+## Unreleased
+
+### Added
+
+- **`ruccourse collect` opens the selection page for you.** It is not a URL you
+  can go to -- the academic system is a single-page application, so the route
+  is three clicks through its menu, and the last opens the page in a tab of its
+  own. The original tool did this and the rewrite had not. When the menu has
+  moved, it says so and leaves you on the index to click through yourself.
+
+### Fixed
+
+- **An expired session found late in a wait no longer ends the run.** There is
+  no room to sign in with seconds left before a window, but a wait always
+  begins with room -- so it now waits for the next one instead of stopping,
+  which cost the whole night to save one round. A run that could never fit a
+  sign-in still gives up rather than going quiet.
+
 ## 1.0.0a2 - 2026-09-11
 
 Signing in no longer needs a person, and a run now says what it was told.
