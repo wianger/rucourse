@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 from ruclogin import cli as cli_module
-from ruclogin.auth import CookieCheck
+from ruclogin.auth import CookieCheck, SessionState
 from ruclogin.cli import app
 from ruclogin.paths import LoginPaths
 from ruclogin.settings import load_settings
@@ -49,7 +49,7 @@ def test_check_reports_the_signed_in_user(
     )
 
     async def signed_in(*_args: object, **_kwargs: object) -> CookieCheck:
-        return CookieCheck(message="Signed in as somebody", reachable=True)
+        return CookieCheck(state=SessionState.VALID, message="Signed in as somebody")
 
     monkeypatch.setattr(cli_module, "check_cookies_detailed", signed_in)
     result = CliRunner().invoke(app, ["check", *_args(tmp_path)])

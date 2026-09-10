@@ -8,6 +8,8 @@ import httpx
 import pytest
 from ruclogin import code2semester, gen_semester_codes, semester2code
 from ruclogin.auth import (
+    CookieCheck,
+    SessionState,
     check_cookies_detailed,
     has_required_cookies,
     parse_set_cookie_headers,
@@ -96,8 +98,7 @@ async def test_cookie_check_reports_a_valid_session(
         lambda _request: httpx.Response(200, json={"data": [_JW_ROW]}),
     )
     check = await check_cookies_detailed(_JW_COOKIES, "jw")
-    assert check.valid
-    assert check.reachable
+    assert check.state is SessionState.VALID
 
 
 async def test_cookie_check_calls_a_timeout_unreachable(
@@ -110,8 +111,7 @@ async def test_cookie_check_calls_a_timeout_unreachable(
 
     _stub_transport(monkeypatch, handler)
     check = await check_cookies_detailed(_JW_COOKIES, "jw")
-    assert not check.valid
-    assert not check.reachable
+    assert check.state is SessionState.UNREACHABLE
 
 
 async def test_cookie_check_calls_a_server_error_unreachable(
@@ -119,19 +119,18 @@ async def test_cookie_check_calls_a_server_error_unreachable(
 ) -> None:
     _stub_transport(monkeypatch, lambda _request: httpx.Response(502))
     check = await check_cookies_detailed(_JW_COOKIES, "jw")
-    assert not check.reachable
+    assert check.state is SessionState.UNREACHABLE
 
 
-async def test_cookie_check_calls_a_rejected_session_reachable(
+async def test_cookie_check_calls_a_rejected_session_expired(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _stub_transport(monkeypatch, lambda _request: httpx.Response(403))
     check = await check_cookies_detailed(_JW_COOKIES, "jw")
-    assert not check.valid
-    assert check.reachable
+    assert check.state is SessionState.EXPIRED
 
 
-async def test_cookie_check_calls_an_empty_body_reachable(
+async def test_cookie_check_calls_an_empty_body_expired(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A 200 with no rows is how the academic system answers a dead session."""
@@ -140,14 +139,12 @@ async def test_cookie_check_calls_an_empty_body_reachable(
         lambda _request: httpx.Response(200, json={"data": []}),
     )
     check = await check_cookies_detailed(_JW_COOKIES, "jw")
-    assert not check.valid
-    assert check.reachable
+    assert check.state is SessionState.EXPIRED
 
 
 async def test_cookie_check_without_cookies_never_hits_the_network() -> None:
     check = await check_cookies_detailed({}, "jw")
-    assert not check.valid
-    assert check.reachable
+    assert check.state is SessionState.EXPIRED
 
 
 @posix_only
@@ -165,3 +162,12 @@ def test_written_config_is_owner_only(tmp_path: Path) -> None:
     paths = LoginPaths.create(tmp_path)
     write_settings(LoginSettings(username="u"), paths)
     assert stat.S_IMODE(paths.config_file.stat().st_mode) & 0o077 == 0
+
+
+async def test_the_derived_flags_still_agree_with_the_state() -> None:
+    """`valid` and `reachable` are conveniences now, not the source of truth."""
+    assert CookieCheck(state=SessionState.VALID, message="who").valid
+    assert not CookieCheck(state=SessionState.EXPIRED).valid
+    # The distinction the whole enum exists for: a dead session was reachable.
+    assert CookieCheck(state=SessionState.EXPIRED).reachable
+    assert not CookieCheck(state=SessionState.UNREACHABLE).reachable

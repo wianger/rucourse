@@ -8,7 +8,7 @@ from datetime import datetime
 from timeit import default_timer as timer
 
 from rich.console import Console
-from ruclogin import LoginSession, check_cookies_detailed
+from ruclogin import LoginSession, SessionState, check_cookies_detailed
 
 from .client import CourseClient
 from .clock import ServerClock
@@ -161,7 +161,7 @@ class CourseRunner:
             "jw",
             timeout=self.settings.cookies_check_timeout_seconds,
         )
-        if not check.reachable:
+        if check.state is SessionState.UNREACHABLE:
             # Sending the user off to sign in again would be the wrong advice:
             # the saved session was never given a chance to prove itself.
             msg = (
@@ -169,13 +169,13 @@ class CourseRunner:
                 "check the network (or the VPN) and try again."
             )
             raise RuntimeError(msg)
-        if check.message is None:
+        if check.state is SessionState.EXPIRED:
             msg = (
                 "The saved session was rejected by the academic system; "
                 "run `ruclogin login` again."
             )
             raise RuntimeError(msg)
-        return check.message
+        return check.message or "Session accepted by the academic system."
 
     async def run(self, *, burst: bool = False) -> None:
         self.validate_settings()

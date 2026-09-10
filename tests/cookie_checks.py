@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ruclogin import CookieCheck
+from ruclogin import CookieCheck, SessionState
 
 
 async def always_valid(
@@ -12,7 +12,7 @@ async def always_valid(
     timeout: float = 15.0,
 ) -> CookieCheck:
     del cookies, domain, timeout
-    return CookieCheck(message="ok", reachable=True)
+    return CookieCheck(state=SessionState.VALID, message="ok")
 
 
 async def always_invalid(
@@ -22,7 +22,7 @@ async def always_invalid(
     timeout: float = 15.0,
 ) -> CookieCheck:
     del cookies, domain, timeout
-    return CookieCheck(message=None, reachable=True)
+    return CookieCheck(state=SessionState.EXPIRED)
 
 
 async def unreachable(
@@ -32,4 +32,4 @@ async def unreachable(
     timeout: float = 15.0,
 ) -> CookieCheck:
     del cookies, domain, timeout
-    return CookieCheck(message=None, reachable=False)
+    return CookieCheck(state=SessionState.UNREACHABLE)

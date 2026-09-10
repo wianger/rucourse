@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from ruclogin import LoginSession, check_cookies_detailed
+from ruclogin import LoginSession, SessionState, check_cookies_detailed
 
 from .client import CourseClient
 from .settings import CourseSettings
@@ -45,12 +45,12 @@ class SessionKeeper:
             DOMAIN,
             timeout=self.settings.cookies_check_timeout_seconds,
         )
-        if not check.valid and not check.reachable:
+        if check.state is SessionState.UNREACHABLE:
             # A timed-out check is not an expired session. Re-authenticating on
             # one would open a browser mid-run and stall the round; the next
             # check is only seconds away, so keep the cookies and carry on.
             LOGGER.warning("Session check did not complete; keeping the session.")
-        elif not check.valid:
+        elif check.state is SessionState.EXPIRED:
             LOGGER.warning("Cookies expired; re-authenticating.")
             try:
                 # The sign-in prompt and the live table fight over the terminal,
