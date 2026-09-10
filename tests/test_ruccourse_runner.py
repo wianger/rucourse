@@ -9,14 +9,20 @@ from timeit import default_timer as timer
 from typing import Any, cast
 
 import pytest
+from rich.console import Console
 from ruccourse import runner as runner_module
 from ruccourse.client import CourseClient
+from ruccourse.clock import ServerClock
 from ruccourse.course import Course
 from ruccourse.outcome import classify_result
 from ruccourse.pacing import RateLimiter
 from ruccourse.paths import CoursePaths
+from ruccourse.round import CourseSelector
 from ruccourse.runner import CourseRunner
 from ruccourse.settings import CourseSettings
+from ruccourse.stats import RunStats
+from ruccourse.ui import RunDashboard
+from ruccourse.window import RoundWindow
 from ruclogin import CookieCheck, LoginSession
 
 
@@ -76,7 +82,7 @@ class StubLoginSession:
 
 def _runner(tmp_path: Path, **overrides: Any) -> CourseRunner:
     settings = CourseSettings(silent=True, **overrides)
-    return CourseRunner(paths=CoursePaths.create(tmp_path), settings=settings)
+    return CourseRunner.create(paths=CoursePaths.create(tmp_path), settings=settings)
 
 
 def _courses(count: int) -> list[Course]:
@@ -464,7 +470,7 @@ async def test_check_never_opens_a_browser_when_signed_out(
 ) -> None:
     """`check` is a read-only diagnostic; it must not start an interactive login."""
     paths = _write_courses(tmp_path, [{"ktmc_name": "c", "jczy013id": "2024-2025-1"}])
-    runner = CourseRunner(paths=paths, settings=CourseSettings(silent=True))
+    runner = CourseRunner.create(paths=paths, settings=CourseSettings(silent=True))
 
     async def _explode(*_args: object, **_kwargs: object) -> dict[str, str]:
         raise AssertionError("interactive_login must not be reached")
@@ -480,7 +486,7 @@ async def test_check_blames_the_network_when_it_cannot_reach_the_server(
 ) -> None:
     """ "Sign in again" is the wrong advice when the session was never asked."""
     paths = _write_courses(tmp_path, [{"ktmc_name": "c", "jczy013id": "2024-2025-1"}])
-    runner = CourseRunner(paths=paths, settings=CourseSettings(silent=True))
+    runner = CourseRunner.create(paths=paths, settings=CourseSettings(silent=True))
     monkeypatch.setattr(
         runner, "login_session", StubLoginSession({"SESSION": "s", "token": "t"})
     )
@@ -495,7 +501,7 @@ async def test_check_reports_a_rejected_session(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     paths = _write_courses(tmp_path, [{"ktmc_name": "c", "jczy013id": "2024-2025-1"}])
-    runner = CourseRunner(paths=paths, settings=CourseSettings(silent=True))
+    runner = CourseRunner.create(paths=paths, settings=CourseSettings(silent=True))
     monkeypatch.setattr(
         runner, "login_session", StubLoginSession({"SESSION": "s", "token": "t"})
     )
@@ -511,7 +517,53 @@ async def test_check_refuses_a_rate_the_run_would_refuse(tmp_path: Path) -> None
     settings = CourseSettings(
         silent=True, requests_per_second=20, request_speed_hard_limit=10
     )
-    runner = CourseRunner(paths=paths, settings=settings)
+    runner = CourseRunner.create(paths=paths, settings=settings)
 
     with pytest.raises(ValueError, match="request_speed_hard_limit"):
         await runner.check()
+
+
+def test_a_runner_can_be_built_from_fakes_without_reaching_in(
+    tmp_path: Path,
+) -> None:
+    """Six of the nine collaborators used to be constructed inside __init__,
+    so a test wanting a fake had to reassign the attribute afterwards."""
+    settings = CourseSettings(silent=True)
+    paths = CoursePaths.create(tmp_path)
+    paths.ensure()
+    clock = ServerClock()
+    player = StubPlayer()
+    runner = CourseRunner(
+        paths=paths,
+        settings=settings,
+        clock=clock,
+        window=RoundWindow(settings, clock),
+        stats=RunStats(),
+        dashboard=RunDashboard(Console(), enabled=False),
+        login_session=cast(Any, StubLoginSession({"SESSION": "x"})),
+        player=cast(Any, player),
+        limiter=RateLimiter(settings.requests_per_second),
+        selector=CourseSelector(settings.priority_weight),
+    )
+    courses = _courses(1)
+    course = courses[0]
+
+    runner._handle_result(  # pyright: ignore[reportPrivateUsage]
+        classify_result(course.name, {"errorCode": "success"}),
+        course,
+        courses,
+    )
+
+    assert runner.selected == [course.name]
+    assert player.played == 1
+
+
+class StubPlayer:
+    def __init__(self) -> None:
+        self.played = 0
+
+    def play(self) -> None:
+        self.played += 1
+
+    def stop(self) -> None:
+        return None

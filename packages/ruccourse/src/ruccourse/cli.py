@@ -400,7 +400,7 @@ def courses_move(
 
 
 async def _check(paths: CoursePaths, settings: CourseSettings) -> None:
-    message = await CourseRunner(paths=paths, settings=settings).check()
+    message = await CourseRunner.create(paths=paths, settings=settings).check()
     console.print(message)
     console.print("[green]All checks passed.[/green]")
 
@@ -424,8 +424,9 @@ async def _run(
         if not typer.confirm("I understand the risk. Continue?", default=True):
             raise typer.Exit()
     console.print("Press Ctrl+C at any time to stop; progress is summarised on exit.")
-    runner = CourseRunner(paths=paths, settings=settings, dashboard=dash)
-    runner.deadline = deadline
+    runner = CourseRunner.create(
+        paths=paths, settings=settings, dashboard=dash, deadline=deadline
+    )
     await runner.run(burst=burst)
 
 

@@ -38,39 +38,83 @@ LOGGER = logging.getLogger("ruccourse")
 
 
 class CourseRunner:
+    """Runs rounds until the courses, or the time, run out.
+
+    Every collaborator is passed in. The class used to build six of the nine
+    itself, which meant a test that wanted a silent Player or a session that
+    never opens a browser had to reach in and reassign the attribute after
+    construction. Use `create` for the ordinary wiring.
+    """
+
     def __init__(
         self,
+        *,
+        paths: CoursePaths,
+        settings: CourseSettings,
+        clock: ServerClock,
+        window: RoundWindow,
+        stats: RunStats,
+        dashboard: RunDashboard,
+        login_session: LoginSession,
+        player: Player,
+        limiter: RateLimiter,
+        selector: CourseSelector,
+        deadline: datetime | None = None,
+    ) -> None:
+        self.paths = paths
+        self.settings = settings
+        self.clock = clock
+        self.window = window
+        self.stats = stats
+        self.dashboard = dashboard
+        self.login_session = login_session
+        self.player = player
+        self.limiter = limiter
+        self.selector = selector
+        self.deadline = deadline
+        # Purely a dedupe for the "unknown errorCode" warning: the Outcome
+        # itself is decided by classify_result, not by this set.
+        self.warned_error_codes = set(REJECT_ERROR_CODES)
+        self.selected: list[str] = []
+        self.pending: list[Course] = []
+        self.idle = False
+        self._warned_this_round = False
+
+    @classmethod
+    def create(
+        cls,
         *,
         paths: CoursePaths | None = None,
         settings: CourseSettings | None = None,
         dashboard: RunDashboard | None = None,
-    ) -> None:
-        self.paths = paths or CoursePaths.create()
-        self.paths.ensure()
-        self.settings = settings or load_settings(self.paths)
-        # Purely a dedupe for the "unknown errorCode" warning: the Outcome
-        # itself is decided by classify_result, not by this set.
-        self.warned_error_codes = set(REJECT_ERROR_CODES)
-        self.stats = RunStats()
-        self.selected: list[str] = []
-        self.pending: list[Course] = []
+        deadline: datetime | None = None,
+    ) -> CourseRunner:
+        """Wire up a runner the ordinary way, for the CLI."""
+        paths = paths or CoursePaths.create()
+        paths.ensure()
+        settings = settings or load_settings(paths)
+        # Always a real dashboard; a disabled one renders nothing.
+        dashboard = dashboard or RunDashboard(Console(), enabled=False)
         # Rounds are aimed at a second on the server's clock, not on ours.
-        self.clock = ServerClock()
-        self.window = RoundWindow(self.settings, self.clock)
-        self._warned_this_round = False
-        # Always a real object; a disabled one renders nothing.
-        self.dashboard = dashboard or RunDashboard(Console(), enabled=False)
-        self.idle = False
-        self.deadline: datetime | None = None
-        self.limiter = RateLimiter(self.settings.requests_per_second)
-        self.selector = CourseSelector(self.settings.priority_weight)
-        # One Console for everything on screen: a second one would draw its own
-        # live region on top of the dashboard.
-        self.login_session = LoginSession(
-            paths=self.paths.login_paths,
-            console=self.dashboard.console,
+        clock = ServerClock()
+        return cls(
+            paths=paths,
+            settings=settings,
+            clock=clock,
+            window=RoundWindow(settings, clock),
+            stats=RunStats(),
+            dashboard=dashboard,
+            # One Console for everything on screen: a second one would draw its
+            # own live region on top of the dashboard.
+            login_session=LoginSession(
+                paths=paths.login_paths,
+                console=dashboard.console,
+            ),
+            player=Player(paths.package_ring_file, silent=settings.silent),
+            limiter=RateLimiter(settings.requests_per_second),
+            selector=CourseSelector(settings.priority_weight),
+            deadline=deadline,
         )
-        self.player = Player(self.paths.package_ring_file, silent=self.settings.silent)
 
     def validate_settings(self) -> None:
         if self.settings.requests_per_second > self.settings.request_speed_hard_limit:

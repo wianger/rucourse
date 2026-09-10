@@ -81,7 +81,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FakeClock:
 
 def _runner(tmp_path: Any, clock: FakeClock, **overrides: Any) -> CourseRunner:
     settings = CourseSettings(silent=True, requests_per_second=2, **overrides)
-    runner = CourseRunner(paths=CoursePaths.create(tmp_path), settings=settings)
+    runner = CourseRunner.create(paths=CoursePaths.create(tmp_path), settings=settings)
     runner.window.clock = cast(Any, clock)
 
     async def no_refresh(_client: object) -> None:
