@@ -7,20 +7,19 @@ from collections.abc import Iterable
 from contextlib import suppress
 from datetime import datetime
 from timeit import default_timer as timer
-from typing import Any
 
 from rich.console import Console
 from ruclogin import LoginSession, check_cookies_detailed
 
 from .client import CourseClient
 from .clock import ServerClock
+from .course import Course, validate_courses
 from .courses import (
     load_courses,
     load_headers,
     semester_label,
-    validate_courses,
+    warn_if_not_current,
 )
-from .models import course_name
 from .outcome import (
     REJECT_ERROR_CODES,
     SERVER_ERROR_PREFIX,
@@ -68,14 +67,12 @@ class CourseRunner:
         self.warned_error_codes = set(REJECT_ERROR_CODES)
         self.stats = RunStats()
         self.selected: list[str] = []
-        self.pending: list[dict[str, Any]] = []
+        self.pending: list[Course] = []
         # Rounds are aimed at a second on the server's clock, not on ours.
         self.clock = ServerClock()
         self.window = RoundWindow(self.settings, self.clock)
-        self._launched: Counter[str] = Counter()
+        self._launched: Counter[int] = Counter()
         self._warned_this_round = False
-        # Position in courses.json is the preference order; see _next_course.
-        self._priority: dict[str, int] = {}
         # Always a real object; a disabled one renders nothing.
         self.dashboard = dashboard or RunDashboard(Console(), enabled=False)
         self.idle = False
@@ -112,6 +109,7 @@ class CourseRunner:
             msg = f"Headers file is empty or malformed: {self.paths.headers_file}"
             raise ValueError(msg)
         validate_courses(courses)
+        warn_if_not_current(courses)
         cookies = await self.login_session.get_cookies(
             cache=True, domain="jw", interactive=False
         )
@@ -150,9 +148,8 @@ class CourseRunner:
             msg = "Course list is empty; run `ruccourse collect` first."
             raise ValueError(msg)
         self.pending = courses
-        self._priority = {
-            course_name(payload): position for position, payload in enumerate(courses)
-        }
+        validate_courses(courses)
+        warn_if_not_current(courses)
         semester = semester_label(courses[0])
         LOGGER.info(
             "Starting: %s, %s course(s) at %.1f req/s (max %s in flight)",
@@ -161,8 +158,8 @@ class CourseRunner:
             self.settings.requests_per_second,
             self.settings.max_concurrent_requests,
         )
-        for position, payload in enumerate(courses, start=1):
-            LOGGER.info("Target course %s: %s", position, course_name(payload))
+        for course in courses:
+            LOGGER.info("Target course %s: %s", course.row, course.name)
         LOGGER.info("Rounds: %s", self.window.schedule())
         if not burst:
             LOGGER.info(
@@ -176,7 +173,7 @@ class CourseRunner:
         cookies = await self.login_session.get_cookies(cache=True, domain="jw")
         stop_signal = asyncio.Event()
         start = timer()
-        self.stats.reset_interval([course_name(payload) for payload in courses])
+        self.stats.reset_interval([course.name for course in courses])
         self._warned_this_round = False
         try:
             with self.dashboard:
@@ -215,14 +212,14 @@ class CourseRunner:
         )
         if self.selected:
             LOGGER.info("Selected: %s", ", ".join(self.selected))
-        remaining = [course_name(payload) for payload in self.pending]
+        remaining = [course.name for course in self.pending]
         if remaining:
             LOGGER.info("Still unselected: %s", ", ".join(remaining))
 
     async def _request_loop(
         self,
         client: CourseClient,
-        courses: list[dict[str, Any]],
+        courses: list[Course],
         *,
         burst: bool,
         started_at: float,
@@ -257,9 +254,9 @@ class CourseRunner:
                     # happened before both.
                     slots.release()
                     continue
-                payload = self._next_course(courses)
+                course = self._next_course(courses)
                 task = asyncio.create_task(
-                    self._dispatch(client, payload, courses, slots)
+                    self._dispatch(client, course, courses, slots)
                 )
                 inflight.add(task)
                 task.add_done_callback(inflight.discard)
@@ -279,7 +276,7 @@ class CourseRunner:
         left = (self.deadline - datetime.now()).total_seconds()
         return min(wait_seconds, max(left, 0.0))
 
-    def _next_course(self, courses: list[dict[str, Any]]) -> dict[str, Any]:
+    def _next_course(self, courses: list[Course]) -> Course:
         """Pick the course to aim the next request at.
 
         Whichever has had the fewest requests launched at it, weighted by its
@@ -290,22 +287,21 @@ class CourseRunner:
         """
         weight = self.settings.priority_weight
 
-        def cost(item: dict[str, Any]) -> float:
-            position = self._priority.get(course_name(item), 0)
+        def cost(course: Course) -> float:
             # Dividing, not multiplying: the cost of a lower choice has to grow
             # *faster* for it to be picked less often. Multiplying gave the
             # bottom of the list the larger share -- exactly backwards, and
             # invisible at the default weight of 1.
-            return self._launched[course_name(item)] / weight**position
+            return self._launched[course.position] / weight**course.position
 
-        payload = min(courses, key=cost)
-        self._launched[course_name(payload)] += 1
-        return payload
+        course = min(courses, key=cost)
+        self._launched[course.position] += 1
+        return course
 
     async def _idle_until_next_round(
         self,
         client: CourseClient,
-        courses: list[dict[str, Any]],
+        courses: list[Course],
         inflight: set[asyncio.Task[None]],
     ) -> None:
         """Sit out the wait before the next round, if there is one to sit out."""
@@ -327,23 +323,21 @@ class CourseRunner:
                 )
             finally:
                 self.idle = False
-        self.stats.reset_interval([course_name(payload) for payload in courses])
+        self.stats.reset_interval([course.name for course in courses])
         self._warned_this_round = False
 
     async def _dispatch(
         self,
         client: CourseClient,
-        payload: dict[str, Any],
-        courses: list[dict[str, Any]],
+        course: Course,
+        courses: list[Course],
         slots: asyncio.Semaphore,
     ) -> None:
         try:
-            result = await client.select(payload)
-            self._handle_result(result, payload, courses)
+            result = await client.select(course.name, course.payload)
+            self._handle_result(result, course, courses)
         except Exception:
-            LOGGER.exception(
-                "Unexpected error while requesting %s", course_name(payload)
-            )
+            LOGGER.exception("Unexpected error while requesting %s", course.name)
         finally:
             slots.release()
 
@@ -368,8 +362,7 @@ class CourseRunner:
             )
             return
         LOGGER.warning(
-            "Unknown errorCode %r; counting it as unproductive. "
-            "Full response: %s",
+            "Unknown errorCode %r; counting it as unproductive. Full response: %s",
             result.error_code,
             result.response,
         )
@@ -377,8 +370,8 @@ class CourseRunner:
     def _handle_result(
         self,
         result: SelectionResult,
-        payload: dict[str, Any],
-        courses: list[dict[str, Any]],
+        course: Course,
+        courses: list[Course],
     ) -> None:
         self.stats.record(result)
         self._warn_about_new_error_code(result)
@@ -387,7 +380,7 @@ class CourseRunner:
         # Several requests for one course can be in flight at once; only the one
         # that actually removes it from the list announces the outcome.
         try:
-            courses.remove(payload)
+            courses.remove(course)
         except ValueError:
             return
         LOGGER.info(result.message)
@@ -398,7 +391,7 @@ class CourseRunner:
     async def _log_loop(
         self,
         stop_signal: asyncio.Event,
-        courses: Iterable[dict[str, Any]],
+        courses: Iterable[Course],
         *,
         started_at: float,
     ) -> None:

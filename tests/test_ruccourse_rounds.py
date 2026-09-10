@@ -8,6 +8,7 @@ import pytest
 from ruccourse import runner as runner_module
 from ruccourse import window as window_module
 from ruccourse.client import CourseClient
+from ruccourse.course import Course
 from ruccourse.outcome import classify_result
 from ruccourse.paths import CoursePaths
 from ruccourse.runner import CourseRunner
@@ -42,8 +43,7 @@ class RecordingClient:
         self.attempts: dict[str, int] = {}
         self.warmed_at: list[float] = []
 
-    async def select(self, payload: dict[str, Any]) -> Any:
-        name = str(payload["ktmc_name"])
+    async def select(self, name: str, _payload: dict[str, Any]) -> Any:
         self.sent_at.append(self.clock.elapsed)
         self.attempts[name] = self.attempts.get(name, 0) + 1
         code = (
@@ -51,7 +51,7 @@ class RecordingClient:
             if self.attempts[name] >= self.succeed_after
             else "eywxt.save.stuLimit.error"
         )
-        return classify_result(payload, {"errorCode": code})
+        return classify_result(name, {"errorCode": code})
 
     def update_cookies(self, cookies: dict[str, str]) -> None:
         del cookies
@@ -102,6 +102,13 @@ def _position(elapsed: float, settings: CourseSettings) -> float:
     )
 
 
+def _courses(*names: str) -> list[Course]:
+    return [
+        Course.from_payload({"ktmc_name": name, "jczy013id": "2026-2027-1"}, position)
+        for position, name in enumerate(names)
+    ]
+
+
 async def test_requests_only_go_out_inside_the_window(
     tmp_path: Any,
     clock: FakeClock,
@@ -114,10 +121,7 @@ async def test_requests_only_go_out_inside_the_window(
     """
     runner = _runner(tmp_path, clock)
     client = RecordingClient(clock, succeed_after=25)
-    courses: list[dict[str, Any]] = [
-        {"ktmc_name": "first", "jczy013id": "2026-2027-1"},
-        {"ktmc_name": "second", "jczy013id": "2026-2027-1"},
-    ]
+    courses = _courses("first", "second")
 
     await asyncio.wait_for(
         runner._request_loop(  # pyright: ignore[reportPrivateUsage]
@@ -150,10 +154,7 @@ async def test_the_run_crosses_the_gap_and_starts_the_next_round_on_time(
 ) -> None:
     runner = _runner(tmp_path, clock)
     client = RecordingClient(clock, succeed_after=40)
-    courses: list[dict[str, Any]] = [
-        {"ktmc_name": "first", "jczy013id": "2026-2027-1"},
-        {"ktmc_name": "second", "jczy013id": "2026-2027-1"},
-    ]
+    courses = _courses("first", "second")
 
     await asyncio.wait_for(
         runner._request_loop(  # pyright: ignore[reportPrivateUsage]
@@ -187,9 +188,7 @@ async def test_a_deadline_stops_the_run_between_rounds(
     client = RecordingClient(clock, succeed_after=10_000)
     monkeypatch.setattr(runner_module, "datetime", _FrozenDatetime(clock))
     runner.deadline = BASE + timedelta(seconds=45)
-    courses: list[dict[str, Any]] = [
-        {"ktmc_name": "first", "jczy013id": "2026-2027-1"},
-    ]
+    courses = _courses("first")
 
     await asyncio.wait_for(
         runner._request_loop(  # pyright: ignore[reportPrivateUsage]

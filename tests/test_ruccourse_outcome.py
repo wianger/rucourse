@@ -2,7 +2,7 @@ from ruccourse.outcome import Outcome, classify_result
 
 
 def _classify(code: str):
-    return classify_result({"ktmc_name": "Test Course"}, {"errorCode": code})
+    return classify_result("Test Course", {"errorCode": code})
 
 
 def test_success_is_selected_and_resolved() -> None:

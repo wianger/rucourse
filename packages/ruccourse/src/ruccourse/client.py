@@ -133,7 +133,7 @@ class CourseClient:
         if self._client is not None:
             await self._client.aclose()
 
-    async def select(self, payload: dict[str, Any]) -> SelectionResult:
+    async def select(self, name: str, payload: dict[str, Any]) -> SelectionResult:
         if self._client is None:
             msg = "CourseClient must be used as an async context manager."
             raise RuntimeError(msg)
@@ -166,7 +166,7 @@ class CourseClient:
                         "raw": raw_data,
                     }
                 )
-                return classify_result(payload, data)
+                return classify_result(name, data)
             except (httpx.HTTPError, ValueError) as exc:
                 last_error = exc
                 if isinstance(exc, httpx.ConnectTimeout | httpx.PoolTimeout):
@@ -176,7 +176,7 @@ class CourseClient:
                     break
                 if attempt < attempts - 1:
                     await asyncio.sleep(0.2 * 2**attempt)
-        return classify_result(payload, {"errorCode": _failure_code(last_error)})
+        return classify_result(name, {"errorCode": _failure_code(last_error)})
 
 
 def _failure_code(error: Exception | None) -> str:

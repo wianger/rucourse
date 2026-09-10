@@ -13,9 +13,9 @@ def _console(buffer: StringIO) -> Console:
 
 def _stats() -> RunStats:
     stats = RunStats()
-    payload = {"ktmc_name": "Algorithms"}
-    stats.record(classify_result(payload, {"errorCode": "eywxt.save.stuLimit.error"}))
-    stats.record(classify_result(payload, {"errorCode": "success"}))
+    name = "Algorithms"
+    stats.record(classify_result(name, {"errorCode": "eywxt.save.stuLimit.error"}))
+    stats.record(classify_result(name, {"errorCode": "success"}))
     return stats
 
 

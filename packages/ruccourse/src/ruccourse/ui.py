@@ -4,14 +4,13 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime
 from types import TracebackType
-from typing import Any
 
 from rich.console import Console, Group, RenderableType
 from rich.live import Live
 from rich.table import Table
 from rich.text import Text
 
-from .models import course_name
+from .course import Course
 from .stats import RunStats
 
 SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
@@ -78,7 +77,7 @@ class RunDashboard:
         self,
         *,
         stats: RunStats,
-        courses: list[dict[str, Any]],
+        courses: list[Course],
         elapsed: float,
         rate: float,
         idle_until: datetime | None,
@@ -122,13 +121,13 @@ class RunDashboard:
             skew,
         )
 
-    def _table(self, stats: RunStats, courses: list[dict[str, Any]]) -> Table:
+    def _table(self, stats: RunStats, courses: list[Course]) -> Table:
         table = Table(box=None, pad_edge=False, expand=False)
         table.add_column("Course", overflow="fold")
         table.add_column("Requests", justify="right")
         table.add_column("Rejected", justify="right")
         table.add_column("Status")
-        pending = {course_name(payload) for payload in courses}
+        pending = {course.name for course in courses}
         for name, counter in stats.course_totals.items():
             share = counter.unproductive / counter.total if counter.total else 0.0
             status = stats.last_status.get(name, "")

@@ -2,18 +2,21 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 import pytest
+from ruccourse.course import Course, renumber, validate_courses
 from ruccourse.courses import (
     describe,
     load_courses,
     load_headers,
     save_courses,
     semester_label,
-    validate_courses,
 )
 from ruccourse.paths import CoursePaths
+
+
+def _course(name: str, code: str = "2024-2025-1", position: int = 0) -> Course:
+    return Course.from_payload({"ktmc_name": name, "jczy013id": code}, position)
 
 
 def _paths(tmp_path: Path) -> CoursePaths:
@@ -23,21 +26,18 @@ def _paths(tmp_path: Path) -> CoursePaths:
 
 
 def test_semester_label_tolerates_a_missing_code() -> None:
-    assert semester_label({"jczy013id": "2023-2024-1"}).startswith("2023-2024")
+    assert semester_label(_course("x", "2023-2024-1")).startswith("2023-2024")
     # A hand-written course file must not crash the run with an IndexError.
-    assert semester_label({"ktmc_name": "x"}) == "<unknown>"
+    assert semester_label(Course.from_payload({"ktmc_name": "x"}, 0)) == "<unknown>"
 
 
 def test_validate_rejects_payloads_missing_required_fields() -> None:
     with pytest.raises(ValueError, match="ktmc_name or jczy013id"):
-        validate_courses([{"ktmc_name": "c"}])
+        validate_courses([Course.from_payload({"ktmc_name": "c"}, 0)])
 
 
 def test_validate_rejects_a_course_list_mixing_semesters() -> None:
-    courses = [
-        {"ktmc_name": "a", "jczy013id": "2024-2025-1"},
-        {"ktmc_name": "b", "jczy013id": "2025-2026-1"},
-    ]
+    courses = [_course("a", "2024-2025-1", 0), _course("b", "2025-2026-1", 1)]
     with pytest.raises(ValueError, match="mixes semesters"):
         validate_courses(courses)
 
@@ -55,13 +55,14 @@ def test_malformed_course_file_is_reported_not_ignored(tmp_path: Path) -> None:
 
 def test_courses_round_trip(tmp_path: Path) -> None:
     paths = _paths(tmp_path)
-    courses: list[dict[str, Any]] = [
-        {"ktmc_name": "算法", "jczy013id": "2024-2025-1"},
-        {"ktmc_name": "编译", "jczy013id": "2024-2025-1"},
-    ]
+    courses = [_course("算法", position=0), _course("编译", position=1)]
     save_courses(paths, courses)
 
     assert load_courses(paths) == courses
+    # The file on disk is still a plain list of the captured payloads.
+    assert json.loads(paths.courses_file.read_text(encoding="utf-8")) == [
+        course.payload for course in courses
+    ]
     # Order is the preference order, so it has to survive a round trip.
     assert [name for _, name, _ in describe(load_courses(paths))] == ["算法", "编译"]
 
@@ -79,3 +80,12 @@ def test_headers_are_filtered_on_the_way_in(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert load_headers(paths) == {"User-Agent": "ua"}
+
+
+def test_reordering_renumbers_so_no_position_goes_stale() -> None:
+    """A stale position would mis-weight the course for the rest of the run."""
+    courses = [_course("算法", position=0), _course("编译", position=1)]
+    courses.insert(0, courses.pop(1))
+    reordered = renumber(courses)
+    assert [course.name for course in reordered] == ["编译", "算法"]
+    assert [course.position for course in reordered] == [0, 1]

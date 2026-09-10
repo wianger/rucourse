@@ -11,7 +11,7 @@ from typing import Any, cast
 import pytest
 from ruccourse import runner as runner_module
 from ruccourse.client import CourseClient
-from ruccourse.models import course_name
+from ruccourse.course import Course
 from ruccourse.outcome import classify_result
 from ruccourse.paths import CoursePaths
 from ruccourse.runner import CourseRunner, RateLimiter
@@ -31,8 +31,7 @@ class StubClient:
         self.max_inflight = 0
         self.warmups = 0
 
-    async def select(self, payload: dict[str, Any]) -> Any:
-        name = str(payload["ktmc_name"])
+    async def select(self, name: str, _payload: dict[str, Any]) -> Any:
         self.inflight += 1
         self.max_inflight = max(self.max_inflight, self.inflight)
         try:
@@ -44,7 +43,7 @@ class StubClient:
                 if self.attempts[name] >= self.succeed_after
                 else "eywxt.save.stuLimit.error"
             )
-            return classify_result(payload, {"errorCode": code})
+            return classify_result(name, {"errorCode": code})
         finally:
             self.inflight -= 1
 
@@ -79,8 +78,11 @@ def _runner(tmp_path: Path, **overrides: Any) -> CourseRunner:
     return CourseRunner(paths=CoursePaths.create(tmp_path), settings=settings)
 
 
-def _courses(count: int) -> list[dict[str, Any]]:
-    return [{"ktmc_name": f"course-{index}"} for index in range(count)]
+def _courses(count: int) -> list[Course]:
+    return [
+        Course.from_payload({"ktmc_name": f"course-{index}"}, index)
+        for index in range(count)
+    ]
 
 
 async def test_rate_limiter_paces_requests() -> None:
@@ -210,7 +212,7 @@ def test_rotation_stays_fair_when_a_course_is_removed(tmp_path: Path) -> None:
         runner._next_course(courses)  # pyright: ignore[reportPrivateUsage]
     courses.remove(courses[0])
     picked = [
-        course_name(runner._next_course(courses))  # pyright: ignore[reportPrivateUsage]
+        runner._next_course(courses).name  # pyright: ignore[reportPrivateUsage]
         for _ in range(4)
     ]
 
@@ -224,10 +226,8 @@ def test_priority_weight_favours_the_top_of_the_list(tmp_path: Path) -> None:
     """
     runner = _runner(tmp_path, priority_weight=0.5)
     courses = _courses(2)
-    runner._priority = {"course-0": 0, "course-1": 1}  # pyright: ignore[reportPrivateUsage]
-
     picked = [
-        course_name(runner._next_course(courses))  # pyright: ignore[reportPrivateUsage]
+        runner._next_course(courses).name  # pyright: ignore[reportPrivateUsage]
         for _ in range(60)
     ]
 
@@ -237,10 +237,8 @@ def test_priority_weight_favours_the_top_of_the_list(tmp_path: Path) -> None:
 def test_priority_weight_of_one_shares_requests_equally(tmp_path: Path) -> None:
     runner = _runner(tmp_path, priority_weight=1.0)
     courses = _courses(2)
-    runner._priority = {"course-0": 0, "course-1": 1}  # pyright: ignore[reportPrivateUsage]
-
     picked = [
-        course_name(runner._next_course(courses))  # pyright: ignore[reportPrivateUsage]
+        runner._next_course(courses).name  # pyright: ignore[reportPrivateUsage]
         for _ in range(60)
     ]
 
@@ -282,14 +280,14 @@ def test_deadline_caps_the_idle(tmp_path: Path) -> None:
 def test_handle_result_announces_a_course_once(tmp_path: Path) -> None:
     runner = _runner(tmp_path)
     courses = _courses(1)
-    payload = courses[0]
+    course = courses[0]
     played: list[int] = []
     runner.player.play = lambda: played.append(1)  # pyright: ignore[reportAttributeAccessIssue]
-    result = classify_result(payload, {"errorCode": "success"})
+    result = classify_result(course.name, {"errorCode": "success"})
 
     # Concurrently, several requests for one course can all report success.
-    runner._handle_result(result, payload, courses)  # pyright: ignore[reportPrivateUsage]
-    runner._handle_result(result, payload, courses)  # pyright: ignore[reportPrivateUsage]
+    runner._handle_result(result, course, courses)  # pyright: ignore[reportPrivateUsage]
+    runner._handle_result(result, course, courses)  # pyright: ignore[reportPrivateUsage]
 
     assert courses == []
     assert played == [1]
@@ -421,17 +419,21 @@ def test_unknown_code_warning_skips_our_own_transport_codes(
 ) -> None:
     runner = _runner(tmp_path)
     courses = _courses(1)
-    payload = courses[0]
+    course = courses[0]
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         runner._handle_result(  # pyright: ignore[reportPrivateUsage]
-            classify_result(payload, {"errorCode": "transport_error:ConnectTimeout"}),
-            payload,
+            classify_result(
+                course.name, {"errorCode": "transport_error:ConnectTimeout"}
+            ),
+            course,
             courses,
         )
         runner._handle_result(  # pyright: ignore[reportPrivateUsage]
-            classify_result(payload, {"errorCode": "something.new.from.the.server"}),
-            payload,
+            classify_result(
+                course.name, {"errorCode": "something.new.from.the.server"}
+            ),
+            course,
             courses,
         )
 
@@ -494,7 +496,7 @@ def test_summary_lists_selected_and_remaining(
 ) -> None:
     runner = _runner(tmp_path)
     runner.selected = ["course-0"]
-    runner.pending = [{"ktmc_name": "course-1"}]
+    runner.pending = [Course.from_payload({"ktmc_name": "course-1"}, 0)]
     with caplog.at_level("INFO", logger="ruccourse"):
         runner._log_summary(75.0)  # pyright: ignore[reportPrivateUsage]
     text = caplog.text

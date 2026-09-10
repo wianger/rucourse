@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
-from ruclogin import code2semester, gen_semester_codes
+from ruclogin import code2semester
 
-from .models import course_name, filter_headers, semester_code
+from .course import Course, is_current_semester
+from .models import filter_headers
 from .paths import CoursePaths
 
 LOGGER = logging.getLogger("ruccourse")
@@ -18,7 +19,7 @@ DEFAULT_USER_AGENT = (
 )
 
 
-def load_courses(paths: CoursePaths) -> list[dict[str, Any]]:
+def load_courses(paths: CoursePaths) -> list[Course]:
     """Read the captured selection payloads, most preferred first."""
     if not paths.courses_file.exists():
         return []
@@ -29,16 +30,19 @@ def load_courses(paths: CoursePaths) -> list[dict[str, Any]]:
         raise ValueError(msg)
     items = cast(list[object], data)
     return [
-        dict(cast(Mapping[str, Any], item).items())
-        for item in items
+        Course.from_payload(cast(Mapping[str, Any], item), position)
+        for position, item in enumerate(items)
         if isinstance(item, dict)
     ]
 
 
-def save_courses(paths: CoursePaths, courses: list[dict[str, Any]]) -> None:
+def save_courses(paths: CoursePaths, courses: Sequence[Course]) -> None:
+    """Write the payloads back, in preference order and otherwise untouched."""
     paths.ensure()
     with paths.courses_file.open("w", encoding="utf-8") as file:
-        json.dump(courses, file, ensure_ascii=False, indent=2)
+        json.dump(
+            [course.payload for course in courses], file, ensure_ascii=False, indent=2
+        )
 
 
 def load_headers(paths: CoursePaths) -> dict[str, str]:
@@ -53,46 +57,25 @@ def load_headers(paths: CoursePaths) -> dict[str, str]:
     return filter_headers({str(key): str(value) for key, value in header_map.items()})
 
 
-def semester_label(payload: Mapping[str, Any]) -> str:
+# Rendering, still here only until the CLI takes it over.
+def semester_label(course: Course) -> str:
     """Render the semester, tolerating a hand-written or stale course file."""
-    code = semester_code(payload)
     try:
-        return code2semester(code)
+        return code2semester(course.semester_code)
     except (IndexError, ValueError):
         LOGGER.warning("Course payload has no usable semester code (jczy013id).")
-        return code or "<unknown>"
+        return course.semester_code or "<unknown>"
 
 
-def validate_courses(courses: list[dict[str, Any]]) -> None:
-    """A stale courses.json passes a cookie check and then fails all night."""
-    missing = [
-        index
-        for index, payload in enumerate(courses, start=1)
-        if not payload.get("ktmc_name") or not semester_code(payload)
-    ]
-    if missing:
-        msg = (
-            f"Course entries {missing} are missing ktmc_name or jczy013id; "
-            "re-run `ruccourse collect`."
-        )
-        raise ValueError(msg)
-    codes = {semester_code(payload) for payload in courses}
-    if len(codes) > 1:
-        msg = (
-            f"Course list mixes semesters ({', '.join(sorted(codes))}); "
-            "re-run `ruccourse collect`."
-        )
-        raise ValueError(msg)
-    code = codes.pop()
-    if code not in gen_semester_codes().split(","):
-        LOGGER.warning(
-            "Course list is for %s, which is not a current semester code.", code
-        )
+def describe(courses: Sequence[Course]) -> list[tuple[int, str, str]]:
+    """(row, name, semester) for each course, for the `courses` command."""
+    return [(course.row, course.name, semester_label(course)) for course in courses]
 
 
-def describe(courses: list[dict[str, Any]]) -> list[tuple[int, str, str]]:
-    """(position, name, semester) for each course, for the `courses` command."""
-    return [
-        (index, course_name(payload), semester_label(payload))
-        for index, payload in enumerate(courses, start=1)
-    ]
+def warn_if_not_current(courses: Sequence[Course]) -> None:
+    """A course list for last year passes every other check and wins nothing."""
+    for code in {course.semester_code for course in courses}:
+        if not is_current_semester(code):
+            LOGGER.warning(
+                "Course list is for %s, which is not a current semester code.", code
+            )

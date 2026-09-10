@@ -1,11 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any
-
-from .models import course_name
 
 # Verbatim errorCode strings returned by the academic system. Do not translate:
 # they are compared against the raw response.
@@ -113,7 +110,7 @@ def _refused_with_status(
 
 
 def classify_result(
-    payload: Mapping[str, Any],
+    name: str,
     result: dict[str, Any],
 ) -> SelectionResult:
     """Read one reply -- or one synthesised failure -- as a single Outcome.
@@ -124,7 +121,6 @@ def classify_result(
     and sends the user tuning the wrong knob.
     """
     error_code = str(result.get("errorCode", "unknown"))
-    name = course_name(payload)
     if error_code.startswith(TRANSPORT_ERROR_PREFIX):
         return _undelivered(name, error_code, result)
     if error_code.startswith(SERVER_ERROR_PREFIX):

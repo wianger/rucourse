@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
 
 HEADER_ALLOWLIST = {
     "Accept",
@@ -26,14 +25,6 @@ HEADER_ALLOWLIST = {
     "userAgent",
     "userRoleCode",
 }
-
-
-def course_name(payload: Mapping[str, Any]) -> str:
-    return str(payload.get("ktmc_name") or "<unknown>")
-
-
-def semester_code(payload: Mapping[str, Any]) -> str:
-    return str(payload.get("jczy013id") or "")
 
 
 def filter_headers(headers: Mapping[str, str]) -> dict[str, str]:

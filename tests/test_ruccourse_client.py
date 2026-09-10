@@ -17,7 +17,7 @@ async def test_course_client_maps_success(httpx_mock: HTTPXMock) -> None:
         headers={"User-Agent": "ua"},
         settings=CourseSettings(),
     ) as client:
-        result = await client.select({"ktmc_name": "Test Course"})
+        result = await client.select("Test Course", {"ktmc_name": "Test Course"})
     assert result.selected is True
     assert result.resolved is True
 
@@ -31,7 +31,7 @@ async def test_course_client_retries_then_succeeds(httpx_mock: HTTPXMock) -> Non
         headers={"User-Agent": "ua"},
         settings=settings,
     ) as client:
-        result = await client.select({"ktmc_name": "Test Course"})
+        result = await client.select("Test Course", {"ktmc_name": "Test Course"})
     assert result.selected is True
 
 
@@ -45,7 +45,7 @@ async def test_course_client_reports_transport_failure_after_retries(
         headers={"User-Agent": "ua"},
         settings=settings,
     ) as client:
-        result = await client.select({"ktmc_name": "Test Course"})
+        result = await client.select("Test Course", {"ktmc_name": "Test Course"})
     assert result.selected is False
     assert result.unproductive is True
     assert result.error_code.startswith("transport_error:")
@@ -93,7 +93,7 @@ async def test_responses_feed_the_server_clock(httpx_mock: HTTPXMock) -> None:
         settings=CourseSettings(),
         clock=clock,
     ) as client:
-        await client.select({"ktmc_name": "Test Course"})
+        await client.select("Test Course", {"ktmc_name": "Test Course"})
 
     assert clock.samples == 1
 
@@ -107,7 +107,7 @@ async def test_a_connect_timeout_is_not_retried(httpx_mock: HTTPXMock) -> None:
         headers={"User-Agent": "ua"},
         settings=settings,
     ) as client:
-        result = await client.select({"ktmc_name": "Test Course"})
+        result = await client.select("Test Course", {"ktmc_name": "Test Course"})
 
     assert len(httpx_mock.get_requests()) == 1
     assert result.undelivered is True
@@ -125,7 +125,7 @@ async def test_an_http_error_is_reported_as_the_server_refusing(
         headers={"User-Agent": "ua"},
         settings=settings,
     ) as client:
-        result = await client.select({"ktmc_name": "Test Course"})
+        result = await client.select("Test Course", {"ktmc_name": "Test Course"})
 
     assert result.undelivered is False
     assert result.status == "HTTP 503"
@@ -141,7 +141,7 @@ async def test_an_unreadable_body_is_not_a_transport_failure(
         headers={"User-Agent": "ua"},
         settings=settings,
     ) as client:
-        result = await client.select({"ktmc_name": "Test Course"})
+        result = await client.select("Test Course", {"ktmc_name": "Test Course"})
 
     assert result.undelivered is False
     assert result.error_code == "invalid_json"
@@ -156,7 +156,9 @@ async def test_a_read_timeout_is_still_retried(httpx_mock: HTTPXMock) -> None:
         headers={"User-Agent": "ua"},
         settings=settings,
     ) as client:
-        assert (await client.select({"ktmc_name": "Test Course"})).selected is True
+        assert (
+            await client.select("Test Course", {"ktmc_name": "Test Course"})
+        ).selected is True
 
 
 def test_the_pool_is_larger_than_the_in_flight_cap() -> None:
@@ -196,7 +198,7 @@ async def test_update_cookies_replaces_the_session(httpx_mock: HTTPXMock) -> Non
         settings=CourseSettings(),
     ) as client:
         client.update_cookies({"SESSION": "new", "token": "new"})
-        await client.select({"ktmc_name": "Test Course"})
+        await client.select("Test Course", {"ktmc_name": "Test Course"})
     request = httpx_mock.get_request()
     assert request is not None
     assert request.headers["TOKEN"] == "new"

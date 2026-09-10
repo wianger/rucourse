@@ -13,9 +13,9 @@ from rich.table import Table
 
 from .clock import ServerClock
 from .collector import collect_courses_async
+from .course import renumber
 from .courses import describe, load_courses, save_courses
 from .logging_utils import configure_logging
-from .models import course_name
 from .paths import CoursePaths
 from .runner import CourseRunner
 from .settings import CourseSettings, load_settings, migrate_settings, write_settings
@@ -373,8 +373,9 @@ def courses_remove(
     if not 1 <= position <= len(entries):
         raise typer.BadParameter(f"No course at position {position}.")
     dropped = entries.pop(position - 1)
+    entries = renumber(entries)
     save_courses(paths, entries)
-    console.print(f"Removed {course_name(dropped)}.")
+    console.print(f"Removed {dropped.name}.")
 
 
 @courses_app.command("move")
@@ -393,8 +394,9 @@ def courses_move(
         if not 1 <= index <= len(entries):
             raise typer.BadParameter(f"No course at position {index}.")
     entries.insert(to - 1, entries.pop(position - 1))
+    entries = renumber(entries)
     save_courses(paths, entries)
-    console.print(f"Moved {course_name(entries[to - 1])} to position {to}.")
+    console.print(f"Moved {entries[to - 1].name} to position {to}.")
 
 
 async def _check(paths: CoursePaths, settings: CourseSettings) -> None:

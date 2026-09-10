@@ -14,8 +14,15 @@ from ruclogin import LoginSession
 from ruclogin.paths import LoginPaths
 from ruclogin.settings import load_settings as load_login_settings
 
-from .models import course_name, filter_headers
+from .course import Course
+from .models import filter_headers
 from .paths import CoursePaths
+
+
+def _name(payload: Mapping[str, Any]) -> str:
+    """A capture is not ranked yet, so it has no position to speak of."""
+    return Course.from_payload(payload, 0).name
+
 
 COURSE_CENTER_URL = "https://jw.ruc.edu.cn/Njw2017/index.html"
 SAVE_ENDPOINT = "saveStuXkByRmdx"
@@ -66,12 +73,12 @@ class CourseCollector:
         if payload in self.payloads:
             # Clicking a course twice would otherwise store it twice, and the
             # runner would spend double the request budget on that one course.
-            self.console.print(f"  already captured {course_name(payload)}")
+            self.console.print(f"  already captured {_name(payload)}")
             return True
         self.payloads.append(payload)
         # Immediate feedback: without it you only learn a click was missed
         # after finishing, and have to redo the whole session.
-        self.console.print(f"  [green]captured[/green] {course_name(payload)}")
+        self.console.print(f"  [green]captured[/green] {_name(payload)}")
         return True
 
 
@@ -142,6 +149,6 @@ async def collect_courses_async(
         json.dump(collector.payloads, file, ensure_ascii=False, indent=2)
     with paths.headers_file.open("w", encoding="utf-8") as file:
         json.dump(collector.headers, file, ensure_ascii=False, indent=2)
-    names = ", ".join(course_name(payload) for payload in collector.payloads)
+    names = ", ".join(_name(payload) for payload in collector.payloads)
     console.print(f"Captured {len(collector.payloads)} course(s): {names}")
     return collector.payloads
