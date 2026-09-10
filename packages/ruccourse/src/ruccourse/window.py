@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
-from timeit import default_timer as timer
 
-from .clock import ServerClock
+from .clock import Clock, ServerClock, SystemClock
 from .settings import CourseSettings
 
 LOGGER = logging.getLogger("ruccourse")
@@ -21,11 +19,21 @@ class RoundWindow:
     connection pool is opened, both timed so that neither can run past the
     moment the window opens -- overshooting it is the difference between a round
     that sends and one that sends nothing.
+
+    Two clocks, deliberately: the window is aimed on the server's, because that
+    is where seats are released, while waiting and displaying happen on ours.
+    See ADR-0002.
     """
 
-    def __init__(self, settings: CourseSettings, clock: ServerClock) -> None:
+    def __init__(
+        self,
+        settings: CourseSettings,
+        server_clock: ServerClock,
+        clock: Clock | None = None,
+    ) -> None:
         self.settings = settings
-        self.clock = clock
+        self.server_clock = server_clock
+        self.clock: Clock = clock or SystemClock()
         self.idle_until: datetime | None = None
 
     @property
@@ -34,7 +42,7 @@ class RoundWindow:
 
     def position(self) -> float:
         """Seconds since the window last opened, on the server's clock."""
-        now = self.clock.now()
+        now = self.server_clock.now()
         elapsed = (
             (now.minute % self.settings.round_interval_minutes) * 60
             + now.second
@@ -54,7 +62,7 @@ class RoundWindow:
 
     def next_open(self) -> datetime:
         """Local wall-clock time of the next opening, for display."""
-        return datetime.now() + timedelta(seconds=self.wait_seconds())
+        return self.clock.now() + timedelta(seconds=self.wait_seconds())
 
     def schedule(self) -> str:
         """One line describing the rhythm, for the run header."""
@@ -72,7 +80,7 @@ class RoundWindow:
         warm_up: Callable[[], Awaitable[None]],
     ) -> None:
         """Wait out *wait_seconds*, refreshing the session and warming the pool."""
-        next_run = datetime.now() + timedelta(seconds=wait_seconds)
+        next_run = self.clock.now() + timedelta(seconds=wait_seconds)
         if wait_seconds >= 1:
             LOGGER.info(
                 "Idle for %.0fs, next round at %s",
@@ -84,7 +92,7 @@ class RoundWindow:
         # check is a network round trip, and charging only the sleep to the
         # budget overshot the window by a third -- long enough to sleep through
         # the start of the round and never send a single request.
-        deadline = timer() + wait_seconds
+        deadline = self.clock.monotonic() + wait_seconds
         # A check that hangs runs until its own timeout, so only start one that
         # still fits. Anything less and the last check of a round overruns the
         # moment it was meant to protect.
@@ -96,7 +104,7 @@ class RoundWindow:
         warmed = warmup_at <= 0
         try:
             while True:
-                remaining = deadline - timer()
+                remaining = deadline - self.clock.monotonic()
                 if remaining <= 0:
                     return
                 if not warmed and remaining <= warmup_at:
@@ -108,9 +116,9 @@ class RoundWindow:
                 if remaining <= reserve:
                     # No room for another check: sleep to the warm-up point, or
                     # to the end of the window once that is behind us.
-                    await asyncio.sleep(remaining - (0.0 if warmed else warmup_at))
+                    await self.clock.sleep(remaining - (0.0 if warmed else warmup_at))
                     continue
-                await asyncio.sleep(self.settings.cookies_check_interval_seconds)
+                await self.clock.sleep(self.settings.cookies_check_interval_seconds)
                 await refresh()
         finally:
             self.idle_until = None

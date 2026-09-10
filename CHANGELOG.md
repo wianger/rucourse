@@ -52,6 +52,16 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Changed
 
+- **Every reading of time now goes through an injected clock.** Nothing in a
+  run calls `datetime.now()`, `timeit.default_timer()` or `asyncio.sleep`
+  itself, so a whole night of rounds can be driven by a fake clock in
+  milliseconds instead of eight hours. The tests that used to reach into a
+  module and replace its timer no longer do.
+- **Server time and local time are separate types.** `ServerClock` holds a
+  clock rather than being one: rounds are aimed on the academic system's clock,
+  while waits, elapsed times, the stop time and everything on screen are on
+  this machine's. They differ by the measured offset, and the two can no longer
+  be swapped for one another by accident. See ADR-0002.
 - Requires Python 3.12 or newer (was 3.14). Only two lines of syntax needed the
   newer version; 3.12 and 3.13 are now tested in CI.
 - `request_timeout_seconds` 15 -> 10 and `max_request_retries` 2 -> 1: a request

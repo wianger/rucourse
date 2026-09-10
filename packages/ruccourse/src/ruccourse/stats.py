@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from timeit import default_timer as timer
 
+from .clock import Clock, SystemClock
 from .course import Course
 from .outcome import SelectionResult
 
@@ -77,18 +77,31 @@ class RoundStats:
     take an hour to notice that tonight's round is failing.
     """
 
-    started_at: float = field(default_factory=timer)
     requests: int = 0
     unproductive: int = 0
     undelivered: int = 0
     course_info: dict[int, CourseCounter] = field(default_factory=_no_counters)
+    clock: Clock = field(default_factory=SystemClock)
+    # A dataclass field cannot default from another field, and the start of the
+    # round must be read from *this* round's clock. The sentinel says "not set
+    # yet"; a monotonic reading is never negative.
+    started_at: float = -1.0
+
+    def __post_init__(self) -> None:
+        if self.started_at < 0:
+            self.started_at = self.clock.monotonic()
 
     @classmethod
-    def for_courses(cls, courses: Sequence[Course]) -> RoundStats:
+    def for_courses(
+        cls,
+        courses: Sequence[Course],
+        clock: Clock | None = None,
+    ) -> RoundStats:
         return cls(
             course_info={
                 course.position: CourseCounter(course.name) for course in courses
-            }
+            },
+            clock=clock or SystemClock(),
         )
 
     def record(self, course: Course, result: SelectionResult, *, live: bool) -> None:
@@ -114,7 +127,7 @@ class RoundStats:
 
     def rates(self) -> tuple[float, float, float, float]:
         """Return (requests/s, accepted/s, unproductive ratio, slowest course/s)."""
-        elapsed = max(timer() - self.started_at, 0.001)
+        elapsed = max(self.clock.monotonic() - self.started_at, 0.001)
         reqs = self.requests / elapsed
         true_reqs = (self.requests - self.unproductive) / elapsed
         unproductive_ratio = self.unproductive / self.requests if self.requests else 0
@@ -133,10 +146,17 @@ class RunStats:
     """The two lifetimes side by side: this round, and the run so far."""
 
     totals: RunTotals = field(default_factory=RunTotals)
-    current_round: RoundStats = field(default_factory=RoundStats)
+    clock: Clock = field(default_factory=SystemClock)
+    # Derived, never passed in: it is replaced at the start of every round, and
+    # it must share this object's clock or the two lifetimes would report rates
+    # from two different timelines.
+    current_round: RoundStats = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.current_round = RoundStats.for_courses((), self.clock)
 
     def start_round(self, courses: Sequence[Course]) -> None:
-        self.current_round = RoundStats.for_courses(courses)
+        self.current_round = RoundStats.for_courses(courses, self.clock)
 
     def record(self, course: Course, result: SelectionResult) -> None:
         live = self.totals.record(course, result)

@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 import asyncio
-import time
 from collections.abc import Mapping
 from typing import Any, cast
 
 import httpx
 
-from .clock import ServerClock
+from .clock import Clock, ServerClock, SystemClock
 from .outcome import (
     SERVER_ERROR_PREFIX,
     TRANSPORT_ERROR_PREFIX,
@@ -73,12 +72,14 @@ class CourseClient:
         cookies: Mapping[str, str],
         headers: Mapping[str, str],
         settings: CourseSettings,
-        clock: ServerClock | None = None,
+        server_clock: ServerClock | None = None,
+        clock: Clock | None = None,
     ) -> None:
         self.cookies = dict(cookies)
         self.headers = filter_headers(headers)
         self.settings = settings
-        self.clock = clock or ServerClock()
+        self.clock: Clock = clock or SystemClock()
+        self.server_clock = server_clock or ServerClock(self.clock)
         self._client: httpx.AsyncClient | None = None
 
     async def __aenter__(self) -> CourseClient:
@@ -139,7 +140,7 @@ class CourseClient:
     ) -> httpx.Response:
         """Send one request and time it against the server's clock."""
         assert self._client is not None
-        sent_at = time.time()
+        sent_at = self.server_clock.local_time()
         response = await self._client.request(
             method,
             url,
@@ -147,10 +148,10 @@ class CourseClient:
             headers=headers,
             json=json,
         )
-        self.clock.observe(
+        self.server_clock.observe(
             response.headers.get("date"),
             sent_at=sent_at,
-            received_at=time.time(),
+            received_at=self.server_clock.local_time(),
         )
         return response
 
@@ -207,7 +208,7 @@ class CourseClient:
                     # queue that caused the timeout.
                     break
                 if attempt < attempts - 1:
-                    await asyncio.sleep(0.2 * 2**attempt)
+                    await self.clock.sleep(0.2 * 2**attempt)
         return classify_result(name, {"errorCode": _failure_code(last_error)})
 
 

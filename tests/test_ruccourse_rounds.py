@@ -5,33 +5,15 @@ from datetime import datetime, timedelta
 from typing import Any, cast
 
 import pytest
-from ruccourse import pacing as pacing_module
-from ruccourse import runner as runner_module
-from ruccourse import window as window_module
 from ruccourse.client import CourseClient
 from ruccourse.course import Course
 from ruccourse.outcome import classify_result
 from ruccourse.paths import CoursePaths
 from ruccourse.runner import CourseRunner
 from ruccourse.settings import CourseSettings
+from ruccourse.simulation import FakeClock
 
 BASE = datetime(2026, 7, 27, 15, 0, 0)
-
-
-class FakeClock:
-    """One clock for everything: monotonic for the loops, wall for the window."""
-
-    def __init__(self) -> None:
-        self.elapsed = 0.0
-
-    def monotonic(self) -> float:
-        return self.elapsed
-
-    def now(self) -> datetime:
-        return BASE + timedelta(seconds=self.elapsed)
-
-    def advance(self, seconds: float) -> None:
-        self.elapsed += seconds
 
 
 class RecordingClient:
@@ -63,26 +45,19 @@ class RecordingClient:
 
 
 @pytest.fixture
-def clock(monkeypatch: pytest.MonkeyPatch) -> FakeClock:
-    fake = FakeClock()
-    real_sleep = asyncio.sleep
-
-    async def sleep(delay: float) -> None:
-        fake.advance(delay)
-        # Still yield, so tasks the loop has created actually get to run.
-        await real_sleep(0)
-
-    monkeypatch.setattr(asyncio, "sleep", sleep)
-    monkeypatch.setattr(runner_module, "timer", fake.monotonic)
-    monkeypatch.setattr(pacing_module, "timer", fake.monotonic)
-    monkeypatch.setattr(window_module, "timer", fake.monotonic)
-    return fake
+def clock() -> FakeClock:
+    return FakeClock(BASE)
 
 
 def _runner(tmp_path: Any, clock: FakeClock, **overrides: Any) -> CourseRunner:
     settings = CourseSettings(silent=True, requests_per_second=2, **overrides)
-    runner = CourseRunner.create(paths=CoursePaths.create(tmp_path), settings=settings)
-    runner.window.clock = cast(Any, clock)
+    # One clock, handed in at the top: nothing here reaches into a module to
+    # replace a time function, which is what these tests used to have to do.
+    runner = CourseRunner.create(
+        paths=CoursePaths.create(tmp_path),
+        settings=settings,
+        clock=clock,
+    )
 
     class QuietSession:
         """The session has its own tests; here it must not open a browser."""
@@ -132,12 +107,14 @@ async def test_requests_only_go_out_inside_the_window(
     courses = _courses("first", "second")
 
     await asyncio.wait_for(
-        runner._request_loop(  # pyright: ignore[reportPrivateUsage]
-            cast(CourseClient, client),
-            courses,
-            burst=False,
-            started_at=clock.monotonic(),
-            stop_signal=asyncio.Event(),
+        clock.run(
+            runner._request_loop(  # pyright: ignore[reportPrivateUsage]
+                cast(CourseClient, client),
+                courses,
+                burst=False,
+                started_at=clock.monotonic(),
+                stop_signal=asyncio.Event(),
+            )
         ),
         timeout=30,
     )
@@ -165,12 +142,14 @@ async def test_the_run_crosses_the_gap_and_starts_the_next_round_on_time(
     courses = _courses("first", "second")
 
     await asyncio.wait_for(
-        runner._request_loop(  # pyright: ignore[reportPrivateUsage]
-            cast(CourseClient, client),
-            courses,
-            burst=False,
-            started_at=clock.monotonic(),
-            stop_signal=asyncio.Event(),
+        clock.run(
+            runner._request_loop(  # pyright: ignore[reportPrivateUsage]
+                cast(CourseClient, client),
+                courses,
+                burst=False,
+                started_at=clock.monotonic(),
+                stop_signal=asyncio.Event(),
+            )
         ),
         timeout=30,
     )
@@ -189,40 +168,25 @@ async def test_the_run_crosses_the_gap_and_starts_the_next_round_on_time(
 async def test_a_deadline_stops_the_run_between_rounds(
     tmp_path: Any,
     clock: FakeClock,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """--until has to be honoured without waiting out one more interval."""
     runner = _runner(tmp_path, clock)
     client = RecordingClient(clock, succeed_after=10_000)
-    monkeypatch.setattr(runner_module, "datetime", _FrozenDatetime(clock))
     runner.deadline = BASE + timedelta(seconds=45)
     courses = _courses("first")
 
     await asyncio.wait_for(
-        runner._request_loop(  # pyright: ignore[reportPrivateUsage]
-            cast(CourseClient, client),
-            courses,
-            burst=False,
-            started_at=clock.monotonic(),
-            stop_signal=asyncio.Event(),
+        clock.run(
+            runner._request_loop(  # pyright: ignore[reportPrivateUsage]
+                cast(CourseClient, client),
+                courses,
+                burst=False,
+                started_at=clock.monotonic(),
+                stop_signal=asyncio.Event(),
+            )
         ),
         timeout=30,
     )
 
     assert courses, "the course was never selected, so it must still be pending"
     assert clock.elapsed < 5 * 60
-
-
-class _FrozenDatetime(datetime):
-    """`datetime.now()` on the fake clock, for the deadline check."""
-
-    _clock: FakeClock
-
-    def __new__(cls, clock: FakeClock) -> Any:
-        cls._clock = clock
-        return cls
-
-    @classmethod
-    def now(cls, tz: Any = None) -> datetime:  # pyright: ignore[reportIncompatibleMethodOverride]
-        del tz
-        return cls._clock.now()

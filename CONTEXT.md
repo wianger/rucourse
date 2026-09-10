@@ -46,6 +46,17 @@ The academic system's clock, estimated from response `Date` headers. Seats are
 released on it, not on this machine's, so every Round is aimed by it.
 _Avoid_: time offset, drift, skew
 
+**Local clock**:
+This machine's clock. It measures how long something took, drives every wait,
+and is what the screen shows. Never used to aim a Round: that is the Server
+clock's job, and the two differ by however far apart they are.
+_Avoid_: system clock, real time, wall clock
+
+**Stop time**:
+When a run must stop, whatever is still pending. Given on the Local clock,
+because it is the user's evening that is ending, not the academic system's.
+_Avoid_: deadline, until, end time
+
 **Burst**:
 Sending live selection requests immediately at startup, ignoring the Window, to
 prove the pipeline works before the Round that matters. Real requests against a

@@ -10,6 +10,7 @@ from rich.live import Live
 from rich.table import Table
 from rich.text import Text
 
+from .clock import Clock, SystemClock
 from .course import Course
 from .stats import RunStats
 
@@ -35,8 +36,15 @@ class RunDashboard:
     user asked for raw logs with --verbose/--debug.
     """
 
-    def __init__(self, console: Console, *, enabled: bool) -> None:
+    def __init__(
+        self,
+        console: Console,
+        *,
+        enabled: bool,
+        clock: Clock | None = None,
+    ) -> None:
         self.console = console
+        self.clock: Clock = clock or SystemClock()
         self.enabled = enabled and console.is_terminal
         self._live: Live | None = None
         self._frame = 0
@@ -104,7 +112,7 @@ class RunDashboard:
         # Only worth the width once it is big enough to move the window.
         skew = f" · clock {clock_offset:+.1f}s" if abs(clock_offset) >= 0.5 else ""
         if idle_until is not None:
-            remaining = max(0, int((idle_until - datetime.now()).total_seconds()))
+            remaining = max(0, int((idle_until - self.clock.now()).total_seconds()))
             return Text.assemble(
                 (f"{SPINNER_FRAMES[self._frame]} ", "cyan"),
                 ("Idle", "yellow"),

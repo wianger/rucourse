@@ -1,9 +1,53 @@
 from __future__ import annotations
 
+import asyncio
 from collections import deque
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from statistics import median
+from timeit import default_timer as timer
+from typing import Protocol
+
+
+class Clock(Protocol):
+    """Every reading of time a run makes, in one place.
+
+    Nothing in a run calls the standard library's clocks directly. That is not
+    tidiness: a round is aimed at a second, and the only way to prove it lands
+    there is to run whole hours of it under a clock that answers instantly.
+    A module that reaches for ``datetime.now()`` behind this protocol cannot be
+    simulated, and the timing bugs that cost whole nights are exactly the ones
+    that only appear hours in.
+    """
+
+    def now(self) -> datetime:
+        """Local wall-clock time. Never the server's -- see `ServerClock`."""
+        ...
+
+    def monotonic(self) -> float:
+        """Seconds from an arbitrary origin, for measuring an elapsed stretch.
+
+        Immune to the wall clock being corrected underneath a run, which
+        ``now()`` is not.
+        """
+        ...
+
+    async def sleep(self, seconds: float) -> None:
+        """Wait, in whatever passes for time under this clock."""
+        ...
+
+
+class SystemClock:
+    """The real clock: this machine's, in real time."""
+
+    def now(self) -> datetime:
+        return datetime.now()
+
+    def monotonic(self) -> float:
+        return timer()
+
+    async def sleep(self, seconds: float) -> None:
+        await asyncio.sleep(seconds)
 
 
 class ServerClock:
@@ -13,10 +57,24 @@ class ServerClock:
     at a specific second. A local clock that is a second or two off aims the
     whole window at the wrong moment, so every response is used to correct it:
     ``Date`` is on all of them and costs nothing to read.
+
+    It *holds* a `Clock` rather than *being* one. The two are not
+    interchangeable: window aiming is server time, a stop time is local time,
+    and a type that could stand in for either would let them be mixed at
+    precisely the call sites where mixing them is the bug. See ADR-0002.
     """
 
-    def __init__(self, samples: int = 9) -> None:
+    def __init__(self, clock: Clock | None = None, samples: int = 9) -> None:
+        self._clock: Clock = clock or SystemClock()
         self._offsets: deque[float] = deque(maxlen=samples)
+
+    def local_time(self) -> float:
+        """A raw local reading, in epoch seconds, to pair with a ``Date``.
+
+        Wall clock, not monotonic: it is being compared against the server's
+        wall clock, and only this class has any business making that comparison.
+        """
+        return self._clock.now().timestamp()
 
     def observe(
         self,
@@ -54,4 +112,5 @@ class ServerClock:
         return len(self._offsets)
 
     def now(self) -> datetime:
-        return datetime.now() + timedelta(seconds=self.offset)
+        """Server wall-clock time, as best we can estimate it."""
+        return self._clock.now() + timedelta(seconds=self.offset)

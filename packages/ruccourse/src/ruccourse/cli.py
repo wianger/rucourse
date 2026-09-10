@@ -11,7 +11,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from .clock import ServerClock
+from .clock import Clock, ServerClock, SystemClock
 from .collector import collect_courses_async
 from .course import renumber
 from .courses import load_courses, save_courses
@@ -80,10 +80,15 @@ def _run_async(coro: Coroutine[Any, Any, object]) -> None:
         raise typer.Exit(1) from None
 
 
-def _parse_until(value: str | None) -> datetime | None:
-    """Read --until as a clock time today, or a full date and time."""
+def _parse_until(value: str | None, clock: Clock | None = None) -> datetime | None:
+    """Read --until as a clock time today, or a full date and time.
+
+    A stop time is local: `--until 08:00` means eight o'clock here, not on the
+    academic system's clock. See ADR-0002.
+    """
     if value is None:
         return None
+    clock = clock or SystemClock()
     for pattern in ["%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M", "%H:%M"]:
         try:
             parsed = datetime.strptime(value, pattern)
@@ -91,7 +96,7 @@ def _parse_until(value: str | None) -> datetime | None:
             continue
         if pattern != "%H:%M":
             return parsed
-        now = datetime.now()
+        now = clock.now()
         today = now.replace(
             hour=parsed.hour, minute=parsed.minute, second=0, microsecond=0
         )

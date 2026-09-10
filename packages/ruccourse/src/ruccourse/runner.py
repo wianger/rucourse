@@ -3,16 +3,14 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Iterable, Mapping
-from contextlib import suppress
 from datetime import datetime
-from timeit import default_timer as timer
 from typing import Protocol
 
 from rich.console import Console
 from ruclogin import LoginSession, SessionState, check_cookies_detailed
 
 from .client import CourseClient
-from .clock import ServerClock
+from .clock import Clock, ServerClock, SystemClock
 from .course import Course, validate_courses, warn_if_not_current
 from .courses import load_courses, load_headers
 from .outcome import (
@@ -42,7 +40,8 @@ class ClientFactory(Protocol):
         cookies: Mapping[str, str],
         headers: Mapping[str, str],
         settings: CourseSettings,
-        clock: ServerClock,
+        server_clock: ServerClock,
+        clock: Clock,
     ) -> CourseClient: ...
 
 
@@ -60,7 +59,8 @@ class CourseRunner:
         *,
         paths: CoursePaths,
         settings: CourseSettings,
-        clock: ServerClock,
+        clock: Clock,
+        server_clock: ServerClock,
         window: RoundWindow,
         stats: RunStats,
         dashboard: RunDashboard,
@@ -75,7 +75,11 @@ class CourseRunner:
     ) -> None:
         self.paths = paths
         self.settings = settings
+        # Two clocks, never interchangeable: rounds are aimed on the server's,
+        # while the stop time and everything on screen are on this machine's.
+        # See ADR-0002.
         self.clock = clock
+        self.server_clock = server_clock
         self.window = window
         self.stats = stats
         self.dashboard = dashboard
@@ -101,17 +105,19 @@ class CourseRunner:
         settings: CourseSettings | None = None,
         dashboard: RunDashboard | None = None,
         deadline: datetime | None = None,
+        clock: Clock | None = None,
     ) -> CourseRunner:
         """Wire up a runner the ordinary way, for the CLI."""
         paths = paths or CoursePaths.create()
         paths.ensure()
         settings = settings or load_settings(paths)
+        clock = clock or SystemClock()
         # Always a real dashboard; a disabled one renders nothing.
-        dashboard = dashboard or RunDashboard(Console(), enabled=False)
+        dashboard = dashboard or RunDashboard(Console(), enabled=False, clock=clock)
         # Rounds are aimed at a second on the server's clock, not on ours.
-        clock = ServerClock()
-        stats = RunStats()
-        limiter = RateLimiter(settings.requests_per_second)
+        server_clock = ServerClock(clock)
+        stats = RunStats(clock=clock)
+        limiter = RateLimiter(settings.requests_per_second, clock)
         # One Console for everything on screen: a second one would draw its own
         # live region on top of the dashboard.
         login_session = LoginSession(paths=paths.login_paths, console=dashboard.console)
@@ -119,7 +125,8 @@ class CourseRunner:
             paths=paths,
             settings=settings,
             clock=clock,
-            window=RoundWindow(settings, clock),
+            server_clock=server_clock,
+            window=RoundWindow(settings, server_clock, clock),
             stats=stats,
             dashboard=dashboard,
             login_session=login_session,
@@ -224,7 +231,7 @@ class CourseRunner:
         LOGGER.info("Log:    %s", self.paths.log_file)
         cookies = await self.session.cookies()
         stop_signal = asyncio.Event()
-        start = timer()
+        start = self.clock.monotonic()
         self.stats.start_round(courses)
         self.reporter.start_round()
         try:
@@ -234,6 +241,7 @@ class CourseRunner:
                         cookies=cookies,
                         headers=headers,
                         settings=self.settings,
+                        server_clock=self.server_clock,
                         clock=self.clock,
                     ) as client,
                     asyncio.TaskGroup() as task_group,
@@ -255,7 +263,7 @@ class CourseRunner:
             # In the finally block so an interrupted run still reports where it
             # got to -- that is exactly when the user most wants to know.
             self.reporter.summary(
-                timer() - start,
+                self.clock.monotonic() - start,
                 self.selected,
                 [course.name for course in self.pending],
             )
@@ -296,13 +304,13 @@ class CourseRunner:
         stop_signal.set()
 
     def _past_deadline(self) -> bool:
-        return self.deadline is not None and datetime.now() >= self.deadline
+        return self.deadline is not None and self.clock.now() >= self.deadline
 
     def _capped_wait(self, wait_seconds: float) -> float:
         """Never idle past the stop time -- `--until 08:00` means 08:00."""
         if self.deadline is None:
             return wait_seconds
-        left = (self.deadline - datetime.now()).total_seconds()
+        left = (self.deadline - self.clock.now()).total_seconds()
         return min(wait_seconds, max(left, 0.0))
 
     async def _idle_until_next_round(
@@ -365,18 +373,19 @@ class CourseRunner:
         since_report = 0.0
         while not stop_signal.is_set():
             # Wake early when the run ends instead of sleeping out the interval.
-            with suppress(TimeoutError):
-                await asyncio.wait_for(stop_signal.wait(), timeout=tick)
+            # The wait goes through the clock rather than `asyncio.wait_for`,
+            # whose timeout is real time even when nothing else in the run is.
+            await self._sleep_or_stop(tick, stop_signal)
             if stop_signal.is_set():
                 return
             course_list = list(courses)
             self.dashboard.update(
                 stats=self.stats,
                 courses=course_list,
-                elapsed=timer() - started_at,
+                elapsed=self.clock.monotonic() - started_at,
                 rate=self.limiter.rate,
                 idle_until=self.window.idle_until,
-                clock_offset=self.clock.offset,
+                clock_offset=self.server_clock.offset,
             )
             since_report += tick
             if since_report < self.settings.log_interval_seconds or self.idle:
@@ -387,9 +396,27 @@ class CourseRunner:
             self.reporter.report(len(course_list))
 
     def _window_applies(self, *, burst: bool, started_at: float) -> bool:
-        return not (burst and timer() - started_at < self.settings.burst_seconds)
+        elapsed = self.clock.monotonic() - started_at
+        return not (burst and elapsed < self.settings.burst_seconds)
+
+    async def _sleep_or_stop(self, seconds: float, stop_signal: asyncio.Event) -> None:
+        """Wait out *seconds* on the clock, or return early once stopped."""
+        sleeping = asyncio.create_task(self.clock.sleep(seconds))
+        stopping = asyncio.create_task(stop_signal.wait())
+        try:
+            await asyncio.wait(
+                {sleeping, stopping},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+        finally:
+            for task in (sleeping, stopping):
+                task.cancel()
 
     async def _warm_up(self, client: CourseClient) -> None:
-        started = timer()
+        started = self.clock.monotonic()
         opened = await client.warm_up()
-        LOGGER.debug("Warmed %s connection(s) in %.2fs", opened, timer() - started)
+        LOGGER.debug(
+            "Warmed %s connection(s) in %.2fs",
+            opened,
+            self.clock.monotonic() - started,
+        )

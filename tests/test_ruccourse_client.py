@@ -86,16 +86,16 @@ async def test_responses_feed_the_server_clock(httpx_mock: HTTPXMock) -> None:
         json={"errorCode": "success"},
         headers={"Date": "Mon, 27 Jul 2026 08:00:00 GMT"},
     )
-    clock = ServerClock()
+    server_clock = ServerClock()
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},
         settings=CourseSettings(),
-        clock=clock,
+        server_clock=server_clock,
     ) as client:
         await client.select("Test Course", {"ktmc_name": "Test Course"})
 
-    assert clock.samples == 1
+    assert server_clock.samples == 1
 
 
 async def test_a_connect_timeout_is_not_retried(httpx_mock: HTTPXMock) -> None:

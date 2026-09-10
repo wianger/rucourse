@@ -13,7 +13,7 @@ from cookie_checks import always_invalid, unreachable
 from rich.console import Console
 from ruccourse import runner as runner_module
 from ruccourse.client import CourseClient
-from ruccourse.clock import ServerClock
+from ruccourse.clock import ServerClock, SystemClock
 from ruccourse.course import Course
 from ruccourse.outcome import REJECT_ERROR_CODES, classify_result
 from ruccourse.pacing import RateController, RateLimiter
@@ -326,7 +326,8 @@ def test_a_runner_can_be_built_from_fakes_without_reaching_in(
     settings = CourseSettings(silent=True)
     paths = CoursePaths.create(tmp_path)
     paths.ensure()
-    clock = ServerClock()
+    clock = SystemClock()
+    server_clock = ServerClock(clock)
     player = StubPlayer()
     login_session = StubLoginSession({"SESSION": "x"})
     stats = RunStats()
@@ -336,7 +337,8 @@ def test_a_runner_can_be_built_from_fakes_without_reaching_in(
         paths=paths,
         settings=settings,
         clock=clock,
-        window=RoundWindow(settings, clock),
+        server_clock=server_clock,
+        window=RoundWindow(settings, server_clock, clock),
         stats=stats,
         dashboard=dashboard,
         login_session=cast(Any, login_session),
