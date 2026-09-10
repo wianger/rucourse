@@ -4,6 +4,22 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ## Unreleased
 
+### Fixed
+
+- **An expired session no longer ends the night in silence.** The single
+  sign-on always wants a person, so a mid-run sign-in cannot succeed with
+  nobody at the keyboard -- and the old behaviour was to log the failure and
+  retry every ten seconds until morning. Measured on a simulated two-hour
+  night whose session died halfway: eighteen of the eighteen remaining rounds
+  sent nothing, across eighteen sign-in attempts totalling ninety minutes,
+  while the run looked perfectly healthy. It now stops, sounds the chime and
+  says to sign in again. A run that cannot win anything is worth less than one
+  that says so.
+- **A sign-in is never started when it cannot finish before the window opens.**
+  The wait between rounds reserved twenty seconds for a session check; a
+  sign-in blocks for five minutes, longer than a whole round, and used to run
+  straight through the window it was meant to protect.
+
 ### Added
 
 - **A run now says what the academic system actually told it**, per course, at

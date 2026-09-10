@@ -12,6 +12,18 @@ LOGGER = logging.getLogger("ruccourse")
 
 DOMAIN = "jw"
 
+# What `ruclogin` waits for a sign-in before giving up, when it will not say.
+DEFAULT_REAUTHENTICATION_SECONDS = 300.0
+
+
+class SessionLostError(RuntimeError):
+    """The session is gone and cannot be restored from where the run stands.
+
+    Raised rather than logged, because there is nothing useful left for a run
+    to do: every request from here on is refused, and a run that carries on
+    looks healthy until morning while sending nothing that can succeed.
+    """
+
 
 class SessionKeeper:
     """Keeps a usable session in the client's hands for the length of a run.
@@ -33,12 +45,35 @@ class SessionKeeper:
         self.settings = settings
         self.dashboard = dashboard
 
+    @property
+    def reauthentication_seconds(self) -> float:
+        """How long signing in may block for.
+
+        The single sign-on always wants a person -- a captcha, a code -- so a
+        mid-run sign-in is not a network round trip that can be waited out. It
+        is a five-minute hole, which is longer than a whole round.
+        """
+        settings = self.login_session.settings
+        if settings is None:
+            return DEFAULT_REAUTHENTICATION_SECONDS
+        return float(settings.login_timeout_seconds)
+
     async def cookies(self) -> dict[str, str]:
         """The session to start the run with, signing in if there is none."""
         return await self.login_session.get_cookies(cache=True, domain=DOMAIN)
 
-    async def refresh(self, client: CourseClient) -> None:
-        """Re-check the session between rounds, and renew it if it has expired."""
+    async def refresh(
+        self,
+        client: CourseClient,
+        *,
+        may_reauthenticate: bool = True,
+    ) -> None:
+        """Re-check the session between rounds, and renew it if it has expired.
+
+        Pass ``may_reauthenticate=False`` when there is no longer room before
+        the window for a sign-in. It is not a thing that can be squeezed in:
+        it needs a person, and it blocks for as long as it takes them.
+        """
         cookies = await self.login_session.get_cookies(cache=True, domain=DOMAIN)
         check = await check_cookies_detailed(
             cookies,
@@ -51,6 +86,13 @@ class SessionKeeper:
             # check is only seconds away, so keep the cookies and carry on.
             LOGGER.warning("Session check did not complete; keeping the session.")
         elif check.state is SessionState.EXPIRED:
+            if not may_reauthenticate:
+                msg = (
+                    "The session expired with no room to sign in again before "
+                    "the round opens. Sign in with `ruclogin login` and start "
+                    "the run again."
+                )
+                raise SessionLostError(msg)
             LOGGER.warning("Cookies expired; re-authenticating.")
             try:
                 # The sign-in prompt and the live table fight over the terminal,
@@ -60,12 +102,16 @@ class SessionKeeper:
                         cache=False, domain=DOMAIN
                     )
             except (TimeoutError, RuntimeError, OSError) as exc:
-                # Nobody was at the keyboard to finish the sign-in, or the
-                # browser would not start. Losing the whole run over that is
-                # worse than carrying on: the next check is seconds away, and
-                # an unattended run is exactly when this happens.
-                LOGGER.warning("Re-authentication failed (%s); still trying.", exc)
-                return
+                # Nobody was at the keyboard. This used to be logged and
+                # stepped over, which meant retrying every ten seconds for the
+                # rest of the night -- eighteen rounds of a two-hour run, every
+                # one of them silent, while the run looked perfectly healthy.
+                msg = (
+                    "The session expired and signing in again did not finish "
+                    f"({exc}). Sign in with `ruclogin login` and start the run "
+                    "again."
+                )
+                raise SessionLostError(msg) from exc
         # The client must be handed the fresh cookies, or re-authenticating is
         # a no-op.
         client.update_cookies(cookies)

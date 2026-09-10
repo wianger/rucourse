@@ -23,7 +23,7 @@ from .paths import CoursePaths
 from .player import Player
 from .reporting import RunReporter
 from .round import CourseSelector, Round
-from .session import SessionKeeper
+from .session import SessionKeeper, SessionLostError
 from .settings import CourseSettings, load_settings
 from .stats import RunStats
 from .ui import RunDashboard
@@ -228,14 +228,22 @@ class CourseRunner:
                     # server's clock is a guess -- which is exactly the state
                     # the first idle would otherwise do its reserving in.
                     await self.interlude.warm_up(client)
-                    await self._request_loop(
-                        client,
-                        courses,
-                        burst=burst,
-                        started_at=start,
-                        stop_signal=stop_signal,
-                    )
-                    stop_signal.set()
+                    try:
+                        await self._request_loop(
+                            client,
+                            courses,
+                            burst=burst,
+                            started_at=start,
+                            stop_signal=stop_signal,
+                        )
+                    except SessionLostError as exc:
+                        # Ending the run is the point. Carrying on with a dead
+                        # session sends nothing that can succeed, for hours,
+                        # while looking exactly like a run that is working.
+                        self.reporter.alarm(str(exc))
+                        raise
+                    finally:
+                        stop_signal.set()
         finally:
             stop_signal.set()
             # In the finally block so an interrupted run still reports where it

@@ -44,9 +44,17 @@ class CountingSession:
         self.clock = clock
         self.seconds = seconds
         self.refreshes = 0
+        self.allowed_to_sign_in: list[bool] = []
 
-    async def refresh(self, _client: object) -> None:
+    @property
+    def reauthentication_seconds(self) -> float:
+        return 300.0
+
+    async def refresh(
+        self, _client: object, *, may_reauthenticate: bool = True
+    ) -> None:
         self.refreshes += 1
+        self.allowed_to_sign_in.append(may_reauthenticate)
         self.clock.advance(self.seconds)
 
 
@@ -207,3 +215,20 @@ async def test_a_wait_too_short_for_a_warm_up_does_not_start_one() -> None:
 
     assert client.warmed_at == []
     assert 3 <= clock.elapsed <= 4
+
+
+async def test_the_tail_of_the_wait_forbids_a_sign_in() -> None:
+    """Right before the window there is no longer room for one, and it is the
+    Interlude that knows that -- the session only knows whether one is needed."""
+    interlude, clock, client, session = _interlude(
+        cookies_check_interval_seconds=10,
+        cookies_check_timeout_seconds=10,
+        connection_warmup_seconds=0,
+    )
+
+    await _count_down(interlude, clock, client, 600)
+
+    assert session.refreshes > 1
+    # Early on there is room for a five-minute sign-in; by the end there is not.
+    assert session.allowed_to_sign_in[0] is True
+    assert session.allowed_to_sign_in[-1] is False

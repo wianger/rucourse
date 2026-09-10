@@ -152,6 +152,14 @@ class Interlude:
                     await self.clock.sleep(remaining - (0.0 if warmed else warmup_at))
                     continue
                 await self.clock.sleep(self.settings.cookies_check_interval_seconds)
-                await self.session.refresh(client)
+                # Whether there is still room to sign in, if it turns out to be
+                # needed. A sign-in is not a round trip that can be squeezed in
+                # before the window: the single sign-on wants a person, and it
+                # blocks for as long as that takes -- longer than a whole round.
+                left = (deadline - self.server_clock.now()).total_seconds()
+                await self.session.refresh(
+                    client,
+                    may_reauthenticate=left > self.session.reauthentication_seconds,
+                )
         finally:
             self.idle_until = None

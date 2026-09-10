@@ -52,11 +52,17 @@ def clock() -> FakeClock:
 class QuietSession:
     """The session has its own tests; here it must not touch the network."""
 
+    @property
+    def reauthentication_seconds(self) -> float:
+        return 300.0
+
     async def cookies(self) -> dict[str, str]:
         return {"SESSION": "s"}
 
-    async def refresh(self, _client: object) -> None:
-        return None
+    async def refresh(
+        self, _client: object, *, may_reauthenticate: bool = True
+    ) -> None:
+        del may_reauthenticate
 
 
 def _runner(tmp_path: Any, clock: FakeClock, **overrides: Any) -> CourseRunner:

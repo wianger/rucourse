@@ -127,6 +127,12 @@ The authenticated cookies that let a selection request be made. Acquired by
 signing in through the real single sign-on page, then reused until it expires.
 _Avoid_: login, credentials, auth
 
+**Session loss**:
+A Session that has expired and cannot be restored where the run stands, because
+signing in needs a person and there is none. Ends the run: every request after
+it is refused, and a run that continues looks identical to one that is working.
+_Avoid_: logout, timeout, auth failure
+
 **Semester code**:
 The academic system's identifier for a term, such as `2023-2024-1`. Every Course
 in a list must share one.

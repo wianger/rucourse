@@ -17,6 +17,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import cast
 
 import pytest
 from hypothesis import (
@@ -31,6 +32,7 @@ from hypothesis import (
 )
 from ruccourse.outcome import Outcome
 from ruccourse.paths import CoursePaths
+from ruccourse.session import SessionLostError
 from ruccourse.settings import CourseSettings
 from ruccourse.simulation import (
     AcademicSystem,
@@ -417,3 +419,43 @@ async def test_requests_are_shared_by_preference_position(
             f"position {position} got {count} requests, expected about "
             f"{expected:.1f} at weight {weight}"
         )
+
+
+@PROPERTY
+@given(scenario=scenarios(course_names=("wanted",)))
+async def test_a_session_nobody_can_restore_stops_the_run(
+    scenario: Scenario,
+    tmp_path: Path,
+) -> None:
+    """A run that cannot win must stop, not go quiet.
+
+    Measured before this was fixed: with the session dead halfway through a
+    two-hour night and nobody at the keyboard, eighteen of the eighteen
+    remaining rounds sent nothing at all, while the run went on retrying the
+    sign-in every ten seconds and looking perfectly healthy.
+    """
+    died_at = scenario.for_seconds / 3
+    scenario.session = SimulatedSession(
+        scenario.clock,
+        check_seconds=0.4,
+        expires_after=died_at,
+        reauth_seconds=5.0,
+        recovers=False,
+    )
+
+    with pytest.raises(BaseException) as caught:  # noqa: PT011
+        await _run(scenario, tmp_path)
+
+    assert _contains_session_loss(caught.value), caught.value
+    # And it stopped there, rather than running out the night in silence.
+    assert scenario.clock.monotonic() < scenario.for_seconds
+
+
+def _contains_session_loss(error: BaseException) -> bool:
+    """A TaskGroup wraps whatever the run raised, so look inside."""
+    if isinstance(error, SessionLostError):
+        return True
+    if isinstance(error, BaseExceptionGroup):
+        group = cast(BaseExceptionGroup[BaseException], error)
+        return any(_contains_session_loss(nested) for nested in group.exceptions)
+    return False

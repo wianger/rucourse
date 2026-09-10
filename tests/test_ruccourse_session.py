@@ -7,7 +7,7 @@ from cookie_checks import always_invalid, always_valid, unreachable
 from rich.console import Console
 from ruccourse import session as session_module
 from ruccourse.client import CourseClient
-from ruccourse.session import SessionKeeper
+from ruccourse.session import SessionKeeper, SessionLostError
 from ruccourse.settings import CourseSettings
 from ruccourse.ui import RunDashboard
 from test_ruccourse_runner import (  # type: ignore[import-untyped]
@@ -68,10 +68,17 @@ async def test_refresh_cookies_keeps_the_session_when_the_check_times_out(
     assert client.cookies == {"SESSION": "fresh", "token": "fresh"}
 
 
-async def test_a_failed_relogin_does_not_end_the_run(
+async def test_a_failed_relogin_ends_the_run(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Nobody is at the keyboard at 3am; losing the whole run is the worse loss."""
+    """It used to carry on, on the grounds that losing the run was the worse loss.
+
+    Measured, that reasoning was backwards. With the session dead halfway
+    through a two-hour night and nobody at the keyboard, carrying on did not
+    preserve the run: eighteen of the eighteen remaining rounds sent nothing,
+    while it retried the sign-in every ten seconds and looked healthy. A run
+    that cannot win anything is worth less than one that says so.
+    """
     monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
 
     class RefusingSession(StubLoginSession):
@@ -80,7 +87,26 @@ async def test_a_failed_relogin_does_not_end_the_run(
                 raise TimeoutError("nobody signed in")
             return dict(self.cookies)
 
-    # Must not raise: the next check is seconds away.
-    await _keeper(RefusingSession({"SESSION": "s"})).refresh(
-        cast(CourseClient, StubClient())
-    )
+    with pytest.raises(SessionLostError, match="ruclogin login"):
+        await _keeper(RefusingSession({"SESSION": "s"})).refresh(
+            cast(CourseClient, StubClient())
+        )
+
+
+async def test_a_sign_in_is_not_attempted_when_it_cannot_fit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Signing in needs a person and blocks for as long as they take.
+
+    That is longer than a whole round, so it is not something to start with
+    seconds left before the window -- it would run straight through it.
+    """
+    monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
+    login = StubLoginSession({"SESSION": "s"})
+
+    with pytest.raises(SessionLostError, match="no room"):
+        await _keeper(login).refresh(
+            cast(CourseClient, StubClient()), may_reauthenticate=False
+        )
+
+    assert login.forced_relogin is False

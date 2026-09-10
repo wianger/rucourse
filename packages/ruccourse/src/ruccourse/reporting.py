@@ -93,6 +93,16 @@ class RunReporter:
             self.selected.append(result.course_name)
             self.player.play()
 
+    def alarm(self, message: str) -> None:
+        """Something has gone wrong that needs a person.
+
+        The chime, not just a log line: the whole point of an unattended run is
+        that nobody is reading the terminal, and a run that has stopped winning
+        is exactly as quiet as one that is working.
+        """
+        LOGGER.error(message)
+        self.player.play()
+
     def report(self, course_count: int) -> None:
         reqs, true_reqs, unproductive_ratio, worst_reqs = self.stats.rates()
         threshold = (

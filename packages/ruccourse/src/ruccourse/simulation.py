@@ -26,6 +26,7 @@ from .outcome import (
 )
 from .paths import CoursePaths
 from .runner import CourseRunner
+from .session import SessionLostError
 from .settings import CourseSettings
 
 # An arbitrary but fixed wall-clock origin. Simulated runs must not drift with
@@ -355,26 +356,40 @@ class SimulatedSession:
         check_seconds: float = 0.4,
         expires_after: float | None = None,
         reauth_seconds: float = 20.0,
+        recovers: bool = True,
     ) -> None:
         self.clock = clock
         self.check_seconds = check_seconds
         self.expires_after = expires_after
         self.reauth_seconds = reauth_seconds
+        # Whether anyone is awake to finish the sign-in. False is the
+        # unattended case, and the one that used to cost the whole night.
+        self.recovers = recovers
         self.checks: list[tuple[float, float]] = []
         self.reauths: list[tuple[float, float]] = []
         self._renewed = False
 
+    @property
+    def reauthentication_seconds(self) -> float:
+        return self.reauth_seconds
+
     async def cookies(self) -> dict[str, str]:
         return {"SESSION": "simulated"}
 
-    async def refresh(self, client: Any) -> None:
+    async def refresh(self, client: Any, *, may_reauthenticate: bool = True) -> None:
         started = self.clock.monotonic()
         await self.clock.sleep(self.check_seconds)
         self.checks.append((started, self.clock.monotonic()))
         if self._expired(started):
+            if not may_reauthenticate:
+                msg = "no room to sign in again before the round opens"
+                raise SessionLostError(msg)
             renewing = self.clock.monotonic()
             await self.clock.sleep(self.reauth_seconds)
             self.reauths.append((renewing, self.clock.monotonic()))
+            if not self.recovers:
+                msg = "nobody finished the sign-in"
+                raise SessionLostError(msg)
             self._renewed = True
         client.update_cookies(await self.cookies())
 
