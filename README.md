@@ -63,7 +63,8 @@ them and a demonstration pair before that. It sends nothing.
 ## Commands
 
 ```bash
-uv run ruclogin login       # interactive sign-in, saves storage_state
+uv run ruclogin credentials # store username/password for automatic sign-in
+uv run ruclogin login       # sign in, automatically where it can
 uv run ruclogin check       # verify the saved session (read-only)
 uv run ruclogin paths       # where everything lives
 uv run ruclogin reset       # delete session state and credentials
@@ -77,6 +78,29 @@ uv run ruccourse run --simulate   # rehearse a night against a fake system
 uv run ruccourse paths
 uv run ruccourse config list
 ```
+
+### Signing in
+
+`ruclogin login` tries to sign in on its own: it reads the captcha with
+`ddddocr` and submits the form. Store your credentials first, or there is
+nothing for it to submit:
+
+```bash
+uv run ruclogin credentials
+```
+
+The password goes to your system keyring. It is only written to the config file
+if you pass `--allow-plaintext-password`.
+
+When automatic sign-in cannot get there — an unreadable captcha, a second
+factor, anything the page refuses for a reason it does not attribute to the
+captcha — the browser is already open and waiting, exactly as it was before.
+
+It submits at most **three** guesses. Reading the captcha and asking for a fresh
+one are free, so a misread is thrown away rather than sent; submitting is the
+only thing counted against an account, and a refusal is retried only when the
+page says the captcha was the problem. A wrong password is never submitted
+twice. See ADR-0004.
 
 ### The pre-flight
 

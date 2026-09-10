@@ -22,6 +22,16 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Added
 
+- **Signing in no longer needs a person.** `ruclogin` reads the sign-on captcha
+  with `ddddocr` and submits the form itself, falling back to the browser when
+  it cannot -- which is what the original tool this replaces has always done,
+  and what the rewrite had dropped. Without it a run is bounded by the life of
+  a session, measured at well under two hours. See ADR-0004.
+- **`ruclogin credentials`** stores the username and password automatic sign-in
+  uses. The password goes to the system keyring, and only reaches the config
+  file if you pass `--allow-plaintext-password`. Nothing reached
+  `update_username_and_password` before this: the function existed with no way
+  to call it.
 - **A run now says what the academic system actually told it**, per course, at
   the end: `强化学习01班: 40 requests -- 38 no seats, 1 refused, 1 undelivered`.
   "Still unselected" alone could not distinguish a full course from a refused
