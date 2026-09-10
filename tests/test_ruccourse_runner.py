@@ -287,11 +287,11 @@ def test_report_stays_quiet_while_the_rates_are_still_warming_up(
 ) -> None:
     """Early in a round the replies have not landed, so the rate always reads low."""
     runner = _runner(tmp_path, requests_per_second=2)
-    runner.stats.reset_interval(_courses(1))
+    runner.stats.start_round(_courses(1))
     # Ten seconds in with two replies: well under the throughput threshold.
-    runner.stats.started_at = timer() - 10
-    runner.stats.interval_requests = 2
-    runner.stats.course_info[0].total = 2
+    runner.stats.current_round.started_at = timer() - 10
+    runner.stats.current_round.requests = 2
+    runner.stats.current_round.course_info[0].total = 2
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         runner._report(1)  # pyright: ignore[reportPrivateUsage]
@@ -304,12 +304,12 @@ def test_report_warns_once_requests_are_actually_rejected(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     runner = _runner(tmp_path, requests_per_second=2)
-    runner.stats.reset_interval(_courses(1))
-    runner.stats.started_at = timer() - 10
-    runner.stats.interval_requests = 2
-    runner.stats.interval_unproductive = 2
-    runner.stats.course_info[0].total = 2
-    runner.stats.course_info[0].unproductive = 2
+    runner.stats.start_round(_courses(1))
+    runner.stats.current_round.started_at = timer() - 10
+    runner.stats.current_round.requests = 2
+    runner.stats.current_round.unproductive = 2
+    runner.stats.current_round.course_info[0].total = 2
+    runner.stats.current_round.course_info[0].unproductive = 2
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         runner._report(1)  # pyright: ignore[reportPrivateUsage]
@@ -323,12 +323,12 @@ def test_report_warns_once_per_round_not_once_per_interval(
 ) -> None:
     """The same line every two seconds is fifteen copies of one fact."""
     runner = _runner(tmp_path, requests_per_second=2)
-    runner.stats.reset_interval(_courses(1))
-    runner.stats.started_at = timer() - 10
-    runner.stats.interval_requests = 2
-    runner.stats.interval_unproductive = 2
-    runner.stats.course_info[0].total = 2
-    runner.stats.course_info[0].unproductive = 2
+    runner.stats.start_round(_courses(1))
+    runner.stats.current_round.started_at = timer() - 10
+    runner.stats.current_round.requests = 2
+    runner.stats.current_round.unproductive = 2
+    runner.stats.current_round.course_info[0].total = 2
+    runner.stats.current_round.course_info[0].unproductive = 2
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         for _ in range(5):
@@ -343,13 +343,13 @@ def test_report_names_the_network_when_requests_never_arrived(
 ) -> None:
     """Saying "rejected" would send the user tuning the wrong knob."""
     runner = _runner(tmp_path, requests_per_second=2)
-    runner.stats.reset_interval(_courses(1))
-    runner.stats.started_at = timer() - 10
-    runner.stats.interval_requests = 4
-    runner.stats.interval_unproductive = 4
-    runner.stats.interval_undelivered = 3
-    runner.stats.course_info[0].total = 4
-    runner.stats.course_info[0].unproductive = 4
+    runner.stats.start_round(_courses(1))
+    runner.stats.current_round.started_at = timer() - 10
+    runner.stats.current_round.requests = 4
+    runner.stats.current_round.unproductive = 4
+    runner.stats.current_round.undelivered = 3
+    runner.stats.current_round.course_info[0].total = 4
+    runner.stats.current_round.course_info[0].unproductive = 4
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         runner._report(1)  # pyright: ignore[reportPrivateUsage]
@@ -399,7 +399,7 @@ def test_dynamic_rate_never_exceeds_hard_limit(tmp_path: Path) -> None:
         request_speed_hard_limit=5.2,
         enabled_dynamic_requests=True,
     )
-    runner.stats.interval_requests = 100
+    runner.stats.current_round.requests = 100
     for _ in range(20):
         runner._maybe_adjust_rate(0.0)  # pyright: ignore[reportPrivateUsage]
     assert runner.limiter.rate <= 5.2

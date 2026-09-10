@@ -159,7 +159,7 @@ class CourseRunner:
         cookies = await self.login_session.get_cookies(cache=True, domain="jw")
         stop_signal = asyncio.Event()
         start = timer()
-        self.stats.reset_interval(courses)
+        self.stats.start_round(courses)
         self._warned_this_round = False
         try:
             with self.dashboard:
@@ -193,7 +193,7 @@ class CourseRunner:
     def _log_summary(self, elapsed: float) -> None:
         LOGGER.info(
             "Stopped after %s requests in %s",
-            self.stats.total_requests,
+            self.stats.totals.total_requests,
             format_duration(elapsed),
         )
         if self.selected:
@@ -270,7 +270,7 @@ class CourseRunner:
                 )
             finally:
                 self.idle = False
-        self.stats.reset_interval(courses)
+        self.stats.start_round(courses)
         self._warned_this_round = False
 
     def _warn_about_new_error_code(self, result: SelectionResult) -> None:
@@ -361,14 +361,14 @@ class CourseRunner:
         # rate always reads low -- warning on that alone cried wolf every round.
         # Once per round, too: the same line every two seconds is fifteen
         # copies of one fact.
-        if worst_reqs < threshold and self.stats.interval_unproductive:
+        if worst_reqs < threshold and self.stats.current_round.unproductive:
             self._warn_about_losses(unproductive_ratio, true_reqs, worst_reqs)
         if not self.dashboard.enabled:
             LOGGER.info(
                 "sent %.2f req/s, accepted %.2f req/s, %s total",
                 reqs,
                 true_reqs,
-                self.stats.total_requests,
+                self.stats.totals.total_requests,
             )
         self._maybe_adjust_rate(true_reqs)
 
@@ -381,8 +381,8 @@ class CourseRunner:
         if self._warned_this_round:
             return
         self._warned_this_round = True
-        undelivered = self.stats.interval_undelivered
-        if undelivered * 2 >= self.stats.interval_unproductive:
+        undelivered = self.stats.current_round.undelivered
+        if undelivered * 2 >= self.stats.current_round.unproductive:
             # Most of the losses never reached the academic system, so this is
             # a network problem here. Saying "rejected" would send the user
             # tuning requests_per_second, which is not what is wrong.
@@ -390,7 +390,7 @@ class CourseRunner:
                 "%s of %s requests never reached the server; the connection is "
                 "the limit, not the server. Accepted %.2f req/s.",
                 undelivered,
-                self.stats.interval_requests,
+                self.stats.current_round.requests,
                 true_reqs,
             )
             return
@@ -405,7 +405,7 @@ class CourseRunner:
     def _maybe_adjust_rate(self, true_reqs: float) -> None:
         if (
             not self.settings.enabled_dynamic_requests
-            or self.stats.interval_requests < 5
+            or self.stats.current_round.requests < 5
         ):
             return
         target = self.settings.requests_per_second

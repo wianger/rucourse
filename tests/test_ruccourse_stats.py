@@ -1,6 +1,6 @@
 from ruccourse.course import Course
 from ruccourse.outcome import classify_result
-from ruccourse.stats import RunStats
+from ruccourse.stats import RunStats, RunTotals
 
 
 def _course(name: str = "Test Course", position: int = 0) -> Course:
@@ -9,7 +9,7 @@ def _course(name: str = "Test Course", position: int = 0) -> Course:
 
 def _started(*courses: Course) -> RunStats:
     stats = RunStats()
-    stats.reset_interval(courses)
+    stats.start_round(courses)
     return stats
 
 
@@ -24,8 +24,8 @@ def test_undelivered_losses_are_counted_separately() -> None:
         course, classify_result(course.name, {"errorCode": "服务器繁忙，请稍后再试！"})
     )
 
-    assert stats.interval_unproductive == 2
-    assert stats.interval_undelivered == 1
+    assert stats.current_round.unproductive == 2
+    assert stats.current_round.undelivered == 1
 
 
 def test_a_late_reply_cannot_relabel_a_course_that_was_won() -> None:
@@ -41,7 +41,7 @@ def test_a_late_reply_cannot_relabel_a_course_that_was_won() -> None:
         classify_result(course.name, {"errorCode": "transport_error:ReadTimeout"}),
     )
 
-    assert stats.last_status[course.position] == "selected"
+    assert stats.totals.last_status[course.position] == "selected"
 
 
 def test_late_replies_for_a_resolved_course_are_ignored() -> None:
@@ -51,11 +51,11 @@ def test_late_replies_for_a_resolved_course_are_ignored() -> None:
     # A request already in flight when the course was secured comes back late.
     stats.record(course, classify_result(course.name, {"errorCode": "server busy"}))
 
-    assert course.position not in stats.course_info
-    assert stats.total_requests == 2
+    assert course.position not in stats.current_round.course_info
+    assert stats.totals.total_requests == 2
     # The late reply must not pad the denominator of the interval rates: only
     # the request that resolved the course counts towards them.
-    assert stats.interval_requests == 1
+    assert stats.current_round.requests == 1
     assert stats.rates()[2] == 0.0
 
 
@@ -75,9 +75,42 @@ def test_two_sections_sharing_a_name_are_counted_apart() -> None:
         second, classify_result(second.name, {"errorCode": "eywxt.save.stuLimit.error"})
     )
 
-    assert stats.resolved == {first.position}
-    assert stats.last_status[second.position] == "no seats"
-    assert second.position in stats.course_info
-    assert len(stats.course_totals) == 2
+    assert stats.totals.resolved == {first.position}
+    assert stats.totals.last_status[second.position] == "no seats"
+    assert second.position in stats.current_round.course_info
+    assert len(stats.totals.course_totals) == 2
     # Both replies did real work; neither may be written off as a duplicate.
-    assert stats.interval_requests == 2
+    assert stats.current_round.requests == 2
+
+
+def test_a_new_round_forgets_its_counters_but_not_the_run() -> None:
+    """The two lifetimes are the whole point of the split: a round starts clean
+    so the loss warning judges tonight's round, while the run keeps its tally."""
+    course = _course()
+    stats = _started(course)
+    stats.record(course, classify_result(course.name, {"errorCode": "server busy"}))
+
+    stats.start_round([course])
+
+    assert stats.current_round.requests == 0
+    assert stats.current_round.unproductive == 0
+    assert stats.totals.total_requests == 1
+    assert stats.totals.course_totals[course.position].total == 1
+
+
+def test_totals_refuse_a_late_reply_without_being_asked() -> None:
+    """The rule used to depend on the caller checking `resolved` first, in the
+    right order. It belongs to whoever owns the set."""
+    course = _course()
+    totals = RunTotals()
+
+    assert totals.record(course, classify_result(course.name, {"errorCode": "success"}))
+    late = totals.record(
+        course, classify_result(course.name, {"errorCode": "eywxt.save.stuLimit.error"})
+    )
+
+    assert late is False
+    # The request still happened, so the cumulative count keeps it...
+    assert totals.total_requests == 2
+    # ...but it must not relabel a course that was won.
+    assert totals.last_status[course.position] == "selected"

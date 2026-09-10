@@ -109,7 +109,7 @@ class RunDashboard:
                 (f"{SPINNER_FRAMES[self._frame]} ", "cyan"),
                 ("Idle", "yellow"),
                 f" until {idle_until.strftime('%H:%M:%S')} ({remaining}s) · ",
-                f"{stats.total_requests} requests in {format_duration(elapsed)}",
+                f"{stats.totals.total_requests} requests in {format_duration(elapsed)}",
                 skew,
             )
         sent, accepted, _unproductive_ratio, _worst = stats.rates()
@@ -117,7 +117,7 @@ class RunDashboard:
             (f"{SPINNER_FRAMES[self._frame]} ", "cyan"),
             (f"{sent:.1f} req/s", "bold"),
             f" sent · {accepted:.1f} accepted · target {rate:.1f} · ",
-            f"{stats.total_requests} requests in {format_duration(elapsed)}",
+            f"{stats.totals.total_requests} requests in {format_duration(elapsed)}",
             skew,
         )
 
@@ -128,9 +128,9 @@ class RunDashboard:
         table.add_column("Rejected", justify="right")
         table.add_column("Status")
         pending = {course.position for course in courses}
-        for position, counter in stats.course_totals.items():
+        for position, counter in stats.totals.course_totals.items():
             share = counter.unproductive / counter.total if counter.total else 0.0
-            status = stats.last_status.get(position, "")
+            status = stats.totals.last_status.get(position, "")
             table.add_row(
                 counter.name,
                 str(counter.total),
