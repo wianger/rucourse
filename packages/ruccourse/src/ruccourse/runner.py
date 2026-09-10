@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from contextlib import suppress
 from datetime import datetime
 from timeit import default_timer as timer
+from typing import Protocol
 
 from rich.console import Console
 from ruclogin import LoginSession, SessionState, check_cookies_detailed
@@ -32,6 +33,19 @@ from .window import RoundWindow
 LOGGER = logging.getLogger("ruccourse")
 
 
+class ClientFactory(Protocol):
+    """How a run gets the client it sends through."""
+
+    def __call__(
+        self,
+        *,
+        cookies: Mapping[str, str],
+        headers: Mapping[str, str],
+        settings: CourseSettings,
+        clock: ServerClock,
+    ) -> CourseClient: ...
+
+
 class CourseRunner:
     """Runs rounds until the courses, or the time, run out.
 
@@ -56,6 +70,7 @@ class CourseRunner:
         limiter: RateLimiter,
         selector: CourseSelector,
         reporter: RunReporter,
+        client_factory: ClientFactory = CourseClient,
         deadline: datetime | None = None,
     ) -> None:
         self.paths = paths
@@ -70,6 +85,9 @@ class CourseRunner:
         self.limiter = limiter
         self.selector = selector
         self.reporter = reporter
+        # The last collaborator, and the one that makes a whole run testable:
+        # a fake here means a test can drive run() without a network.
+        self.client_factory = client_factory
         self.deadline = deadline
         self.selected: list[str] = []
         self.pending: list[Course] = []
@@ -170,9 +188,7 @@ class CourseRunner:
             )
             raise RuntimeError(msg)
         if check.state is SessionState.EXPIRED:
-            msg = (
-                "The saved session has expired; run `ruclogin login` again."
-            )
+            msg = "The saved session has expired; run `ruclogin login` again."
             raise RuntimeError(msg)
         return check.message or "Session accepted by the academic system."
 
@@ -214,7 +230,7 @@ class CourseRunner:
         try:
             with self.dashboard:
                 async with (
-                    CourseClient(
+                    self.client_factory(
                         cookies=cookies,
                         headers=headers,
                         settings=self.settings,

@@ -378,3 +378,75 @@ class StubPlayer:
 
     def stop(self) -> None:
         return None
+
+
+async def test_a_whole_run_selects_every_course_and_says_so(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The one path nothing could reach before: run() end to end.
+
+    It builds the client itself, so until that became a factory the only way
+    to exercise the startup logging, the TaskGroup, the dashboard lifetime and
+    the closing summary together was to make real network requests.
+    """
+    paths = _write_courses(
+        tmp_path,
+        [
+            {"ktmc_name": "算法", "jczy013id": "2026-2027-1"},
+            {"ktmc_name": "编译", "jczy013id": "2026-2027-1"},
+        ],
+    )
+    client = StubClient(succeed_after=1)
+    runner = _runner_with_client(paths, client, burst_seconds=3600)
+
+    with caplog.at_level("INFO", logger="ruccourse"):
+        await asyncio.wait_for(runner.run(burst=True), timeout=10)
+
+    assert sorted(runner.selected) == sorted(["算法", "编译"])
+    assert runner.pending == []
+    text = caplog.text
+    assert "Target course 1: 算法" in text
+    assert "All courses resolved" in text
+    assert "Selected: " in text
+    assert "Still unselected" not in text
+
+
+def _runner_with_client(
+    paths: CoursePaths, client: object, **overrides: Any
+) -> CourseRunner:
+    settings = CourseSettings(
+        silent=True,
+        requests_per_second=500,
+        request_speed_hard_limit=500,
+        **overrides,
+    )
+    runner = CourseRunner.create(paths=paths, settings=settings)
+    runner.session = cast(Any, _QuietSession())
+
+    def factory(**_kwargs: Any) -> _Reusable:
+        return _Reusable(client)
+
+    runner.client_factory = cast(Any, factory)
+    return runner
+
+
+class _QuietSession:
+    async def cookies(self) -> dict[str, str]:
+        return {"SESSION": "s"}
+
+    async def refresh(self, _client: object) -> None:
+        return None
+
+
+class _Reusable:
+    """Hands the same stub client to the `async with` in run()."""
+
+    def __init__(self, client: object) -> None:
+        self.client = client
+
+    async def __aenter__(self) -> object:
+        return self.client
+
+    async def __aexit__(self, *_exc: object) -> None:
+        return None
