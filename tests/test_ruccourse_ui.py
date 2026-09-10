@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from io import StringIO
 
 from rich.console import Console
-from ruccourse.models import classify_result
+from ruccourse.outcome import classify_result
 from ruccourse.stats import RunStats
 from ruccourse.ui import RunDashboard, format_duration
 

@@ -113,7 +113,7 @@ class RunDashboard:
                 f"{stats.total_requests} requests in {format_duration(elapsed)}",
                 skew,
             )
-        sent, accepted, _reject_ratio, _worst = stats.rates()
+        sent, accepted, _unproductive_ratio, _worst = stats.rates()
         return Text.assemble(
             (f"{SPINNER_FRAMES[self._frame]} ", "cyan"),
             (f"{sent:.1f} req/s", "bold"),
@@ -130,7 +130,7 @@ class RunDashboard:
         table.add_column("Status")
         pending = {course_name(payload) for payload in courses}
         for name, counter in stats.course_totals.items():
-            share = counter.rejected / counter.total if counter.total else 0.0
+            share = counter.unproductive / counter.total if counter.total else 0.0
             status = stats.last_status.get(name, "")
             table.add_row(
                 name,

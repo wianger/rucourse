@@ -8,12 +8,12 @@ from typing import Any, cast
 import httpx
 
 from .clock import ServerClock
-from .models import (
+from .models import filter_headers
+from .outcome import (
     SERVER_ERROR_PREFIX,
     TRANSPORT_ERROR_PREFIX,
     SelectionResult,
     classify_result,
-    filter_headers,
 )
 from .settings import CourseSettings
 

@@ -19,7 +19,7 @@ async def test_course_client_maps_success(httpx_mock: HTTPXMock) -> None:
     ) as client:
         result = await client.select({"ktmc_name": "Test Course"})
     assert result.selected is True
-    assert result.terminal is True
+    assert result.resolved is True
 
 
 async def test_course_client_retries_then_succeeds(httpx_mock: HTTPXMock) -> None:
@@ -47,7 +47,7 @@ async def test_course_client_reports_transport_failure_after_retries(
     ) as client:
         result = await client.select({"ktmc_name": "Test Course"})
     assert result.selected is False
-    assert result.rejected is True
+    assert result.unproductive is True
     assert result.error_code.startswith("transport_error:")
 
 
@@ -110,7 +110,7 @@ async def test_a_connect_timeout_is_not_retried(httpx_mock: HTTPXMock) -> None:
         result = await client.select({"ktmc_name": "Test Course"})
 
     assert len(httpx_mock.get_requests()) == 1
-    assert result.transport is True
+    assert result.undelivered is True
     assert result.status == "network: ConnectTimeout"
 
 
@@ -127,7 +127,7 @@ async def test_an_http_error_is_reported_as_the_server_refusing(
     ) as client:
         result = await client.select({"ktmc_name": "Test Course"})
 
-    assert result.transport is False
+    assert result.undelivered is False
     assert result.status == "HTTP 503"
 
 
@@ -143,7 +143,7 @@ async def test_an_unreadable_body_is_not_a_transport_failure(
     ) as client:
         result = await client.select({"ktmc_name": "Test Course"})
 
-    assert result.transport is False
+    assert result.undelivered is False
     assert result.error_code == "invalid_json"
 
 

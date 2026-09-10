@@ -20,11 +20,12 @@ from .courses import (
     semester_label,
     validate_courses,
 )
-from .models import (
+from .models import course_name
+from .outcome import (
     REJECT_ERROR_CODES,
     SERVER_ERROR_PREFIX,
+    Outcome,
     SelectionResult,
-    course_name,
 )
 from .paths import CoursePaths
 from .player import Player
@@ -62,7 +63,7 @@ class CourseRunner:
         self.paths = paths or CoursePaths.create()
         self.paths.ensure()
         self.settings = settings or load_settings(self.paths)
-        # Purely a dedupe for the "unknown errorCode" warning: the rejection
+        # Purely a dedupe for the "unknown errorCode" warning: the Outcome
         # itself is decided by classify_result, not by this set.
         self.warned_error_codes = set(REJECT_ERROR_CODES)
         self.stats = RunStats()
@@ -353,12 +354,12 @@ class CourseRunner:
 
     def _warn_about_new_error_code(self, result: SelectionResult) -> None:
         """Say something the first time an outcome we do not recognise shows up."""
-        if not result.rejected or result.error_code in self.warned_error_codes:
+        if not result.unproductive or result.error_code in self.warned_error_codes:
             return
-        # A transport failure is our own synthesised code and already reads as
-        # "network: ..." in the table; warning about it as an unrecognised
-        # server response points the finger in the wrong direction.
-        if result.transport:
+        # An undelivered request carries our own synthesised code and already
+        # reads as "network: ..." in the table; warning about it as an
+        # unrecognised server reply points the finger in the wrong direction.
+        if result.outcome is Outcome.UNDELIVERED:
             return
         self.warned_error_codes.add(result.error_code)
         if result.error_code.startswith(SERVER_ERROR_PREFIX):
@@ -367,7 +368,7 @@ class CourseRunner:
             )
             return
         LOGGER.warning(
-            "Unknown errorCode %r; counting it as a server-side rejection. "
+            "Unknown errorCode %r; counting it as unproductive. "
             "Full response: %s",
             result.error_code,
             result.response,
@@ -381,7 +382,7 @@ class CourseRunner:
     ) -> None:
         self.stats.record(result)
         self._warn_about_new_error_code(result)
-        if not result.terminal:
+        if not result.resolved:
             return
         # Several requests for one course can be in flight at once; only the one
         # that actually removes it from the list announces the outcome.
@@ -429,7 +430,7 @@ class CourseRunner:
             self._report(len(course_list))
 
     def _report(self, course_count: int) -> None:
-        reqs, true_reqs, reject_ratio, worst_reqs = self.stats.rates()
+        reqs, true_reqs, unproductive_ratio, worst_reqs = self.stats.rates()
         threshold = (
             self.settings.reject_warning_threshold
             * self.settings.requests_per_second
@@ -440,8 +441,8 @@ class CourseRunner:
         # rate always reads low -- warning on that alone cried wolf every round.
         # Once per round, too: the same line every two seconds is fifteen
         # copies of one fact.
-        if worst_reqs < threshold and self.stats.interval_rejected:
-            self._warn_about_losses(reject_ratio, true_reqs, worst_reqs)
+        if worst_reqs < threshold and self.stats.interval_unproductive:
+            self._warn_about_losses(unproductive_ratio, true_reqs, worst_reqs)
         if not self.dashboard.enabled:
             LOGGER.info(
                 "sent %.2f req/s, accepted %.2f req/s, %s total",
@@ -453,22 +454,22 @@ class CourseRunner:
 
     def _warn_about_losses(
         self,
-        reject_ratio: float,
+        unproductive_ratio: float,
         true_reqs: float,
         worst_reqs: float,
     ) -> None:
         if self._warned_this_round:
             return
         self._warned_this_round = True
-        transport = self.stats.interval_transport
-        if transport * 2 >= self.stats.interval_rejected:
+        undelivered = self.stats.interval_undelivered
+        if undelivered * 2 >= self.stats.interval_unproductive:
             # Most of the losses never reached the academic system, so this is
             # a network problem here. Saying "rejected" would send the user
             # tuning requests_per_second, which is not what is wrong.
             LOGGER.warning(
                 "%s of %s requests never reached the server; the connection is "
                 "the limit, not the server. Accepted %.2f req/s.",
-                transport,
+                undelivered,
                 self.stats.interval_requests,
                 true_reqs,
             )
@@ -476,7 +477,7 @@ class CourseRunner:
         LOGGER.warning(
             "%.1f%% of requests rejected; accepted %.2f req/s, "
             "slowest course %.2f req/s",
-            reject_ratio * 100,
+            unproductive_ratio * 100,
             true_reqs,
             worst_reqs,
         )

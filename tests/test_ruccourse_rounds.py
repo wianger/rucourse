@@ -8,7 +8,7 @@ import pytest
 from ruccourse import runner as runner_module
 from ruccourse import window as window_module
 from ruccourse.client import CourseClient
-from ruccourse.models import classify_result
+from ruccourse.outcome import classify_result
 from ruccourse.paths import CoursePaths
 from ruccourse.runner import CourseRunner
 from ruccourse.settings import CourseSettings

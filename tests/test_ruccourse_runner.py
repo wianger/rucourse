@@ -11,7 +11,8 @@ from typing import Any, cast
 import pytest
 from ruccourse import runner as runner_module
 from ruccourse.client import CourseClient
-from ruccourse.models import classify_result, course_name
+from ruccourse.models import course_name
+from ruccourse.outcome import classify_result
 from ruccourse.paths import CoursePaths
 from ruccourse.runner import CourseRunner, RateLimiter
 from ruccourse.settings import CourseSettings
@@ -363,9 +364,9 @@ def test_report_warns_once_requests_are_actually_rejected(
     runner.stats.reset_interval(["course-0"])
     runner.stats.started_at = timer() - 10
     runner.stats.interval_requests = 2
-    runner.stats.interval_rejected = 2
+    runner.stats.interval_unproductive = 2
     runner.stats.course_info["course-0"].total = 2
-    runner.stats.course_info["course-0"].rejected = 2
+    runner.stats.course_info["course-0"].unproductive = 2
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         runner._report(1)  # pyright: ignore[reportPrivateUsage]
@@ -382,9 +383,9 @@ def test_report_warns_once_per_round_not_once_per_interval(
     runner.stats.reset_interval(["course-0"])
     runner.stats.started_at = timer() - 10
     runner.stats.interval_requests = 2
-    runner.stats.interval_rejected = 2
+    runner.stats.interval_unproductive = 2
     runner.stats.course_info["course-0"].total = 2
-    runner.stats.course_info["course-0"].rejected = 2
+    runner.stats.course_info["course-0"].unproductive = 2
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         for _ in range(5):
@@ -402,10 +403,10 @@ def test_report_names_the_network_when_requests_never_arrived(
     runner.stats.reset_interval(["course-0"])
     runner.stats.started_at = timer() - 10
     runner.stats.interval_requests = 4
-    runner.stats.interval_rejected = 4
-    runner.stats.interval_transport = 3
+    runner.stats.interval_unproductive = 4
+    runner.stats.interval_undelivered = 3
     runner.stats.course_info["course-0"].total = 4
-    runner.stats.course_info["course-0"].rejected = 4
+    runner.stats.course_info["course-0"].unproductive = 4
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         runner._report(1)  # pyright: ignore[reportPrivateUsage]
