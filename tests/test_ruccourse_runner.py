@@ -9,9 +9,7 @@ from timeit import default_timer as timer
 from typing import Any, cast
 
 import pytest
-from cookie_checks import always_invalid, unreachable
 from rich.console import Console
-from ruccourse import runner as runner_module
 from ruccourse.client import CourseClient
 from ruccourse.clock import ServerClock, SystemClock
 from ruccourse.course import Course
@@ -27,7 +25,6 @@ from ruccourse.settings import CourseSettings
 from ruccourse.stats import RunStats
 from ruccourse.ui import RunDashboard
 from ruccourse.window import RoundWindow
-from ruclogin import LoginSession
 
 
 class StubClient:
@@ -282,65 +279,6 @@ def _write_courses(tmp_path: Path, courses: list[dict[str, Any]]) -> CoursePaths
     paths.courses_file.write_text(json.dumps(courses), encoding="utf-8")
     paths.headers_file.write_text(json.dumps({"User-Agent": "ua"}), encoding="utf-8")
     return paths
-
-
-async def test_check_never_opens_a_browser_when_signed_out(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """`check` is a read-only diagnostic; it must not start an interactive login."""
-    paths = _write_courses(tmp_path, [{"ktmc_name": "c", "jczy013id": "2024-2025-1"}])
-    runner = CourseRunner.create(paths=paths, settings=CourseSettings(silent=True))
-
-    async def _explode(*_args: object, **_kwargs: object) -> dict[str, str]:
-        raise AssertionError("interactive_login must not be reached")
-
-    monkeypatch.setattr(LoginSession, "interactive_login", _explode)
-    with pytest.raises(RuntimeError, match="ruclogin login"):
-        await runner.check()
-
-
-async def test_check_blames_the_network_when_it_cannot_reach_the_server(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """ "Sign in again" is the wrong advice when the session was never asked."""
-    paths = _write_courses(tmp_path, [{"ktmc_name": "c", "jczy013id": "2024-2025-1"}])
-    runner = CourseRunner.create(paths=paths, settings=CourseSettings(silent=True))
-    monkeypatch.setattr(
-        runner, "login_session", StubLoginSession({"SESSION": "s", "token": "t"})
-    )
-    monkeypatch.setattr(runner_module, "check_cookies_detailed", unreachable)
-
-    with pytest.raises(RuntimeError, match="Could not reach"):
-        await runner.check()
-
-
-async def test_check_reports_a_rejected_session(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    paths = _write_courses(tmp_path, [{"ktmc_name": "c", "jczy013id": "2024-2025-1"}])
-    runner = CourseRunner.create(paths=paths, settings=CourseSettings(silent=True))
-    monkeypatch.setattr(
-        runner, "login_session", StubLoginSession({"SESSION": "s", "token": "t"})
-    )
-    monkeypatch.setattr(runner_module, "check_cookies_detailed", always_invalid)
-
-    with pytest.raises(RuntimeError, match="ruclogin login"):
-        await runner.check()
-
-
-async def test_check_refuses_a_rate_the_run_would_refuse(tmp_path: Path) -> None:
-    """Finding out at `run` that the rate is illegal is the worst possible time."""
-    paths = _write_courses(tmp_path, [{"ktmc_name": "c", "jczy013id": "2024-2025-1"}])
-    settings = CourseSettings(
-        silent=True, requests_per_second=20, request_speed_hard_limit=10
-    )
-    runner = CourseRunner.create(paths=paths, settings=settings)
-
-    with pytest.raises(ValueError, match="request_speed_hard_limit"):
-        await runner.check()
 
 
 def test_a_runner_can_be_built_from_fakes_without_reaching_in(

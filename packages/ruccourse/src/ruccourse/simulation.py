@@ -483,3 +483,51 @@ async def run_simulation(
         elapsed=clock.monotonic(),
         skew_seconds=system.skew_seconds,
     )
+
+
+# What a stranger sees before they have captured anything of their own. Two
+# courses, so the preference weighting is visible, in a semester the run will
+# not warn about.
+DEMO_COURSE_NAMES = ("Demonstration Course A", "Demonstration Course B")
+
+
+def demo_courses() -> list[Course]:
+    return simulated_courses(DEMO_COURSE_NAMES)
+
+
+def plausible_system(
+    clock: FakeClock,
+    courses: Sequence[Course],
+    *,
+    settings: CourseSettings,
+    seed: int = 0,
+    skew_seconds: float = 1.4,
+) -> AcademicSystem:
+    """An academic system behaving the way it does on a bad night.
+
+    Deliberately unkind: a clock that disagrees with ours, replies that take
+    their time, one request in twenty refused and one in fifty lost. A
+    simulation that showed a perfect night would be a demonstration of nothing.
+
+    The seat appears in the second round, so the wait between rounds is on
+    screen before the thing it was waiting for happens.
+    """
+    server_now = clock.now() + timedelta(seconds=skew_seconds)
+    interval = settings.round_interval_minutes
+    mark = (server_now + timedelta(minutes=interval)).replace(second=0, microsecond=0)
+    mark -= timedelta(minutes=mark.minute % interval)
+    opening = mark - timedelta(seconds=settings.round_lead_seconds)
+    return AcademicSystem(
+        clock,
+        releases=[
+            SeatRelease(
+                courses[0].name,
+                opening + timedelta(seconds=settings.round_window_seconds / 3),
+            )
+        ],
+        skew_seconds=skew_seconds,
+        latency=Latency(0.08, 0.4),
+        busy_ratio=0.05,
+        undelivered_ratio=0.02,
+        seed=seed,
+    )

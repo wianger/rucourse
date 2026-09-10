@@ -11,6 +11,12 @@ from .ui import RunDashboard, format_duration
 
 LOGGER = logging.getLogger("ruccourse")
 
+# Below this many replies in a round, a loss ratio is noise. One refusal in the
+# first tick of a round is not "100% of requests refused", and saying so is how
+# a warning teaches people to ignore warnings. The rate controller draws the
+# same line for the same reason.
+ENOUGH_TO_JUDGE = 5
+
 
 class RunReporter:
     """Everything the run says about itself while it is happening.
@@ -99,7 +105,11 @@ class RunReporter:
         # rate always reads low -- warning on that alone cried wolf every round.
         # Once per round, too: the same line every two seconds is fifteen
         # copies of one fact.
-        if worst_reqs < threshold and self.stats.current_round.unproductive:
+        if (
+            worst_reqs < threshold
+            and self.stats.current_round.unproductive
+            and self.stats.current_round.requests >= ENOUGH_TO_JUDGE
+        ):
             self._warn_about_losses(unproductive_ratio, true_reqs, worst_reqs)
         if not self.dashboard.enabled:
             LOGGER.info(

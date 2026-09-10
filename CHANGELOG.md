@@ -6,6 +6,13 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Fixed
 
+- **A stale course list is now refused rather than warned about.** It passes
+  every other check -- the session is good, the payloads are complete -- and is
+  then refused every request until morning. `--force` covers the other
+  direction, where the calendar is wrong about the term rather than the user.
+- **"100% of requests refused" no longer fires on a round's first reply.** One
+  refusal is not a loss rate; saying so is how a warning teaches people to
+  ignore warnings.
 - **A run's first round was aimed by the local clock, not the server's.**
   Nothing fed the server clock until the first pool warm-up, which happens at
   the *end* of the first wait -- so with a server a few seconds off, the first
@@ -61,6 +68,18 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 - The round-robin between courses skipped one whenever another was removed.
 
 ### Added
+
+- **`ruccourse run --simulate`** — a whole night of rounds against a stand-in
+  for the academic system, in a few seconds. Uses your captured course list
+  when there is one and a demonstration pair when there is not, so it answers
+  both "did this install?" and "would tonight have worked?". Sends nothing,
+  and runs against a throwaway state directory: a rehearsal never touches the
+  real `courses.json`. See ADR-0003.
+- **One pre-flight behind `doctor`, `check` and the start of `run`.** `run`
+  performs it every time and refuses a setup that would waste the night;
+  `--force` overrides. Three code paths that each decided for themselves
+  whether a setup was sound had already disagreed once -- the semester check
+  lived in one of them and not the other.
 
 - `ruccourse courses list/move/remove` -- inspect and reorder the captured list
   without editing JSON by hand. Order is the preference order.

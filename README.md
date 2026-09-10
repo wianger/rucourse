@@ -49,11 +49,16 @@ cd rucource
 uv sync --all-packages
 uv run playwright install chromium
 
-uv run ruclogin login       # sign in manually; session is saved
-uv run ruccourse collect    # click each target course once; payload is captured
-uv run ruccourse check      # verify the saved session and captured payload
+uv run ruclogin login         # sign in manually; session is saved
+uv run ruccourse collect      # click each target course once; payload is captured
+uv run ruccourse run --simulate   # rehearse a night in a few seconds
 uv run ruccourse run --burst
 ```
+
+`--simulate` is the one to try first, and the only one that needs nothing to have
+worked yet: it runs a whole night of rounds against a stand-in for the academic
+system in a few seconds, using your own course list and settings once you have
+them and a demonstration pair before that. It sends nothing.
 
 ## Commands
 
@@ -68,18 +73,47 @@ uv run ruccourse courses    # list / move / remove captured courses
 uv run ruccourse doctor     # offline: what the setup is missing
 uv run ruccourse check      # online: is the saved session still good?
 uv run ruccourse run        # the selection loop (-y skips the confirmation)
+uv run ruccourse run --simulate   # rehearse a night against a fake system
 uv run ruccourse paths
 uv run ruccourse config list
 ```
 
-`doctor` only looks at files and installed packages; `check` makes a request and
-verifies the saved session, that every captured course still carries the fields a
-request needs, and that the course list is for a current semester — a stale
-`courses.json` would otherwise pass a session check and then be refused all night.
+### The pre-flight
+
+`doctor`, `check` and the start of `run` all ask the same object the same
+question: is this setup worth spending a night on? `doctor` answers from files
+alone, `check` and `run` also ask the server.
+
+A run performs it every time and **refuses to start** when the answer is no —
+because the faults that matter here are the ones you would not otherwise learn
+about until morning. Blocking: no saved session, a session the server rejects, an
+empty course list, a course missing the fields a request needs, a list that mixes
+semesters, a list for a semester that is no longer being selected, and a request
+rate above the hard limit. Advisory, and stepped over: no captured headers,
+Playwright not installed, an unwritable log directory, a rate close to the limit.
+
+`--force` starts anyway. It exists for the case where the pre-flight is the thing
+that is wrong — most plausibly the semester calendar.
 
 Both `check` commands are read-only: with no saved session they say so and exit
 non-zero rather than opening a browser. They distinguish "the server said no" from
 "the server did not answer", so a network blip never sends you off to sign in again.
+
+### Rehearsing a night
+
+```bash
+uv run ruccourse run --simulate            # three rounds
+uv run ruccourse run --simulate --until 23:59   # until a chosen time
+```
+
+The simulated academic system is deliberately unkind: its clock is a second or so
+off yours, replies take their time, one request in twenty is refused and one in
+fifty never arrives. A seat is released partway through the second round, so you
+can watch a round win one. Nothing is sent, and the rehearsal runs against a
+throwaway state directory — it never writes to your `courses.json`.
+
+It is a rehearsal, not a forecast. The real system is slower, less predictable,
+and counts what you send.
 
 ### Rounds
 

@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Protocol
 
 from rich.console import Console
-from ruclogin import LoginSession, SessionState, check_cookies_detailed
+from ruclogin import LoginSession
 
 from .client import CourseClient
 from .clock import Clock, ServerClock, SystemClock
@@ -172,48 +172,6 @@ class CourseRunner:
                 "refusing to start."
             )
             raise ValueError(msg)
-
-    async def check(self) -> str:
-        """Preflight everything a run needs, without signing in or requesting."""
-        # Including the settings: a preflight that passes and a run that then
-        # refuses to start is the worst possible time to find out.
-        self.validate_settings()
-        courses = load_courses(self.paths)
-        if not courses:
-            msg = f"Course list is empty: {self.paths.courses_file}"
-            raise ValueError(msg)
-        headers = load_headers(self.paths)
-        if not headers:
-            msg = f"Headers file is empty or malformed: {self.paths.headers_file}"
-            raise ValueError(msg)
-        validate_courses(courses)
-        warn_if_not_current(courses)
-        cookies = await self.login_session.get_cookies(
-            cache=True, domain="jw", interactive=False
-        )
-        if not cookies:
-            msg = (
-                "Not authenticated against the academic system; "
-                "run `ruclogin login` first."
-            )
-            raise RuntimeError(msg)
-        check = await check_cookies_detailed(
-            cookies,
-            "jw",
-            timeout=self.settings.cookies_check_timeout_seconds,
-        )
-        if check.state is SessionState.UNREACHABLE:
-            # Sending the user off to sign in again would be the wrong advice:
-            # the saved session was never given a chance to prove itself.
-            msg = (
-                "Could not reach the academic system to verify the session; "
-                "check the network (or the VPN) and try again."
-            )
-            raise RuntimeError(msg)
-        if check.state is SessionState.EXPIRED:
-            msg = "The saved session has expired; run `ruclogin login` again."
-            raise RuntimeError(msg)
-        return check.message or "Session accepted by the academic system."
 
     async def run(self, *, burst: bool = False) -> None:
         self.validate_settings()

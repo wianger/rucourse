@@ -72,10 +72,10 @@ def test_report_warns_once_requests_are_actually_refused(
     reporter, stats = _reporter(requests_per_second=2)
     stats.start_round(_courses(1))
     stats.current_round.started_at = timer() - 10
-    stats.current_round.requests = 2
-    stats.current_round.unproductive = 2
-    stats.current_round.course_info[0].total = 2
-    stats.current_round.course_info[0].unproductive = 2
+    stats.current_round.requests = 6
+    stats.current_round.unproductive = 6
+    stats.current_round.course_info[0].total = 6
+    stats.current_round.course_info[0].unproductive = 6
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         reporter.report(1)
@@ -90,10 +90,10 @@ def test_report_warns_once_per_round_not_once_per_interval(
     reporter, stats = _reporter(requests_per_second=2)
     stats.start_round(_courses(1))
     stats.current_round.started_at = timer() - 10
-    stats.current_round.requests = 2
-    stats.current_round.unproductive = 2
-    stats.current_round.course_info[0].total = 2
-    stats.current_round.course_info[0].unproductive = 2
+    stats.current_round.requests = 6
+    stats.current_round.unproductive = 6
+    stats.current_round.course_info[0].total = 6
+    stats.current_round.course_info[0].unproductive = 6
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         for _ in range(5):
@@ -109,17 +109,39 @@ def test_report_names_the_network_when_requests_never_arrived(
     reporter, stats = _reporter(requests_per_second=2)
     stats.start_round(_courses(1))
     stats.current_round.started_at = timer() - 10
-    stats.current_round.requests = 4
-    stats.current_round.unproductive = 4
-    stats.current_round.undelivered = 3
-    stats.current_round.course_info[0].total = 4
-    stats.current_round.course_info[0].unproductive = 4
+    stats.current_round.requests = 6
+    stats.current_round.unproductive = 6
+    stats.current_round.undelivered = 5
+    stats.current_round.course_info[0].total = 6
+    stats.current_round.course_info[0].unproductive = 6
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         reporter.report(1)
 
     assert "never reached the server" in caplog.text
     assert "refused" not in caplog.text
+
+
+def test_a_handful_of_replies_is_not_a_loss_rate(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """One refusal in the first tick of a round is not "100% refused".
+
+    Saying so is how a warning teaches people to ignore warnings -- and it is
+    the first thing a stranger meets in a simulated run.
+    """
+    reporter, stats = _reporter(requests_per_second=2)
+    stats.start_round(_courses(1))
+    stats.current_round.started_at = timer() - 10
+    stats.current_round.requests = 1
+    stats.current_round.unproductive = 1
+    stats.current_round.course_info[0].total = 1
+    stats.current_round.course_info[0].unproductive = 1
+
+    with caplog.at_level("WARNING", logger="ruccourse"):
+        reporter.report(1)
+
+    assert caplog.records == []
 
 
 def test_summary_lists_selected_and_remaining(

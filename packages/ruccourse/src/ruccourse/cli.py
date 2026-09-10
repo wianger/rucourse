@@ -3,8 +3,8 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Coroutine
 from datetime import datetime, timedelta
-from importlib.util import find_spec
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Annotated, Any, cast
 
 import typer
@@ -17,8 +17,16 @@ from .course import renumber
 from .courses import load_courses, save_courses
 from .logging_utils import configure_logging
 from .paths import CoursePaths
+from .preflight import Finding, PreFlight, PreFlightReport, Severity
 from .runner import CourseRunner
 from .settings import CourseSettings, load_settings, migrate_settings, write_settings
+from .simulation import (
+    FakeClock,
+    SimulationReport,
+    demo_courses,
+    plausible_system,
+    run_simulation,
+)
 from .ui import RunDashboard
 from .window import RoundWindow
 
@@ -113,11 +121,30 @@ def _settings_overrides(requests_per_second: float | None) -> dict[str, Any]:
     return {"requests_per_second": requests_per_second}
 
 
-def _add_check(table: Table, name: str, ok: bool, remedy: str) -> None:
-    table.add_row(
-        name,
-        "[green]ok[/green]" if ok else "[red]missing[/red]",
-        "" if ok else remedy,
+def _status(finding: Finding) -> str:
+    if finding.ok:
+        return "[green]ok[/green]"
+    if finding.severity is Severity.FATAL:
+        return "[red]blocked[/red]"
+    return "[yellow]warning[/yellow]"
+
+
+def _print_report(report: PreFlightReport) -> None:
+    table = Table("Check", "Status", "Detail", "Next step")
+    for finding in report.findings:
+        table.add_row(
+            finding.name,
+            _status(finding),
+            finding.detail,
+            "" if finding.ok else finding.remedy,
+        )
+    console.print(table)
+    if report.sound:
+        console.print("[green]Ready to run.[/green]")
+        return
+    console.print(
+        "[red]Not ready.[/red] "
+        f"{len(report.blockers)} of these would waste the whole night."
     )
 
 
@@ -165,16 +192,34 @@ def run(
     yes: Annotated[
         bool, typer.Option("--yes", "-y", help="Skip the risk confirmation prompt.")
     ] = False,
+    simulate: Annotated[
+        bool,
+        typer.Option(
+            "--simulate",
+            help="Rehearse a night against a fake academic system. Sends nothing.",
+        ),
+    ] = False,
+    force: Annotated[
+        bool,
+        typer.Option("--force", help="Start even if the pre-flight found a blocker."),
+    ] = False,
 ) -> None:
     """Run the selection loop until every course is resolved.
 
     Requests go out in short rounds rather than continuously; `ruccourse config
     list` shows the rhythm. Courses are tried in the order they appear in
     `ruccourse courses`.
+
+    The pre-flight runs first, every time, and refuses a setup that would waste
+    the night -- a stale course list, an expired session. `--force` overrides
+    it; `--simulate` skips it, since nothing real is being spent.
     """
     paths = CoursePaths.create(config_dir)
     settings = load_settings(paths, _settings_overrides(requests_per_second))
     configure_logging(paths.log_file, verbose=verbose, debug=debug, console=console)
+    if simulate:
+        _run_async(_simulate(paths, settings, deadline=_parse_until(until)))
+        return
     # --verbose/--debug mean the user wants the raw log stream, not a table.
     dashboard = RunDashboard(console, enabled=not (verbose or debug))
     _run_async(
@@ -183,6 +228,7 @@ def run(
             settings,
             burst=burst,
             assume_yes=yes,
+            force=force,
             dash=dashboard,
             deadline=_parse_until(until),
         )
@@ -249,28 +295,14 @@ def doctor(
     """
     paths = CoursePaths.create(config_dir)
     settings = load_settings(paths)
-    table = Table("Check", "Status", "Next step")
-    _add_check(table, "config", paths.config_file.exists(), "ruccourse config migrate")
-    _add_check(table, "courses", paths.courses_file.exists(), "ruccourse collect")
-    _add_check(table, "headers", paths.headers_file.exists(), "ruccourse collect")
-    _add_check(
-        table,
-        "login state",
-        paths.login_paths.storage_state_path("jw").exists(),
-        "ruclogin login",
-    )
-    _add_check(
-        table,
-        "playwright",
-        find_spec("playwright") is not None,
-        "uv run playwright install chromium",
-    )
-    table.add_row("requests_per_second", str(settings.requests_per_second), "")
-    console.print(table)
+    report = PreFlight(paths=paths, settings=settings).offline()
+    _print_report(report)
     console.print(
         f"[dim]Rounds: {RoundWindow(settings, ServerClock()).schedule()}.\n"
         "`ruccourse check` verifies the session against the server.[/dim]"
     )
+    if not report.sound:
+        raise typer.Exit(1)
 
 
 @config_app.command("migrate")
@@ -405,9 +437,10 @@ def courses_move(
 
 
 async def _check(paths: CoursePaths, settings: CourseSettings) -> None:
-    message = await CourseRunner.create(paths=paths, settings=settings).check()
-    console.print(message)
-    console.print("[green]All checks passed.[/green]")
+    report = await PreFlight(paths=paths, settings=settings).online()
+    _print_report(report)
+    if not report.sound:
+        raise typer.Exit(1)
 
 
 async def _run(
@@ -416,9 +449,25 @@ async def _run(
     *,
     burst: bool,
     assume_yes: bool = False,
+    force: bool = False,
     dash: RunDashboard | None = None,
     deadline: datetime | None = None,
 ) -> None:
+    # Before the confirmation, not after: there is no point asking someone to
+    # accept a risk on a run that cannot win anything.
+    report = await PreFlight(paths=paths, settings=settings).online()
+    if not report.sound:
+        _print_report(report)
+        if not force:
+            console.print(
+                "[dim]Fix the above, or pass --force if you are sure the "
+                "pre-flight is the thing that is wrong.[/dim]"
+            )
+            raise typer.Exit(1)
+        console.print("[yellow]Starting anyway, because --force was given.[/yellow]")
+    elif report.advisories:
+        for finding in report.advisories:
+            console.print(f"[yellow]{finding.name}:[/yellow] {finding.detail}")
     if not assume_yes:
         console.print(
             "[bold yellow]Students have been penalised for using automated "
@@ -433,6 +482,72 @@ async def _run(
         paths=paths, settings=settings, dashboard=dash, deadline=deadline
     )
     await runner.run(burst=burst)
+
+
+async def _simulate(
+    paths: CoursePaths,
+    settings: CourseSettings,
+    *,
+    deadline: datetime | None = None,
+) -> None:
+    """Rehearse a night in a few seconds, against a university that is not there.
+
+    Uses the real course list when one has been captured and a demonstration
+    pair when none has, so it answers a stranger's two questions at the two
+    moments they arise: did this install, and would my night have worked.
+
+    Runs against a throwaway state directory. The real `courses.json` is never
+    written to by a rehearsal.
+    """
+    courses = load_courses(paths) or demo_courses()
+    captured = bool(load_courses(paths))
+    rounds = 3
+    clock = FakeClock(datetime.now().replace(microsecond=0))
+    for_seconds = (
+        (deadline - clock.now()).total_seconds()
+        if deadline is not None
+        else rounds * settings.round_interval_minutes * 60
+    )
+    console.print(
+        f"[bold]Simulating[/bold] {for_seconds / 60:.0f} minutes of rounds against a "
+        "fake academic system.\n"
+        f"[dim]{'Your captured courses' if captured else 'A demonstration list'}, "
+        "your settings, no network. Nothing below reaches the university.[/dim]"
+    )
+    with TemporaryDirectory(prefix="ruccourse-simulate-") as scratch:
+        report = await run_simulation(
+            paths=CoursePaths.create(scratch),
+            settings=settings,
+            courses=courses,
+            clock=clock,
+            system=plausible_system(clock, courses, settings=settings),
+            for_seconds=for_seconds,
+        )
+    _print_simulation(report)
+
+
+def _print_simulation(report: SimulationReport) -> None:
+    outcomes: dict[str, int] = {}
+    for record in report.requests:
+        outcomes[record.outcome.value] = outcomes.get(record.outcome.value, 0) + 1
+    table = Table("What happened", "Count")
+    table.add_row("requests sent", str(len(report.requests)))
+    for outcome, count in sorted(outcomes.items()):
+        table.add_row(f"  {outcome}", str(count))
+    table.add_row("rounds warmed", str(max(len(report.warm_ups) - 1, 0)))
+    table.add_row("session checks", str(len(report.checks)))
+    console.print(table)
+    if report.selected:
+        console.print(
+            f"[green]Won:[/green] {', '.join(report.selected)} -- a seat was "
+            "released mid-round and taken in the same round."
+        )
+    if report.pending:
+        console.print(f"[dim]Still pending: {', '.join(report.pending)}[/dim]")
+    console.print(
+        "[dim]A rehearsal only. The real academic system is slower, less "
+        "predictable, and counts what you send.[/dim]"
+    )
 
 
 def entry_point() -> None:

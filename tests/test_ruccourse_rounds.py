@@ -49,27 +49,29 @@ def clock() -> FakeClock:
     return FakeClock(BASE)
 
 
+class QuietSession:
+    """The session has its own tests; here it must not touch the network."""
+
+    async def cookies(self) -> dict[str, str]:
+        return {"SESSION": "s"}
+
+    async def refresh(self, _client: object) -> None:
+        return None
+
+
 def _runner(tmp_path: Any, clock: FakeClock, **overrides: Any) -> CourseRunner:
     settings = CourseSettings(silent=True, requests_per_second=2, **overrides)
-    # One clock, handed in at the top: nothing here reaches into a module to
-    # replace a time function, which is what these tests used to have to do.
-    runner = CourseRunner.create(
+    # Clock and session both handed in at the top. Nothing here reaches into a
+    # module to replace a time function, and nothing reassigns a collaborator
+    # after construction -- which stopped working the moment the Interlude was
+    # given its own reference to the session, and cost these tests a real
+    # network call each time round.
+    return CourseRunner.create(
         paths=CoursePaths.create(tmp_path),
         settings=settings,
         clock=clock,
+        session=cast(Any, QuietSession()),
     )
-
-    class QuietSession:
-        """The session has its own tests; here it must not open a browser."""
-
-        async def cookies(self) -> dict[str, str]:
-            return {"SESSION": "s"}
-
-        async def refresh(self, _client: object) -> None:
-            return None
-
-    runner.session = cast(Any, QuietSession())
-    return runner
 
 
 def _position(elapsed: float, settings: CourseSettings) -> float:

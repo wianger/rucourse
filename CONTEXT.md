@@ -106,6 +106,20 @@ The academic system received the request and declined it — server busy, HTTP
 error, selection closed.
 _Avoid_: rejected, denied, error
 
+### Rehearsal and refusal
+
+**Pre-flight**:
+Everything that must be true before a night of requests is worth starting. What
+it finds is either fatal — the night is already lost, so the run refuses — or
+advisory, said once and stepped over.
+_Avoid_: validation, doctor, health check
+
+**Simulated run**:
+A whole night of Rounds against a stand-in for the academic system, finished in
+seconds. Sends nothing, spends nothing, and never writes to the real course
+list. Not a Burst, which is real requests against a real account.
+_Avoid_: dry run, test run, mock
+
 ### Session
 
 **Session**:

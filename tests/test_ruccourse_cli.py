@@ -50,8 +50,29 @@ def test_config_rejects_unknown_key(tmp_path: Path) -> None:
 def test_check_reports_missing_courses_without_a_traceback(tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ["check", "--config-dir", str(tmp_path)])
     assert result.exit_code == 1
-    assert "Course list is empty" in result.output
+    assert "Not ready" in result.output
+    assert "ruccourse collect" in result.output
     assert "Traceback" not in result.output
+
+
+def test_doctor_refuses_a_setup_that_would_waste_the_night(tmp_path: Path) -> None:
+    """It used to report a missing course list and exit zero regardless."""
+    result = CliRunner().invoke(app, ["doctor", "--config-dir", str(tmp_path)])
+    assert result.exit_code == 1
+    assert "Not ready" in result.output
+
+
+def test_simulate_rehearses_a_night_without_a_captured_course(
+    tmp_path: Path,
+) -> None:
+    """A stranger's first useful command: it needs nothing to have worked yet."""
+    result = CliRunner().invoke(
+        app,
+        ["run", "--simulate", "--config-dir", str(tmp_path), "--until", "23:59"],
+    )
+    assert result.exit_code == 0
+    assert "fake academic system" in result.output
+    assert "requests sent" in result.output
 
 
 def test_courses_list_shows_the_order_requests_will_follow(tmp_path: Path) -> None:
