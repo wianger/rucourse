@@ -35,30 +35,30 @@ class Sidebar(Static):
         self.update(self.render_lists())
 
     def render_lists(self) -> RenderableType:
+        """One list: a circle before a course still wanted, a tick before
+        one whose seat is won."""
         wanted = load_courses(self.paths)
         won = load_selected(self.paths)
-        lines: list[RenderableType] = [Text("Wanted", style=theme.STYLE_TITLE)]
-        if wanted:
-            lines.extend(
-                Text.assemble((f"{course.row:>2} ", theme.STYLE_DIM), course.name)
-                for course in wanted
+        lines: list[RenderableType] = [Text("Courses", style=theme.STYLE_TITLE)]
+        lines.extend(
+            Text.assemble(
+                (f" {theme.PENDING} ", theme.STYLE_DIM),
+                course.name,
+                (f"  {course.row}", theme.STYLE_DIM),
             )
-        else:
-            lines.append(Text("   nothing yet — collect", style=theme.STYLE_DIM))
-        lines.append(Text(""))
-        lines.append(Text("Selected", style=theme.STYLE_TITLE))
-        if won:
-            for entry in won:
-                when = _when(entry["when"])
-                lines.append(
-                    Text.assemble(
-                        (f" {theme.OK} ", theme.STYLE_OK),
-                        entry["name"],
-                        (f"  {when}", theme.STYLE_DIM) if when else "",
-                    )
+            for course in wanted
+        )
+        for entry in won:
+            when = _when(entry["when"])
+            lines.append(
+                Text.assemble(
+                    (f" {theme.OK} ", theme.STYLE_OK),
+                    (entry["name"], theme.STYLE_OK),
+                    (f"  {when}", theme.STYLE_DIM),
                 )
-        else:
-            lines.append(Text("   none yet", style=theme.STYLE_DIM))
+            )
+        if not wanted and not won:
+            lines.append(Text("   nothing yet — collect", style=theme.STYLE_DIM))
         return Group(*lines)
 
 

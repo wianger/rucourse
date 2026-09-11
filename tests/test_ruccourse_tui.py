@@ -304,8 +304,6 @@ async def test_the_sidebar_lists_what_is_wanted_and_what_was_won(
     async with app.run_test(size=(120, 40)) as pilot:
         await pilot.pause()
         text = _plain(app.query_one(Sidebar).render_lists())
-        assert "Wanted" in text
-        assert " 1 算法" in text
-        assert " 2 编译" in text
-        assert "Selected" in text
+        assert "◌ 算法  1" in text
+        assert "◌ 编译  2" in text
         assert "✔ 高等数学  09-12 00:05" in text
