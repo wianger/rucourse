@@ -2,17 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import json
-import sys
 from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
-from typing import Any, cast
+from typing import Any, Protocol, cast
 
 import typer
 from playwright.async_api import Browser, Page, Playwright, Request, async_playwright
 from playwright.async_api import Error as PlaywrightError
-from rich.console import Console
-from ruclogin import LoginSession
+from ruclogin import ConsoleVoice, LoginSession, RecordingVoice, Voice
 from ruclogin.paths import LoginPaths
 from ruclogin.settings import load_settings as load_login_settings
 
@@ -65,7 +63,7 @@ def select_course_url(payload: Mapping[str, Any] | None) -> str | None:
 
 async def open_the_selection_page(
     page: Page,
-    console: Console,
+    voice: Voice,
     *,
     previous: Mapping[str, Any] | None = None,
 ) -> None:
@@ -93,7 +91,7 @@ async def open_the_selection_page(
             continue
     with suppress(PlaywrightError):
         await page.goto(COURSE_CENTER_URL, wait_until="domcontentloaded")
-    console.print(
+    voice.say(
         "[dim]The selection page would not open by itself, so you are on the "
         "index. Navigate to it yourself; everything else works the same.[/dim]"
     )
@@ -122,11 +120,36 @@ def parse_selection_request(
     return payload, filter_headers(headers)
 
 
+class CaptureVoice(Voice, Protocol):
+    """A `Voice` that also hears each course as it is clicked."""
+
+    def captured(self, name: str, *, again: bool) -> None:
+        """One course clicked; *again* when it was already on the list."""
+        ...
+
+
+class ConsoleCaptureVoice(ConsoleVoice):
+    def captured(self, name: str, *, again: bool) -> None:
+        if again:
+            self.say(f"  already captured {name}")
+        else:
+            self.say(f"  [green]captured[/green] {name}")
+
+
+class RecordingCaptureVoice(RecordingVoice):
+    def __init__(self) -> None:
+        super().__init__()
+        self.names: list[tuple[str, bool]] = []
+
+    def captured(self, name: str, *, again: bool) -> None:
+        self.names.append((name, again))
+
+
 @dataclass(slots=True)
 class CourseCollector:
     """Accumulates the selection requests seen while the user clicks."""
 
-    console: Console = field(default_factory=Console)
+    voice: CaptureVoice = field(default_factory=ConsoleCaptureVoice)
     payloads: list[dict[str, Any]] = field(default_factory=lambda: [])
     headers: dict[str, str] = field(default_factory=lambda: {})
 
@@ -144,19 +167,19 @@ class CourseCollector:
         if payload in self.payloads:
             # Clicking a course twice would otherwise store it twice, and the
             # runner would spend double the request budget on that one course.
-            self.console.print(f"  already captured {_name(payload)}")
+            self.voice.captured(_name(payload), again=True)
             return True
         self.payloads.append(payload)
         # Immediate feedback: without it you only learn a click was missed
         # after finishing, and have to redo the whole session.
-        self.console.print(f"  [green]captured[/green] {_name(payload)}")
+        self.voice.captured(_name(payload), again=False)
         return True
 
 
 async def _launch_browser(
     playwright: Playwright,
     paths: LoginPaths,
-    console: Console,
+    voice: Voice,
 ) -> Browser:
     """Honour the browser chosen for `ruclogin login`, falling back gracefully."""
     channel = load_login_settings(paths).browser
@@ -165,51 +188,53 @@ async def _launch_browser(
     try:
         return await playwright.chromium.launch(headless=False, channel=channel)
     except PlaywrightError:
-        console.print(
+        voice.say(
             f"Browser channel {channel!r} is unavailable; "
             "falling back to Playwright's bundled Chromium."
         )
         return await playwright.chromium.launch(headless=False)
 
 
-async def wait_until_finished_clicking(page: Page, console: Console) -> None:
-    """Wait for the user to say they are done, however they can say it.
+async def wait_until_finished_clicking(page: Page) -> None:
+    """Closing the browser window is the one way of saying "done".
 
-    With a terminal attached, that is Enter. Without one -- piped, launched
-    from another tool, or run through a wrapper -- `input()` reaches EOF the
-    instant it is called, which closed the browser before a single course could
-    be clicked and reported it as nothing more than "Aborted." So when there is
-    no terminal to prompt at, closing the browser window is the signal instead.
+    The clicking happens in the browser, so its natural end is closing it;
+    an Enter to press back in the terminal was a second step for the same
+    fact -- and one that reached EOF at once when there was no terminal.
+    The tab or the whole window, whichever goes first. No timeout: however
+    long the clicking takes is how long this waits.
     """
-    if sys.stdin.isatty():
-        await asyncio.to_thread(input, "Press Enter when you are done...")
-        return
-    console.print(
-        "[dim]No terminal attached, so there is nothing to press Enter on: "
-        "close the browser window when you have clicked every course.[/dim]"
-    )
-    # No timeout. However long the clicking takes is how long this waits.
-    await page.wait_for_event("close", timeout=0)
+    context = page.context
+    waits = [
+        asyncio.ensure_future(page.wait_for_event("close", timeout=0)),
+        asyncio.ensure_future(context.wait_for_event("close", timeout=0)),
+    ]
+    try:
+        await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for wait in waits:
+            wait.cancel()
 
 
 async def collect_courses_async(
     *,
     paths: CoursePaths | None = None,
     trace: bool = False,
+    voice: CaptureVoice | None = None,
 ) -> list[dict[str, Any]]:
     paths = paths or CoursePaths.create()
     paths.ensure()
-    console = Console()
-    login = LoginSession(paths=paths.login_paths)
+    voice = voice or ConsoleCaptureVoice()
+    login = LoginSession(paths=paths.login_paths, voice=voice)
     await login.ensure_session("jw")
     state_path = paths.login_paths.storage_state_path("jw")
-    collector = CourseCollector(console=console)
+    collector = CourseCollector(voice=voice)
 
     def on_request(request: Request) -> None:
         collector.offer(request.url, request.post_data, request.headers)
 
     async with async_playwright() as playwright:
-        browser = await _launch_browser(playwright, paths.login_paths, console)
+        browser = await _launch_browser(playwright, paths.login_paths, voice)
         context = await browser.new_context(storage_state=str(state_path))
         trace_path = paths.log_dir / "ruccourse-collect-trace.zip"
         if trace:
@@ -220,21 +245,22 @@ async def collect_courses_async(
         # can only get as far as the selection centre.
         previous = load_courses(paths)
         await open_the_selection_page(
-            page, console, previous=previous[0].payload if previous else None
+            page, voice, previous=previous[0].payload if previous else None
         )
-        console.print(
-            "[bold]Click each course you want exactly once.[/bold]\n"
+        voice.say(
+            "[bold]Click each course you want exactly once, then close the "
+            "browser window.[/bold]\n"
             "Every captured course is listed below as you click. Only the request "
             "payload and the headers needed to replay it are saved -- no "
             "credentials."
         )
-        await wait_until_finished_clicking(page, console)
+        await wait_until_finished_clicking(page)
         # The window may already be gone -- that is one of the ways of saying
         # "done" -- so neither the trace nor the close may assume it is there.
         with suppress(PlaywrightError):
             if trace:
                 await context.tracing.stop(path=str(trace_path))
-                console.print(f"Playwright trace saved to {trace_path}")
+                voice.say(f"Playwright trace saved to {trace_path}")
             await browser.close()
     # Validate before writing: otherwise a run that captured nothing would
     # truncate an existing courses.json to [].
@@ -248,5 +274,5 @@ async def collect_courses_async(
     with paths.headers_file.open("w", encoding="utf-8") as file:
         json.dump(collector.headers, file, ensure_ascii=False, indent=2)
     names = ", ".join(_name(payload) for payload in collector.payloads)
-    console.print(f"Captured {len(collector.payloads)} course(s): {names}")
+    voice.say(f"Captured {len(collector.payloads)} course(s): {names}")
     return collector.payloads

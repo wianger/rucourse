@@ -57,7 +57,8 @@ uv run ruccourse run
 ```
 
 `setup` is `login` → `collect` → `doctor` in one go, stopping at the first step
-that fails. Each is also a command of its own.
+that fails. Each is also a command of its own. `collect` opens a browser: click
+each course you want once, then close the window — that is the whole of it.
 
 `--simulate` is the one to try first, and the only one that needs nothing to have
 worked yet: it runs a whole night of rounds against a stand-in for the academic

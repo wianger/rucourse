@@ -1,18 +1,17 @@
 from __future__ import annotations
 
+import asyncio
 import json
-import sys
-from io import StringIO
 from typing import Any, cast
 
 import pytest
-from rich.console import Console
 from ruccourse import collector as collector_module
 from ruccourse.collector import (
     COURSE_CENTER_URL,
     SELECT_COURSE_PAGE_URL,
     SELECTION_PAGE_URL,
     CourseCollector,
+    RecordingCaptureVoice,
     collect_courses_async,
     open_the_selection_page,
     parse_selection_request,
@@ -20,6 +19,7 @@ from ruccourse.collector import (
     wait_until_finished_clicking,
 )
 from ruccourse.paths import CoursePaths
+from ruclogin import RecordingVoice, SilentVoice
 
 SELECTION_URL = (
     "https://jw.ruc.edu.cn/resService/jwxtpt/v1/xsd/"
@@ -51,69 +51,61 @@ def test_parse_returns_payload_and_allowlisted_headers() -> None:
 
 
 def test_collector_reports_each_capture_as_it_happens() -> None:
-    buffer = StringIO()
-    collector = CourseCollector(console=Console(file=buffer, no_color=True))
+    voice = RecordingCaptureVoice()
+    collector = CourseCollector(voice=voice)
 
     assert collector.offer(SELECTION_URL, json.dumps(PAYLOAD), HEADERS) is True
     assert collector.offer("https://jw.ruc.edu.cn/other", "{}", HEADERS) is False
 
     assert collector.payloads == [PAYLOAD]
     assert collector.headers == {"User-Agent": "ua"}
-    assert "captured Algorithms" in buffer.getvalue()
+    assert voice.names == [("Algorithms", False)]
 
 
 def test_collector_keeps_one_entry_per_course() -> None:
     """A second click would otherwise cost that course double the request budget."""
-    buffer = StringIO()
-    collector = CourseCollector(console=Console(file=buffer, no_color=True))
+    voice = RecordingCaptureVoice()
+    collector = CourseCollector(voice=voice)
 
     assert collector.offer(SELECTION_URL, json.dumps(PAYLOAD), HEADERS) is True
     assert collector.offer(SELECTION_URL, json.dumps(PAYLOAD), HEADERS) is True
 
     assert collector.payloads == [PAYLOAD]
-    assert "already captured Algorithms" in buffer.getvalue()
+    assert voice.names == [("Algorithms", False), ("Algorithms", True)]
 
 
-async def test_it_waits_for_enter_when_a_terminal_is_attached(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
-    prompted: list[str] = []
+async def test_closing_the_window_is_the_only_way_to_say_done() -> None:
+    """The clicking happens in the browser, so its end is closing it. An Enter
+    to press back in the terminal was a second step for the same fact -- and
+    one that reached EOF at once when there was no terminal."""
 
-    def fake_input(prompt: str) -> str:
-        prompted.append(prompt)
-        return ""
-
-    monkeypatch.setattr("builtins.input", fake_input)
-    page = cast(Any, object())
-
-    await wait_until_finished_clicking(page, Console())
-
-    assert prompted == ["Press Enter when you are done..."]
-
-
-async def test_it_waits_for_the_window_to_close_without_a_terminal(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """`input()` reaches EOF at once with no terminal, which used to close the
-    browser before a single course could be clicked and say only "Aborted."."""
-    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
-
-    class ClosablePage:
+    class Closable:
         def __init__(self) -> None:
             self.waited_for: list[tuple[str, float | None]] = []
+            self.closed = asyncio.Event()
 
         async def wait_for_event(
             self, event: str, timeout: float | None = None
         ) -> None:
             self.waited_for.append((event, timeout))
+            await self.closed.wait()
+
+    class ClosablePage(Closable):
+        def __init__(self) -> None:
+            super().__init__()
+            self.context = Closable()
 
     page = ClosablePage()
+    waiting = asyncio.ensure_future(wait_until_finished_clicking(cast(Any, page)))
+    await asyncio.sleep(0)
+    assert not waiting.done()
+    # The whole window going is as good as the tab.
+    page.context.closed.set()
+    await asyncio.wait_for(waiting, timeout=1)
 
-    await wait_until_finished_clicking(cast(Any, page), Console())
-
-    # No timeout: however long the clicking takes is how long it waits.
+    # No timeout on either: however long the clicking takes is how long it waits.
     assert page.waited_for == [("close", 0)]
+    assert page.context.waited_for == [("close", 0)]
 
 
 class StubPage:
@@ -146,7 +138,7 @@ async def test_the_selection_page_is_opened_by_its_route() -> None:
     """
     page = StubPage()
 
-    await open_the_selection_page(cast(Any, page), Console())
+    await open_the_selection_page(cast(Any, page), SilentVoice())
 
     assert page.went_to == [SELECTION_PAGE_URL]
 
@@ -157,13 +149,13 @@ async def test_a_route_that_bounces_leaves_the_index_up() -> None:
     Without that check the browser would sit on whatever the application
     decided to show instead, which is a page the user never asked for.
     """
-    buffer = StringIO()
+    voice = RecordingVoice()
     page = StubPage(lands=False)
 
-    await open_the_selection_page(cast(Any, page), Console(file=buffer))
+    await open_the_selection_page(cast(Any, page), voice)
 
     assert page.went_to == [SELECTION_PAGE_URL, COURSE_CENTER_URL]
-    assert "would not open by itself" in buffer.getvalue()
+    assert any("would not open by itself" in line for line in voice.lines)
 
 
 PERIOD = {
@@ -189,7 +181,7 @@ def test_the_course_list_address_comes_from_a_captured_payload() -> None:
 async def test_a_previous_capture_opens_the_course_list_directly() -> None:
     page = StubPage()
 
-    await open_the_selection_page(cast(Any, page), Console(), previous=PERIOD)
+    await open_the_selection_page(cast(Any, page), SilentVoice(), previous=PERIOD)
 
     assert page.went_to == [DIRECT_URL]
 
@@ -198,7 +190,7 @@ async def test_a_stale_period_falls_back_to_the_selection_centre() -> None:
     """Last semester's ids address a page the system no longer has."""
     page = StubPage(knows=SELECTION_PAGE_URL)
 
-    await open_the_selection_page(cast(Any, page), Console(), previous=PERIOD)
+    await open_the_selection_page(cast(Any, page), SilentVoice(), previous=PERIOD)
 
     assert page.went_to == [DIRECT_URL, SELECTION_PAGE_URL]
 
@@ -213,8 +205,8 @@ async def test_collect_opens_the_selection_page_from_the_last_capture(
     paths.courses_file.write_text(json.dumps([PERIOD]), encoding="utf-8")
     opened: list[Any] = []
 
-    async def fake_open(page: Any, console: Any, *, previous: Any = None) -> None:
-        del page, console
+    async def fake_open(page: Any, voice: Any, *, previous: Any = None) -> None:
+        del page, voice
         opened.append(previous)
         msg = "stop here"
         raise _StopCollectingError(msg)
