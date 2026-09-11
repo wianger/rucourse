@@ -37,8 +37,20 @@ from .window import RoundWindow
 
 ConfigDir = Annotated[
     Path | None,
-    typer.Option("--config-dir", help="Use a self-contained state directory."),
+    typer.Option(
+        "--config-dir",
+        envvar="RUCCOURSE_CONFIG_DIR",
+        help="Use a self-contained state directory.",
+    ),
 ]
+
+
+def _show_version(value: bool) -> None:
+    if value:
+        from importlib.metadata import version
+
+        console.print(f"ruccourse {version('ruccourse')}")
+        raise typer.Exit()
 
 
 app = typer.Typer(
@@ -56,6 +68,10 @@ app = typer.Typer(
 def main(
     ctx: typer.Context,
     config_dir: ConfigDir = None,
+    _version: Annotated[
+        bool,
+        typer.Option("--version", callback=_show_version, is_eager=True),
+    ] = False,
 ) -> None:
     """The front door for a person: sign in, capture, run, all in one window."""
     if ctx.invoked_subcommand is not None:

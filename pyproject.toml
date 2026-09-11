@@ -91,11 +91,11 @@ branch = true
 #
 # Raised from 70 once the seams pulled out of the runner -- Round, RunTotals,
 # RunReporter, SessionKeeper -- were tested directly and the whole-run path
-# became reachable, which put the real figure near 89%. The gap to 80 is
-# deliberate: the chime and the per-user paths branch by platform, so the
-# figure differs across the three the suite runs on, and the floor has to hold
-# on the lowest of them.
-fail_under = 80
+# became reachable, and from 80 to 88 once the app was driven headless too,
+# which put the real figure near 93%. The gap is deliberate: the chime and the
+# per-user paths branch by platform, so the figure differs across the three the
+# suite runs on, and the floor has to hold on the lowest of them.
+fail_under = 88
 show_missing = true
 omit = [
     "*/ruclogin/auth.py",
