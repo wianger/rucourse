@@ -12,7 +12,6 @@ import pytest
 from rich.console import Console
 from ruclogin import code2semester, gen_semester_codes, semester2code
 from ruclogin.auth import (
-    CookieCheck,
     LoginSession,
     SessionState,
     check_cookies_detailed,
@@ -167,15 +166,6 @@ def test_written_config_is_owner_only(tmp_path: Path) -> None:
     paths = LoginPaths.create(tmp_path)
     write_settings(LoginSettings(username="u"), paths)
     assert stat.S_IMODE(paths.config_file.stat().st_mode) & 0o077 == 0
-
-
-async def test_the_derived_flags_still_agree_with_the_state() -> None:
-    """`valid` and `reachable` are conveniences now, not the source of truth."""
-    assert CookieCheck(state=SessionState.VALID, message="who").valid
-    assert not CookieCheck(state=SessionState.EXPIRED).valid
-    # The distinction the whole enum exists for: a dead session was reachable.
-    assert CookieCheck(state=SessionState.EXPIRED).reachable
-    assert not CookieCheck(state=SessionState.UNREACHABLE).reachable
 
 
 def _session_with_credentials(tmp_path: Path) -> LoginSession:

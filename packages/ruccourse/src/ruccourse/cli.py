@@ -19,8 +19,7 @@ from .commands import (
     run_night,
     settings_overrides,
 )
-from .course import renumber
-from .courses import load_courses, save_courses
+from .courses import load_courses, move_course, remove_course
 from .logging_utils import configure_logging
 from .paths import CoursePaths
 from .preflight import PreFlight
@@ -32,7 +31,7 @@ from .present import (
     settings_table,
     step,
 )
-from .settings import CourseSettings, load_settings, migrate_settings, write_settings
+from .settings import CourseSettings, load_settings, migrate_settings, set_setting
 from .ui import RunDashboard
 from .window import RoundWindow
 
@@ -316,22 +315,8 @@ def config_set(
     config_dir: ConfigDir = None,
 ) -> None:
     """Change one setting and save it."""
-    paths = CoursePaths.create(config_dir)
-    settings = load_settings(paths)
-    data = settings.model_dump()
-    if key not in data:
-        raise typer.BadParameter(f"Unknown config key: {key}")
-    current = data[key]
-    if isinstance(current, bool):
-        data[key] = value.lower() in {"1", "true", "yes", "y", "on"}
-    elif isinstance(current, int):
-        data[key] = int(value)
-    elif isinstance(current, float):
-        data[key] = float(value)
-    else:
-        data[key] = value
-    write_settings(CourseSettings(**data), paths)
-    console.print(f"{key} = {data[key]}")
+    stored = set_setting(CoursePaths.create(config_dir), key, value)
+    console.print(f"{key} = {stored}")
 
 
 @courses_app.command("list")
@@ -358,13 +343,7 @@ def courses_remove(
     config_dir: ConfigDir = None,
 ) -> None:
     """Drop one course from the list without re-running collect."""
-    paths = CoursePaths.create(config_dir)
-    entries = load_courses(paths)
-    if not 1 <= position <= len(entries):
-        raise typer.BadParameter(f"No course at position {position}.")
-    dropped = entries.pop(position - 1)
-    entries = renumber(entries)
-    save_courses(paths, entries)
+    dropped = remove_course(CoursePaths.create(config_dir), position)
     console.print(f"Removed {dropped.name}.")
 
 
@@ -375,15 +354,8 @@ def courses_move(
     config_dir: ConfigDir = None,
 ) -> None:
     """Reorder the list. Position 1 is the course you most want."""
-    paths = CoursePaths.create(config_dir)
-    entries = load_courses(paths)
-    for index in [position, to]:
-        if not 1 <= index <= len(entries):
-            raise typer.BadParameter(f"No course at position {index}.")
-    entries.insert(to - 1, entries.pop(position - 1))
-    entries = renumber(entries)
-    save_courses(paths, entries)
-    console.print(f"Moved {entries[to - 1].name} to position {to}.")
+    moved = move_course(CoursePaths.create(config_dir), position, to)
+    console.print(f"Moved {moved.name} to position {to}.")
 
 
 async def _check(paths: CoursePaths, settings: CourseSettings) -> None:

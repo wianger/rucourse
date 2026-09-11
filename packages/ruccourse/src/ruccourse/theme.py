@@ -20,7 +20,6 @@ BLOCKED = "✖"
 WARNING = "!"
 PENDING = "◌"
 SENDING = "●"
-CLOSED = "☾"
 STOPPED = "■"
 
 SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"

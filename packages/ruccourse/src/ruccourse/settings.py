@@ -205,6 +205,26 @@ def _settings_error(exc: ValidationError, config_file: Path) -> ValueError:
     return ValueError(f"Invalid settings in {config_file}:\n{exc}")
 
 
+def set_setting(paths: CoursePaths, key: str, value: str) -> object:
+    """Change one setting from its text form, as typed, and save. Returns
+    the value as stored."""
+    data = load_settings(paths).model_dump()
+    if key not in data:
+        msg = f"Unknown config key: {key}"
+        raise ValueError(msg)
+    current = data[key]
+    if isinstance(current, bool):
+        data[key] = value.lower() in {"1", "true", "yes", "y", "on"}
+    elif isinstance(current, int):
+        data[key] = int(value)
+    elif isinstance(current, float):
+        data[key] = float(value)
+    else:
+        data[key] = value
+    write_settings(CourseSettings(**data), paths)
+    return data[key]
+
+
 def write_settings(settings: CourseSettings, paths: CoursePaths | None = None) -> None:
     paths = paths or CoursePaths.create()
     paths.ensure()

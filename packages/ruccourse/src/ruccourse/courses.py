@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any, cast
 
 from .client import filter_headers
-from .course import Course
+from .course import Course, renumber
 from .paths import CoursePaths
 
 LOGGER = logging.getLogger("ruccourse")
@@ -42,6 +42,31 @@ def save_courses(paths: CoursePaths, courses: Sequence[Course]) -> None:
         json.dump(
             [course.payload for course in courses], file, ensure_ascii=False, indent=2
         )
+
+
+def move_course(paths: CoursePaths, position: int, to: int) -> Course:
+    """Put the course at *position* at *to*; both counted from 1."""
+    entries = load_courses(paths)
+    for index in (position, to):
+        _check_position(index, entries)
+    entries.insert(to - 1, entries.pop(position - 1))
+    save_courses(paths, renumber(entries))
+    return entries[to - 1]
+
+
+def remove_course(paths: CoursePaths, position: int) -> Course:
+    """Drop the course at *position*, counted from 1."""
+    entries = load_courses(paths)
+    _check_position(position, entries)
+    dropped = entries.pop(position - 1)
+    save_courses(paths, renumber(entries))
+    return dropped
+
+
+def _check_position(index: int, entries: Sequence[Course]) -> None:
+    if not 1 <= index <= len(entries):
+        msg = f"No course at position {index}."
+        raise ValueError(msg)
 
 
 def remember_selected(paths: CoursePaths, name: str, when: datetime) -> None:

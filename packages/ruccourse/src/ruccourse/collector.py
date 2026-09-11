@@ -10,7 +10,7 @@ from typing import Any, Protocol, cast
 import typer
 from playwright.async_api import Browser, Page, Playwright, Request, async_playwright
 from playwright.async_api import Error as PlaywrightError
-from ruclogin import ConsoleVoice, LoginSession, RecordingVoice, Voice
+from ruclogin import ConsoleVoice, LoginSession, Voice
 from ruclogin.paths import LoginPaths
 from ruclogin.settings import load_settings as load_login_settings
 
@@ -134,15 +134,6 @@ class ConsoleCaptureVoice(ConsoleVoice):
             self.say(f"  already captured {name}")
         else:
             self.say(f"  [green]captured[/green] {name}")
-
-
-class RecordingCaptureVoice(RecordingVoice):
-    def __init__(self) -> None:
-        super().__init__()
-        self.names: list[tuple[str, bool]] = []
-
-    def captured(self, name: str, *, again: bool) -> None:
-        self.names.append((name, again))
 
 
 @dataclass(slots=True)

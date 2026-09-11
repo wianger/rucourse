@@ -11,7 +11,6 @@ from ruccourse.collector import (
     SELECT_COURSE_PAGE_URL,
     SELECTION_PAGE_URL,
     CourseCollector,
-    RecordingCaptureVoice,
     collect_courses_async,
     open_the_selection_page,
     parse_selection_request,
@@ -19,7 +18,7 @@ from ruccourse.collector import (
     wait_until_finished_clicking,
 )
 from ruccourse.paths import CoursePaths
-from ruclogin import RecordingVoice, SilentVoice
+from voices import RecordingVoice, SilentVoice  # type: ignore[import-untyped]
 
 SELECTION_URL = (
     "https://jw.ruc.edu.cn/resService/jwxtpt/v1/xsd/"
@@ -51,7 +50,7 @@ def test_parse_returns_payload_and_allowlisted_headers() -> None:
 
 
 def test_collector_reports_each_capture_as_it_happens() -> None:
-    voice = RecordingCaptureVoice()
+    voice = RecordingVoice()
     collector = CourseCollector(voice=voice)
 
     assert collector.offer(SELECTION_URL, json.dumps(PAYLOAD), HEADERS) is True
@@ -64,7 +63,7 @@ def test_collector_reports_each_capture_as_it_happens() -> None:
 
 def test_collector_keeps_one_entry_per_course() -> None:
     """A second click would otherwise cost that course double the request budget."""
-    voice = RecordingCaptureVoice()
+    voice = RecordingVoice()
     collector = CourseCollector(voice=voice)
 
     assert collector.offer(SELECTION_URL, json.dumps(PAYLOAD), HEADERS) is True

@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import shlex
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from tempfile import TemporaryDirectory
@@ -26,8 +26,7 @@ from .. import theme
 from ..clock import Clock, ServerClock, SystemClock
 from ..collector import collect_courses_async
 from ..commands import parse_until
-from ..course import renumber
-from ..courses import load_courses, load_headers, save_courses
+from ..courses import load_courses, load_headers, move_course, remove_course
 from ..paths import CoursePaths
 from ..preflight import PreFlight, PreFlightReport
 from ..present import (
@@ -38,7 +37,7 @@ from ..present import (
     settings_table,
 )
 from ..runner import CourseRunner
-from ..settings import CourseSettings, load_settings, write_settings
+from ..settings import CourseSettings, load_settings, set_setting
 from ..simulation import FakeClock, demo_courses, plausible_system, run_simulation
 from ..window import RoundWindow
 from .dashboard import WidgetDashboard
@@ -246,17 +245,16 @@ class Shell:
 
     @command("courses [move A B | remove N]", "The course list, in order")
     async def courses(self, args: list[str]) -> None:
-        entries = load_courses(self.paths)
         match args:
             case []:
                 pass
             case ["move", frm, to]:
-                a, b = _position(frm, entries), _position(to, entries)
-                entries.insert(b - 1, entries.pop(a - 1))
-                save_courses(self.paths, renumber(entries))
+                moved = move_course(self.paths, _number(frm), _number(to))
+                self._say(
+                    f"Moved {moved.name} to position {to}.", style=theme.STYLE_DIM
+                )
             case ["remove", at]:
-                dropped = entries.pop(_position(at, entries) - 1)
-                save_courses(self.paths, renumber(entries))
+                dropped = remove_course(self.paths, _number(at))
                 self._say(f"Removed {dropped.name}.", style=theme.STYLE_DIM)
             case _:
                 msg = "Usage: courses [move FROM TO | remove N]"
@@ -265,9 +263,8 @@ class Shell:
         if not entries:
             self._say("No courses captured yet. Run collect.", style=theme.STYLE_DIM)
             return
-        self.out.say(
-            courses_table([(c.row, c.name, c.semester_label) for c in entries])
-        )
+        rows = [(c.row, c.name, c.semester_label) for c in entries]
+        self.out.say(courses_table(rows))
         self.out.say(REORDER_NOTE)
 
     @command("simulate [--until HH:MM]", "Rehearse a night in seconds")
@@ -350,10 +347,9 @@ class Shell:
                 self.out.say(settings_table(data))
             case [key] if key in data:
                 self._say(f"{key} = {data[key]}")
-            case [key, value] if key in data:
-                data[key] = _coerce(value, like=data[key])
-                write_settings(CourseSettings(**data), self.paths)
-                self._say(f"{key} = {data[key]}", style=theme.STYLE_OK)
+            case [key, value]:
+                stored = set_setting(self.paths, key, value)
+                self._say(f"{key} = {stored}", style=theme.STYLE_OK)
             case [key, *_]:
                 msg = f"Unknown config key: {key}"
                 raise ValueError(msg)
@@ -428,25 +424,9 @@ def _until(args: list[str]) -> datetime | None:
     return parse_until(args[index + 1])
 
 
-def _position(word: str, entries: Sequence[object]) -> int:
-    """A 1-based position from `courses`, or a plain error."""
+def _number(word: str) -> int:
     try:
-        index = int(word)
+        return int(word)
     except ValueError:
         msg = f"Not a position: {word!r}"
         raise ValueError(msg) from None
-    if not 1 <= index <= len(entries):
-        msg = f"No course at position {index}."
-        raise ValueError(msg)
-    return index
-
-
-def _coerce(value: str, *, like: object) -> object:
-    """Read a typed value the way `config set` does."""
-    if isinstance(like, bool):
-        return value.lower() in {"1", "true", "yes", "y", "on"}
-    if isinstance(like, int):
-        return int(value)
-    if isinstance(like, float):
-        return float(value)
-    return value
