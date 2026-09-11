@@ -10,15 +10,19 @@ from rich.text import Text
 from textual import on
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Vertical
+from textual.containers import Horizontal, Vertical
+from textual.events import Key
+from textual.message import Message
 from textual.widgets import Input, OptionList, Rule, Static
 from textual.widgets.option_list import Option
 
 from .. import theme
 from ..courses import load_courses
 from ..paths import CoursePaths
-from .commands import COMMANDS, Asker, Shell, session_state_line
+from .shell import COMMANDS, Shell
 from .transcript import ACCENT, Transcript, welcome
+
+PLACEHOLDER = "Type a command, / for the list"
 
 
 def _version() -> str:
@@ -29,7 +33,12 @@ def _version() -> str:
 
 
 class Prompt(Vertical):
-    """The bordered input Claude Code has: a rule, `> …`, a rule, a hint."""
+    """The bordered input Claude Code has, with the slash menu above it.
+
+    Owns two things the rest of the app should not have to know about: the
+    menu that opens on `/`, and questions -- while one is pending, the line
+    typed answers it instead of being a command, and a password is masked.
+    """
 
     DEFAULT_CSS = """
     Prompt { height: auto; padding: 0 1; }
@@ -45,23 +54,139 @@ class Prompt(Vertical):
     Prompt #hint { color: $text-muted; height: 1; }
     """
 
+    class Submitted(Message):
+        """A command line, entered."""
+
+        def __init__(self, line: str) -> None:
+            super().__init__()
+            self.line = line
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._answer: asyncio.Future[str] | None = None
+
     def compose(self) -> ComposeResult:
         yield OptionList(id="menu")
         yield Rule(line_style="heavy")
-        from textual.containers import Horizontal
-
         with Horizontal(id="line"):
             yield Static(">", id="mark")
-            yield Input(placeholder="Type a command, / for the list", id="input")
+            yield Input(placeholder=PLACEHOLDER, id="input")
         yield Rule(line_style="heavy")
         yield Static("", id="hint")
+
+    # -- what the app sees ------------------------------------------------------
+
+    @property
+    def field(self) -> Input:
+        return self.query_one("#input", Input)
+
+    @property
+    def menu(self) -> OptionList:
+        return self.query_one("#menu", OptionList)
+
+    def hint(self, text: str) -> None:
+        self.query_one("#hint", Static).update(Text(text, style=theme.STYLE_DIM))
+
+    @property
+    def asking(self) -> bool:
+        return self._answer is not None and not self._answer.done()
+
+    def ask(self, question: str, *, password: bool = False) -> asyncio.Future[str]:
+        """Turn the prompt into a question; the next line entered answers it."""
+        self._answer = asyncio.get_running_loop().create_future()
+        self.field.placeholder = question
+        self.field.password = password
+        self._close_menu()
+        return self._answer
+
+    def cancel_question(self) -> None:
+        if self.asking:
+            assert self._answer is not None
+            self._answer.set_result("")
+            self._restore()
+
+    def _restore(self) -> None:
+        self.field.placeholder = PLACEHOLDER
+        self.field.password = False
+
+    # -- the slash menu -----------------------------------------------------------
+
+    @on(Input.Changed, "#input")
+    def _filter_menu(self, event: Input.Changed) -> None:
+        text = event.value
+        if not text.startswith("/") or self.asking:
+            self._close_menu()
+            return
+        typed = text[1:].split(" ")[0]
+        matches = [c for c in COMMANDS if c.name.startswith(typed)]
+        self.menu.clear_options()
+        self.menu.add_options(
+            Option(
+                Text.assemble(
+                    (f"/{c.usage}", theme.STYLE_TITLE),
+                    (f"  {c.summary}", theme.STYLE_DIM),
+                ),
+                id=c.name,
+            )
+            for c in matches
+        )
+        self.menu.set_class(bool(matches), "open")
+        if matches:
+            self.menu.highlighted = 0
+
+    def _close_menu(self) -> None:
+        self.menu.remove_class("open")
+
+    def _complete(self) -> bool:
+        """Put the highlighted command in the field. False if none was."""
+        if not self.menu.has_class("open") or self.menu.highlighted is None:
+            return False
+        option = self.menu.get_option_at_index(self.menu.highlighted)
+        self.field.value = f"{option.id} "
+        self.field.cursor_position = len(self.field.value)
+        self._close_menu()
+        return True
+
+    @on(OptionList.OptionSelected, "#menu")
+    def _picked(self) -> None:
+        self._complete()
+        self.field.focus()
+
+    def on_key(self, event: Key) -> None:
+        if not self.menu.has_class("open"):
+            return
+        if event.key == "down":
+            self.menu.action_cursor_down()
+        elif event.key == "up":
+            self.menu.action_cursor_up()
+        elif event.key == "tab":
+            self._complete()
+        else:
+            return
+        event.stop()
+
+    # -- enter ----------------------------------------------------------------------
+
+    @on(Input.Submitted, "#input")
+    def _entered(self, event: Input.Submitted) -> None:
+        line = event.value
+        if self.asking:
+            assert self._answer is not None
+            self.field.value = ""
+            self._restore()
+            self._answer.set_result(line)
+            return
+        # Enter on a half-typed command completes it; enter again runs it.
+        typed = line[1:].split(" ")[0] if line.startswith("/") else None
+        if typed is not None and self._complete() and self.field.value.strip() != typed:
+            return
+        self._close_menu()
+        self.field.value = ""
+        self.post_message(self.Submitted(line))
 
 
 class RuccourseApp(App[None]):
     TITLE = "ruccourse"
-    CSS = """
-    Screen { background: $background; }
-    """
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "stop", "Stop", show=False, priority=True),
         Binding("ctrl+c", "quit", "Quit", show=False, priority=True),
@@ -71,145 +196,60 @@ class RuccourseApp(App[None]):
         super().__init__()
         self.paths = paths or CoursePaths.create()
         self.paths.ensure()
-        self.asker = Asker()
         self.shell: Shell
-        self._status = ""
+        self._session = "checking session…"
+        self._doing = ""
 
     def compose(self) -> ComposeResult:
-        yield Transcript(id="transcript")
+        yield Transcript()
         yield Prompt()
 
     @property
-    def transcript(self) -> Transcript:
-        return self.query_one(Transcript)
+    def prompt(self) -> Prompt:
+        return self.query_one(Prompt)
 
     def on_mount(self) -> None:
+        transcript = self.query_one(Transcript)
         self.shell = Shell(
             self.paths,
-            self.transcript,
-            asker=self.asker,
+            transcript,
+            questions=self.prompt,
             on_quit=self.exit,
-            on_status=self.set_status,
+            on_status=self._set_doing,
         )
-        self.transcript.say(welcome(_version(), str(self.paths.config_file.parent)))
-        self.query_one("#input", Input).focus()
-        self.set_status("")
-        self.run_worker(self._session_state(), exclusive=True)
-        self.set_interval(0.2, self._refresh_prompt)
+        transcript.say(welcome(_version(), str(self.paths.config_file.parent)))
+        self.prompt.field.focus()
+        self._refresh_hint()
+        self.run_worker(self._check_session(), exclusive=True)
 
-    async def _session_state(self) -> None:
-        state = await session_state_line(self.paths)
-        self._session = state
-        self.set_status(self._status)
+    async def _check_session(self) -> None:
+        self._session = await self.shell.session_state()
+        self._refresh_hint()
 
-    _session = "checking session…"
+    def _set_doing(self, doing: str) -> None:
+        self._doing = doing
+        self._refresh_hint()
 
-    def set_status(self, status: str) -> None:
-        self._status = status
-        if not self.is_running or not self.query("#hint"):
-            # A job cancelled by the app closing still reports in; there is
-            # nothing left to report to.
+    def _refresh_hint(self) -> None:
+        if not self.is_running or not self.query(Prompt):
+            # A job cancelled by the app closing still reports in.
             return
         courses = len(load_courses(self.paths))
         parts = [self._session, f"{courses} course{'s' if courses != 1 else ''}"]
-        if status:
-            parts.append(status)
+        if self._doing:
+            parts.append(self._doing)
         parts.append("/ for commands · ctrl+c to quit")
-        self.query_one("#hint", Static).update(
-            Text(" · ".join(parts), style=theme.STYLE_DIM)
-        )
+        self.prompt.hint(" · ".join(parts))
 
-    def _refresh_prompt(self) -> None:
-        """The prompt asks the question while one is pending."""
-        field = self.query_one("#input", Input)
-        if self.asker.waiting:
-            field.placeholder = self.asker.question
-            field.password = self.asker.password
-        else:
-            field.placeholder = "Type a command, / for the list"
-            field.password = False
-
-    # -- the slash menu -----------------------------------------------------
-
-    @on(Input.Changed, "#input")
-    def _menu(self, event: Input.Changed) -> None:
-        menu = self.query_one("#menu", OptionList)
-        text = event.value
-        if not text.startswith("/") or self.asker.waiting:
-            menu.remove_class("open")
-            return
-        needle = text[1:].split(" ")[0]
-        menu.clear_options()
-        matches = [c for c in COMMANDS if c.name.startswith(needle)]
-        for command in matches:
-            menu.add_option(
-                Option(
-                    Text.assemble(
-                        (f"/{command.usage}", theme.STYLE_TITLE),
-                        (f"  {command.summary}", theme.STYLE_DIM),
-                    ),
-                    id=command.name,
-                )
-            )
-        menu.set_class(bool(matches), "open")
-        if matches:
-            menu.highlighted = 0
-
-    @on(OptionList.OptionSelected, "#menu")
-    def _pick(self, event: OptionList.OptionSelected) -> None:
-        field = self.query_one("#input", Input)
-        field.value = f"{event.option.id} "
-        field.cursor_position = len(field.value)
-        self.query_one("#menu", OptionList).remove_class("open")
-        field.focus()
-
-    def on_key(self, event: object) -> None:
-        from textual.events import Key
-
-        assert isinstance(event, Key)
-        menu = self.query_one("#menu", OptionList)
-        if not menu.has_class("open"):
-            return
-        if event.key in ("down", "up"):
-            if event.key == "down":
-                menu.action_cursor_down()
-            else:
-                menu.action_cursor_up()
-            event.stop()
-        elif event.key == "tab" and menu.highlighted is not None:
-            option = menu.get_option_at_index(menu.highlighted)
-            field = self.query_one("#input", Input)
-            field.value = f"{option.id} "
-            field.cursor_position = len(field.value)
-            menu.remove_class("open")
-            event.stop()
-
-    # -- submit -------------------------------------------------------------
-
-    @on(Input.Submitted, "#input")
-    def _submit(self, event: Input.Submitted) -> None:
-        menu = self.query_one("#menu", OptionList)
-        field = self.query_one("#input", Input)
-        if (
-            menu.has_class("open")
-            and menu.highlighted is not None
-            and event.value.startswith("/")
-        ):
-            option = menu.get_option_at_index(menu.highlighted)
-            typed = event.value[1:].split(" ")[0]
-            if option.id != typed:
-                field.value = f"{option.id} "
-                field.cursor_position = len(field.value)
-                menu.remove_class("open")
-                return
-        menu.remove_class("open")
-        field.value = ""
-        self.shell.submit(event.value)
+    @on(Prompt.Submitted)
+    def _run_line(self, event: Prompt.Submitted) -> None:
+        self.shell.submit(event.line)
         # A command that changes the course list changes the hint.
-        self.set_status(self._status)
+        self._refresh_hint()
 
     def action_stop(self) -> None:
+        self.prompt.cancel_question()
         self.shell.stop()
 
 
-__all__ = ["ACCENT", "RuccourseApp", "asyncio"]
+__all__ = ["ACCENT", "RuccourseApp"]

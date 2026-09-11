@@ -2,19 +2,18 @@
 
 Modelled on Claude Code's screen. A command you typed is echoed as `> …`;
 each thing the app does is an `⏺` line that spins while it works and
-settles when it is done, with its details indented under a `⎿`; the run's
-live frame is the last block and keeps updating in place.
+settles when it is done, its details indented under a `⎿`; the run's live
+frame is the last block and keeps updating in place.
 """
 
 from __future__ import annotations
-
-from typing import ClassVar
 
 from rich.console import Group, RenderableType
 from rich.padding import Padding
 from rich.panel import Panel
 from rich.text import Text
 from textual.containers import VerticalScroll
+from textual.timer import Timer
 from textual.widgets import Static
 
 from .. import theme
@@ -34,39 +33,39 @@ class Block(Static):
     """
 
     def __init__(self, content: RenderableType = "", *, classes: str = "") -> None:
-        super().__init__(content, classes=classes)
-        self.shown: RenderableType = content
+        super().__init__(classes=classes)
+        self.shown: RenderableType = ""
         """What the block shows, for a test to read back."""
+        self.update(content)
 
     def update(self, content: RenderableType = "") -> None:  # pyright: ignore[reportIncompatibleMethodOverride]
-        self.shown = content
         if isinstance(content, Panel):
             # A frame measured for a terminal and drawn in a widget gets its
             # top rule at one width and its sides at another; filling the
             # block is what Claude Code's boxes do anyway.
             content.expand = True
+        self.shown = content
         super().update(content)
 
 
 class ActionBlock(Block):
     """An `⏺` line that spins until it is told how things went."""
 
-    frames: ClassVar[str] = theme.SPINNER_FRAMES
-
     def __init__(self, doing: str) -> None:
         super().__init__()
         self.doing = doing
         self.details: list[RenderableType] = []
         self._frame = 0
-        self._timer = None
         self._done: Text | None = None
+        self._timer: Timer | None = None
 
     def on_mount(self) -> None:
-        self._timer = self.set_interval(0.1, self._tick)
-        self._redraw()
+        # Finished before it was mounted -- a quick job -- means no spinner.
+        if self._done is None:
+            self._timer = self.set_interval(0.1, self._tick)
 
     def _tick(self) -> None:
-        self._frame = (self._frame + 1) % len(self.frames)
+        self._frame = (self._frame + 1) % len(theme.SPINNER_FRAMES)
         self._redraw()
 
     def note(self, detail: RenderableType) -> None:
@@ -82,31 +81,20 @@ class ActionBlock(Block):
         self._redraw()
 
     def _redraw(self) -> None:
-        if self._done is not None:
-            head: RenderableType = self._done
-        else:
-            head = Text.assemble(
-                (f"{self.frames[self._frame]} ", ACCENT), (f"{self.doing}…", "")
-            )
+        head = self._done or Text.assemble(
+            (f"{theme.SPINNER_FRAMES[self._frame]} ", ACCENT), f"{self.doing}…"
+        )
         if not self.details:
             self.update(head)
             return
-        tail = [
-            Padding(
-                Group(
-                    *(
-                        Text.assemble(
-                            (f"{RESULT}  " if i == 0 else "   ", theme.STYLE_DIM), d
-                        )
-                        if isinstance(d, Text)
-                        else d
-                        for i, d in enumerate(self.details)
-                    )
-                ),
-                (0, 0, 0, 2),
-            )
-        ]
-        self.update(Group(head, *tail))
+        rows: list[RenderableType] = []
+        for index, detail in enumerate(self.details):
+            lead = f"{RESULT}  " if index == 0 else "   "
+            if isinstance(detail, Text):
+                rows.append(Text.assemble((lead, theme.STYLE_DIM), detail))
+            else:
+                rows.append(Padding(detail, (0, 0, 0, 3)))
+        self.update(Group(head, Padding(Group(*rows), (0, 0, 0, 2))))
 
 
 class Transcript(VerticalScroll):
@@ -114,35 +102,25 @@ class Transcript(VerticalScroll):
     Transcript { height: 1fr; padding: 0 1; }
     """
 
-    def add(
-        self,
-        renderable: RenderableType,
-        *,
-        echo: bool = False,
-        before: Block | None = None,
-    ) -> Block:
-        """Append a block -- or slip it in above *before*, which is how the
-        run's timeline lines stay above its live frame."""
-        block = Block(classes="echo" if echo else "")
-        block.update(renderable)
-        if before is not None and before.is_attached:
-            self.mount(block, before=before)
+    def say(self, renderable: RenderableType, *, above: Block | None = None) -> Block:
+        """Append a block -- or slip it in above one, which is how a run's
+        timeline lines stay above its live frame. One block per line, not
+        one growing block: Textual renders only what is on screen."""
+        return self._place(Block(renderable), above)
+
+    def echo(self, command: str) -> Block:
+        return self._place(Block(Text(f"> {command}"), classes="echo"), None)
+
+    def action(self, doing: str) -> ActionBlock:
+        return self._place(ActionBlock(doing), None)
+
+    def _place[B: Block](self, block: B, above: Block | None) -> B:
+        if above is not None and above.is_attached:
+            self.mount(block, before=above)
         else:
             self.mount(block)
         self.scroll_end(animate=False)
         return block
-
-    def echo(self, command: str) -> Block:
-        return self.add(Text(f"> {command}"), echo=True)
-
-    def action(self, doing: str) -> ActionBlock:
-        block = ActionBlock(doing)
-        self.mount(block)
-        self.scroll_end(animate=False)
-        return block
-
-    def say(self, renderable: RenderableType) -> Block:
-        return self.add(renderable)
 
 
 def welcome(version: str, config_dir: str) -> RenderableType:

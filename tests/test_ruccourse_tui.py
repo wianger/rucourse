@@ -51,7 +51,7 @@ async def _type(app: RuccourseApp, pilot: Any, line: str) -> None:
 
 async def _settled(app: RuccourseApp, seconds: float = 20.0) -> None:
     for _ in range(int(seconds / 0.05)):
-        if not app.shell.busy and not app.asker.waiting:
+        if not app.shell.busy and not app.prompt.asking:
             return
         await asyncio.sleep(0.05)
 
@@ -121,7 +121,7 @@ async def test_esc_stops_a_run(tmp_path: Path) -> None:
 async def test_login_asks_for_credentials_in_the_transcript(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from ruccourse.tui import commands as commands_module
+    from ruccourse.tui import shell as commands_module
     from ruclogin import CookieCheck, SessionState
 
     seen: dict[str, Any] = {}
@@ -158,7 +158,7 @@ async def test_login_asks_for_credentials_in_the_transcript(
     async with app.run_test(size=(100, 40)) as pilot:
         await _type(app, pilot, "login")
         await pilot.pause(0.3)
-        assert app.asker.waiting
+        assert app.prompt.asking
         assert app.query_one("#input", Input).placeholder == "Student number"
         await _type(app, pilot, "2023000000")
         await pilot.pause(0.3)
@@ -168,7 +168,7 @@ async def test_login_asks_for_credentials_in_the_transcript(
         text = _transcript(app)
         assert seen["stored"] == ("2023000000", "hunter2")
         assert seen["username"] == "2023000000"
-        assert "••••••••" in text  # the password is never echoed
+        assert "hunter2" not in text  # the password is never echoed
         assert "single sign-on" in text
         assert "Signed in — Signed in as 2023000000" in text
 
@@ -192,7 +192,7 @@ async def test_courses_move_and_remove_edit_the_list_the_cli_uses(
 async def test_collect_lands_each_click_under_the_action(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from ruccourse.tui import commands as commands_module
+    from ruccourse.tui import shell as commands_module
 
     paths = _paths(tmp_path)
 
