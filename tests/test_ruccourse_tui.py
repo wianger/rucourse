@@ -59,7 +59,7 @@ async def _settled(app: RuccourseApp, seconds: float = 20.0) -> None:
 async def test_opens_on_a_welcome_and_help_lists_the_commands(tmp_path: Path) -> None:
     app = RuccourseApp(paths=_paths(tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
-        assert "Welcome to ruccourse" in _transcript(app)
+        assert "Welcome to ruccourse" in _plain(app.query_one("#welcome", Block).shown)
         await _type(app, pilot, "help")
         await _settled(app)
         text = _transcript(app)

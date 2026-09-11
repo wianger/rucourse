@@ -36,11 +36,17 @@ class Block(Static):
         border: round ansi_bright_black; border-title-color: ansi_bright_black;
         border-title-style: bold; padding: 0 1;
     }
-    Block.framed.accent { border: round #d97757; width: 64; max-width: 100%; }
+    Block.framed.accent { border: round #d97757; margin: 0; }
     """
 
-    def __init__(self, content: RenderableType = "", *, classes: str = "") -> None:
-        super().__init__(classes=classes)
+    def __init__(
+        self,
+        content: RenderableType = "",
+        *,
+        classes: str = "",
+        id: str | None = None,  # noqa: A002 -- Textual's own name for it
+    ) -> None:
+        super().__init__(classes=classes, id=id)
         self.shown: RenderableType = ""
         """What the block shows, for a test to read back."""
         self.update(content)
@@ -135,29 +141,27 @@ class Transcript(VerticalScroll):
 
 
 def welcome(version: str, config_dir: str) -> RenderableType:
-    """The box Claude Code opens with, in this tool's words."""
+    """The box Claude Code opens with, in this tool's words: a banner across
+    the top, above the transcript and the sidebar both."""
     body = Group(
         Text.assemble(
             ("✻ ", theme.ACCENT),
             ("Welcome to ruccourse", theme.STYLE_TITLE),
             (f"  v{version}", theme.STYLE_DIM),
-        ),
-        Text(""),
-        Text.assemble(
-            ("  run", theme.STYLE_TITLE),
+            ("   ·   ", theme.STYLE_DIM),
+            ("run", theme.STYLE_TITLE),
             (
-                "  does the whole evening: sign in, capture, wait for the seats.",
+                " does the whole evening: sign in, capture, wait for the seats.",
                 theme.STYLE_DIM,
             ),
         ),
         Text.assemble(
             ("  /", theme.STYLE_TITLE),
-            ("    shows everything else. ", theme.STYLE_DIM),
+            (" shows everything else · ", theme.STYLE_DIM),
             ("doctor", theme.STYLE_TITLE),
-            (" checks the setup first.", theme.STYLE_DIM),
+            (" checks the setup first", theme.STYLE_DIM),
+            (f"   ·   config: {config_dir}", theme.STYLE_DIM),
         ),
-        Text(""),
-        Text(f"  config: {config_dir}", style=theme.STYLE_DIM),
     )
     box = theme.frame(body, "")
     box.border_style = theme.ACCENT
