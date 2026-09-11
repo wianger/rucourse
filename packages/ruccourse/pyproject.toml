@@ -30,6 +30,7 @@ dependencies = [
     "tomli-w>=1.2,<2",
     "typer>=0.16,<1",
     "ruclogin>=1.0.0a0,<2",
+    "textual>=3,<8",
 ]
 
 [project.urls]

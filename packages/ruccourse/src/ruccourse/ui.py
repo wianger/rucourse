@@ -226,6 +226,10 @@ class RunDashboard:
         if self._live is not None:
             self.console.print(line)
 
+    def finish(self, panel: RenderableType) -> None:
+        """The run's last word, after the frame has stopped moving."""
+        self.console.print(panel)
+
     def update(self, view: RunView) -> None:
         if self._live is None:
             return

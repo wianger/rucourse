@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Annotated
 
 import typer
+from rich.console import Console
 from ruclogin.cli import sign_in
 
 from .clock import ServerClock
@@ -40,11 +42,32 @@ ConfigDir = Annotated[
 
 
 app = typer.Typer(
-    help="Automated RUC course selection. Start with `ruccourse doctor`.",
+    help=(
+        "Automated RUC course selection. `ruccourse` alone opens the app; "
+        "every subcommand also works on its own."
+    ),
     add_completion=False,
-    invoke_without_command=False,
+    invoke_without_command=True,
     context_settings={"help_option_names": ["-h", "--help"]},
 )
+
+
+@app.callback()
+def main(
+    ctx: typer.Context,
+    config_dir: ConfigDir = None,
+) -> None:
+    """The front door for a person: sign in, capture, run, all in one window."""
+    if ctx.invoked_subcommand is not None:
+        return
+    from .tui import RuccourseApp
+
+    paths = CoursePaths.create(config_dir)
+    # The app has its own log pane; the console handler would draw over it.
+    configure_logging(paths.log_file, console=Console(file=open(os.devnull, "w")))  # noqa: SIM115
+    RuccourseApp(paths).run()
+
+
 config_app = typer.Typer(help="Read and change settings.", add_completion=False)
 app.add_typer(config_app, name="config")
 courses_app = typer.Typer(

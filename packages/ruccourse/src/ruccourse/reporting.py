@@ -196,4 +196,4 @@ class RunReporter:
         # the frame has just stopped moving, and this goes under it. Not
         # through `say`, which needs the frame to be live -- and by now it is
         # not, which is the point.
-        self.dashboard.console.print(closing_panel(outcome))
+        self.dashboard.finish(closing_panel(outcome))

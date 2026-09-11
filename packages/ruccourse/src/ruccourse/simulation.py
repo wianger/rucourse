@@ -12,7 +12,7 @@ from itertools import count
 from pathlib import Path
 from typing import Any, TypeVar, cast
 
-from ruclogin import gen_semester_codes
+from ruclogin import Voice, gen_semester_codes
 
 from .clock import Clock, ServerClock
 from .course import NAME_FIELD, SEMESTER_FIELD, Course
@@ -493,6 +493,7 @@ async def run_simulation(
     burst: bool = False,
     handshake_seconds: float = 2.4,
     dashboard: RunDashboard | None = None,
+    voice: Voice | None = None,
 ) -> SimulationReport:
     """Run the real runner, for real rounds, against a fake university.
 
@@ -543,6 +544,7 @@ async def run_simulation(
         deadline=started_at + timedelta(seconds=for_seconds),
         dashboard=dashboard,
         rehearsal=True,
+        voice=voice,
     )
     outcome = await clock.run(runner.run(burst=burst))
     return SimulationReport(
