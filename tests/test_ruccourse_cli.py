@@ -226,3 +226,26 @@ def test_setup_stops_when_nothing_was_captured(
     assert result.exit_code == 1
     assert "No courses captured" in result.output
     assert "Step 3" not in result.output
+
+
+def test_json_output_for_scripts(tmp_path: Path) -> None:
+    import json
+
+    paths = CoursePaths.create(tmp_path)
+    paths.ensure()
+    paths.courses_file.write_text(
+        json.dumps([{"ktmc_name": "算法", "jczy013id": "2026-2027-1"}]),
+        encoding="utf-8",
+    )
+    base = ["--config-dir", str(tmp_path)]
+    courses = CliRunner().invoke(app, ["courses", "list", "--json", *base])
+    assert json.loads(courses.output) == [
+        {"position": 1, "name": "算法", "semester": "2026-2027-1"}
+    ]
+    settings = CliRunner().invoke(app, ["config", "list", "--json", *base])
+    assert json.loads(settings.output)["round_interval_minutes"] == 5
+    doctor = CliRunner().invoke(app, ["doctor", "--json", *base])
+    report = json.loads(doctor.output)
+    assert report["sound"] is False
+    assert doctor.exit_code == 1
+    assert any(f["name"] == "saved session" and not f["ok"] for f in report["findings"])

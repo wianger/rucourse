@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import os
+from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated
 
@@ -43,6 +45,15 @@ ConfigDir = Annotated[
         help="Use a self-contained state directory.",
     ),
 ]
+
+
+AsJson = Annotated[
+    bool, typer.Option("--json", help="Print JSON instead of a table, for scripts.")
+]
+
+
+def _emit_json(data: object) -> None:
+    typer.echo(json.dumps(data, ensure_ascii=False, indent=2, default=str))
 
 
 def _show_version(value: bool) -> None:
@@ -275,6 +286,7 @@ def paths(
 @app.command()
 def doctor(
     config_dir: ConfigDir = None,
+    as_json: AsJson = False,
 ) -> None:
     """List what the setup is missing, offline.
 
@@ -284,6 +296,14 @@ def doctor(
     paths = CoursePaths.create(config_dir)
     settings = load_settings(paths)
     report = PreFlight(paths=paths, settings=settings).offline()
+    if as_json:
+        _emit_json(
+            {
+                "sound": report.sound,
+                "findings": [asdict(finding) for finding in report.findings],
+            }
+        )
+        raise typer.Exit(0 if report.sound else 1)
     print_report(console, report)
     console.print(
         f"[dim]Rounds: {RoundWindow(settings, ServerClock()).schedule()}.\n"
@@ -305,9 +325,13 @@ def config_migrate(
 @config_app.command("list")
 def config_list(
     config_dir: ConfigDir = None,
+    as_json: AsJson = False,
 ) -> None:
     """Show every setting and its current value."""
     settings = load_settings(CoursePaths.create(config_dir))
+    if as_json:
+        _emit_json(settings.model_dump())
+        return
     console.print(settings_table(settings.model_dump()))
 
 
@@ -338,10 +362,19 @@ def config_set(
 @courses_app.command("list")
 def courses_list(
     config_dir: ConfigDir = None,
+    as_json: AsJson = False,
 ) -> None:
     """Show the captured courses, in the order they will be tried."""
     paths = CoursePaths.create(config_dir)
     entries = load_courses(paths)
+    if as_json:
+        _emit_json(
+            [
+                {"position": c.row, "name": c.name, "semester": c.semester_code}
+                for c in entries
+            ]
+        )
+        return
     if not entries:
         console.print("No courses captured yet. Run `ruccourse collect`.")
         return
