@@ -90,7 +90,8 @@ who installs that package alone; `ruccourse login` is the same sign-in aimed at
 ### Signing in
 
 `ruccourse login` (or `ruclogin login`) tries to sign in on its own: it reads the captcha with
-`ddddocr` and submits the form. The first time, it asks for your student number
+`ddddocr` and submits the form, in a headless browser — no window opens unless it
+has to. The first time, it asks for your student number
 and password, because it has nothing to submit without them — press Enter at
 either prompt to skip and sign in at the browser instead.
 
@@ -104,7 +105,8 @@ around; where that is impossible — a script, a container — they read
 
 When automatic sign-in cannot get there — an unreadable captcha, a second
 factor, anything the page refuses for a reason it does not attribute to the
-captcha — the browser is already open and waiting, exactly as it was before.
+captcha — a browser window opens for you to finish in. Mid-run, with nobody
+there to finish, there is no window: the automatic attempt is the whole of it.
 
 It submits at most **three** guesses. Reading the captcha and asking for a fresh
 one are free, so a misread is thrown away rather than sent; submitting is the

@@ -4,6 +4,14 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ## Unreleased
 
+### Changed
+
+- **Signing in no longer opens a window unless it has to.** With credentials
+  stored, the automatic attempt -- captcha and all -- runs in a headless
+  browser first; a window opens only when that does not get there and
+  somebody is there to finish in it. Mid-run, where nobody is, there is no
+  window at all, where before one popped up over the dashboard.
+
 ### Fixed
 
 - **`ruccourse collect` opens the course list itself, and actually opens

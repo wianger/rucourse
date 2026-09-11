@@ -2,13 +2,16 @@ import stat
 import sys
 from collections.abc import Callable
 from datetime import datetime
+from io import StringIO
 from pathlib import Path
 
 import httpx
 import pytest
+from rich.console import Console
 from ruclogin import code2semester, gen_semester_codes, semester2code
 from ruclogin.auth import (
     CookieCheck,
+    LoginSession,
     SessionState,
     check_cookies_detailed,
     has_required_cookies,
@@ -171,3 +174,86 @@ async def test_the_derived_flags_still_agree_with_the_state() -> None:
     # The distinction the whole enum exists for: a dead session was reachable.
     assert CookieCheck(state=SessionState.EXPIRED).reachable
     assert not CookieCheck(state=SessionState.UNREACHABLE).reachable
+
+
+def _session_with_credentials(tmp_path: Path) -> LoginSession:
+    paths = LoginPaths.create(tmp_path)
+    write_settings(LoginSettings(username="2021201212"), paths)
+    return LoginSession(paths=paths, console=Console(file=StringIO()))
+
+
+def _record_attempts(
+    monkeypatch: pytest.MonkeyPatch, outcomes: list[dict[str, str] | Exception]
+) -> list[tuple[bool | None, bool]]:
+    attempts: list[tuple[bool | None, bool]] = []
+
+    async def fake_sign_in_once(
+        _self: LoginSession,
+        _domain: str,
+        *,
+        headless: bool | None,
+        wait_for_human: bool,
+        **_kw: object,
+    ) -> dict[str, str]:
+        attempts.append((headless, wait_for_human))
+        outcome = outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(LoginSession, "_sign_in_once", fake_sign_in_once)
+    return attempts
+
+
+async def test_with_credentials_the_automatic_attempt_is_headless(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nobody needs to watch a form fill itself in, and nothing should pop up
+    in the middle of a run."""
+    session = _session_with_credentials(tmp_path)
+    attempts = _record_attempts(monkeypatch, [{"SESSION": "s"}])
+
+    cookies = await session.interactive_login(password="secret")
+
+    assert cookies == {"SESSION": "s"}
+    assert attempts == [(True, False)]
+
+
+async def test_a_window_opens_only_when_the_quiet_attempt_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = _session_with_credentials(tmp_path)
+    attempts = _record_attempts(
+        monkeypatch, [TimeoutError("captcha unread"), {"SESSION": "s"}]
+    )
+
+    await session.interactive_login(password="secret")
+
+    # Headless and alone first; then the configured window, for a person.
+    assert attempts == [(True, False), (None, True)]
+
+
+async def test_mid_run_there_is_no_window_to_fall_back_to(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = _session_with_credentials(tmp_path)
+    attempts = _record_attempts(monkeypatch, [TimeoutError("captcha unread")])
+
+    with pytest.raises(TimeoutError):
+        await session.interactive_login(password="secret", wait_for_human=False)
+
+    assert attempts == [(True, False)]
+
+
+async def test_without_credentials_the_window_opens_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """There is nothing to submit, so a headless browser could only wait."""
+    session = LoginSession(
+        paths=LoginPaths.create(tmp_path), console=Console(file=StringIO())
+    )
+    attempts = _record_attempts(monkeypatch, [{"SESSION": "s"}])
+
+    await session.interactive_login()
+
+    assert attempts == [(None, True)]
