@@ -24,7 +24,7 @@ from .commands import (
 from .courses import load_courses, move_course, remove_course
 from .logging_utils import configure_logging
 from .paths import CoursePaths
-from .preflight import PreFlight
+from .preflight import PreFlight, PreFlightReport
 from .present import (
     REORDER_NOTE,
     courses_table,
@@ -34,7 +34,7 @@ from .present import (
     step,
     tuning_report,
 )
-from .settings import CourseSettings, load_settings, migrate_settings, set_setting
+from .settings import load_settings, migrate_settings, set_setting
 from .tuning import advise, gather
 from .ui import RunDashboard
 from .window import RoundWindow
@@ -266,6 +266,7 @@ def setup(
 @app.command()
 def check(
     config_dir: ConfigDir = None,
+    as_json: AsJson = False,
 ) -> None:
     """Ask the academic system whether the saved session still works.
 
@@ -275,8 +276,9 @@ def check(
     """
     paths = CoursePaths.create(config_dir)
     settings = load_settings(paths)
-    configure_logging(paths.log_file, verbose=True, console=console)
-    run_async(_check(paths, settings))
+    configure_logging(paths.log_file, verbose=not as_json, console=console)
+    report = run_async(PreFlight(paths=paths, settings=settings).online())
+    _report(report, as_json=as_json)
 
 
 @app.command()
@@ -315,13 +317,7 @@ def doctor(
     settings = load_settings(paths)
     report = PreFlight(paths=paths, settings=settings).offline()
     if as_json:
-        _emit_json(
-            {
-                "sound": report.sound,
-                "findings": [asdict(finding) for finding in report.findings],
-            }
-        )
-        raise typer.Exit(0 if report.sound else 1)
+        _report(report, as_json=True)
     print_report(console, report)
     console.print(
         f"[dim]Rounds: {RoundWindow(settings, ServerClock()).schedule()}.\n"
@@ -425,11 +421,18 @@ def courses_move(
     console.print(f"Moved {moved.name} to position {to}.")
 
 
-async def _check(paths: CoursePaths, settings: CourseSettings) -> None:
-    report = await PreFlight(paths=paths, settings=settings).online()
-    print_report(console, report)
-    if not report.sound:
-        raise typer.Exit(1)
+def _report(report: PreFlightReport, *, as_json: bool) -> None:
+    """A pre-flight, printed, with the exit code its verdict deserves."""
+    if as_json:
+        _emit_json(
+            {
+                "sound": report.sound,
+                "findings": [asdict(finding) for finding in report.findings],
+            }
+        )
+    else:
+        print_report(console, report)
+    raise typer.Exit(0 if report.sound else 1)
 
 
 def entry_point() -> None:

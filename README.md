@@ -57,22 +57,44 @@ uv run ruccourse run
 uv run ruccourse tune             # the morning after: what the records say
 ```
 
-`uv run ruccourse` on its own opens the app: one screen, a transcript and a
-prompt, the way Claude Code works. Type `run` and it does the whole evening:
-signs in if there is no working session, opens the browser to capture courses
-if there are none, then runs. The other commands are the ones below without
-`uv run ruccourse` in front (`doctor`, `login`, `collect`, `simulate`, `run
---until 08:00`, `courses move 2 1`, `config rps 3`); `/` lists them, Esc
-stops what is running, ctrl+c leaves. The subcommands stay for scripting.
+`uv run ruccourse` on its own opens the app. The subcommands below stay for
+scripting; the app is the front door for a person.
 
-`setup` is `login` → `collect` → `doctor` in one go, stopping at the first step
-that fails. Each is also a command of its own. `collect` opens a browser: click
-each course you want once, then close the window — that is the whole of it.
+## The app
 
-`--simulate` is the one to try first, and the only one that needs nothing to have
-worked yet: it runs a whole night of rounds against a stand-in for the academic
-system in a few seconds, using your own course list and settings once you have
-them and a demonstration pair before that. It sends nothing.
+One screen, the way Claude Code works: a transcript, a prompt under it, and a
+sidebar of your courses -- `◌` before one still wanted, `✔` before one whose
+seat is won.
+
+```
+> run
+No working session, so first:
+? Student number
+> 2023000000
+? Password
+> ••••••••
+⏺ Signed in — …
+⏺ Pre-flight passed
+? I understand the risk. Continue? (Y/n)
+>
+```
+
+- **`run`** does the whole evening: signs in if there is no working session,
+  opens the browser to capture courses if there are none, then runs. The
+  live frame stays at the bottom of the transcript; a status bar above the
+  prompt says the Phase and when the next release is.
+- **Every command below** works here without `uv run ruccourse` in front:
+  `doctor`, `login`, `collect`, `simulate`, `run --until 08:00`,
+  `courses move 2 1`, `config requests_per_second 3`, `tune`.
+- **`/`** opens the menu; keep typing to filter, Tab or Enter to complete a
+  command and then its arguments (`/config ` lists the settings with their
+  values, `/courses remove ` the courses by position).
+- **↑ ↓** recall earlier lines, across restarts. **Esc** stops what is running,
+  **ctrl+u** clears the line, **ctrl+l** the transcript, **ctrl+c** leaves.
+- Reading commands (`courses`, `config`, `doctor`, `tune`, `help`) work while a
+  run is on; a second run, or a browser, waits for it to stop.
+- The app draws in your terminal's own colours, so a transparent or themed
+  terminal shows through.
 
 ## Commands
 

@@ -100,15 +100,25 @@ REORDER_NOTE = Text(
 
 
 def courses_table(courses: list[tuple[int, str, str]]) -> Panel:
-    """(position, name, semester), in Preference position order."""
-    table = theme.table("#", "Course", "Semester", numbers=("#",))
+    """(position, name, semester), in Preference position order. Every
+    Course in a list shares one Semester code, so it is the title, not a
+    column -- and a column only when a list is somehow mixed."""
+    semesters = {semester for _, _, semester in courses}
+    mixed = len(semesters) > 1
+    columns = ("#", "Course", "Semester") if mixed else ("#", "Course")
+    table = theme.table(*columns, numbers=("#",))
     for position, name, semester in courses:
-        table.add_row(
+        cells = [
             Text(str(position), style=theme.STYLE_DIM),
             Text(name, style=theme.STYLE_COURSE),
-            semester,
-        )
-    return theme.frame(table, "Courses")
+        ]
+        if mixed:
+            cells.append(Text(semester))
+        table.add_row(*cells)
+    title = (
+        "Courses" if mixed or not semesters else f"Courses · {next(iter(semesters))}"
+    )
+    return theme.frame(table, title)
 
 
 def print_simulation(console: Console, report: SimulationReport) -> None:
