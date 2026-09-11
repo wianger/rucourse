@@ -8,7 +8,7 @@ from pathlib import Path
 from .clock import Clock, ServerClock, SystemClock
 from .closure import is_not_found
 from .course import Course
-from .outcome import Outcome, SelectionResult
+from .outcome import Outcome, SelectionResult, describe_replies
 from .record import RoundEntry, RunRecord
 from .stats import RunStats
 from .view import CourseRow, RoundRow
@@ -165,10 +165,7 @@ class Ledger:
             best_latency=min(entry.latencies) if entry.latencies else None,
             first_notable=entry.first_notable,
             won=entry.won,
-            breakdown=", ".join(
-                f"{count} {outcome}" for outcome, count in entry.outcomes.most_common()
-            )
-            or "no replies",
+            breakdown=describe_replies(entry.outcomes),
         )
 
     def last_round(self) -> RoundRow | None:

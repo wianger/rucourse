@@ -11,17 +11,9 @@ from typing import IO, Any, cast
 
 from .clock import Clock, ServerClock, SystemClock
 from .course import Course
-from .outcome import Outcome, SelectionResult
+from .outcome import Outcome, SelectionResult, describe_replies
 
 LOGGER = logging.getLogger("ruccourse")
-
-
-def _no_latencies() -> list[float]:
-    return []
-
-
-def _no_outcomes() -> Counter[str]:
-    return Counter()
 
 
 @dataclass(slots=True)
@@ -40,8 +32,8 @@ class RoundEntry:
     """Of those, launched inside the Peak."""
     peak_inflight: int = 0
     offset: float = 0.0
-    outcomes: Counter[str] = field(default_factory=_no_outcomes)
-    latencies: list[float] = field(default_factory=_no_latencies)
+    outcomes: Counter[str] = field(default_factory=Counter[str])
+    latencies: list[float] = field(default_factory=list[float])
     first_notable: float | None = None
     """Seconds past the mark when the first reply other than "no seats"
     landed. The one number that says whether the Peak was aimed right --
@@ -234,12 +226,11 @@ class LastRun:
     won: list[str]
 
     def describe(self) -> str:
-        replies = ", ".join(f"{n} {o}" for o, n in self.outcomes.most_common())
         won = ", ".join(self.won) if self.won else "nothing won"
         return (
             f"Last run {self.started:%Y-%m-%d %H:%M}: {self.rounds} round"
-            f"{'s' if self.rounds != 1 else ''}, {self.sent} sent"
-            f"{f' — {replies}' if replies else ''} · {won}"
+            f"{'s' if self.rounds != 1 else ''}, {self.sent} sent — "
+            f"{describe_replies(self.outcomes)} · {won}"
         )
 
 

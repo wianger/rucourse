@@ -6,23 +6,7 @@ from dataclasses import dataclass, field
 
 from .clock import Clock, SystemClock
 from .course import Course
-from .outcome import Outcome, SelectionResult
-
-
-def _no_positions() -> set[int]:
-    return set()
-
-
-def _no_counters() -> dict[int, CourseCounter]:
-    return {}
-
-
-def _no_statuses() -> dict[int, str]:
-    return {}
-
-
-def _no_outcomes() -> Counter[Outcome]:
-    return Counter()
+from .outcome import Outcome, SelectionResult, describe_replies
 
 
 @dataclass(slots=True)
@@ -30,7 +14,7 @@ class CourseCounter:
     name: str
     total: int = 0
     unproductive: int = 0
-    outcomes: Counter[Outcome] = field(default_factory=_no_outcomes)
+    outcomes: Counter[Outcome] = field(default_factory=Counter[Outcome])
     """Every reply, by what it actually said.
 
     The unproductive count alone cannot tell a refusal from a request that
@@ -39,16 +23,8 @@ class CourseCounter:
     """
 
     def summarise(self) -> str:
-        """The night, in the academic system's own terms.
-
-        Ordered by how often each answer came back, because the common one is
-        the story and the rare one is the footnote.
-        """
-        if not self.outcomes:
-            return "no replies"
-        return ", ".join(
-            f"{count} {outcome.value}" for outcome, count in self.outcomes.most_common()
-        )
+        """The night, in the academic system's own terms."""
+        return describe_replies(self.outcomes)
 
 
 @dataclass(slots=True)
@@ -66,9 +42,11 @@ class RunTotals:
     """
 
     total_requests: int = 0
-    resolved: set[int] = field(default_factory=_no_positions)
-    course_totals: dict[int, CourseCounter] = field(default_factory=_no_counters)
-    last_status: dict[int, str] = field(default_factory=_no_statuses)
+    resolved: set[int] = field(default_factory=set[int])
+    course_totals: dict[int, CourseCounter] = field(
+        default_factory=dict[int, CourseCounter]
+    )
+    last_status: dict[int, str] = field(default_factory=dict[int, str])
 
     def record(self, course: Course, result: SelectionResult) -> bool:
         """Count one reply. False if the course was already settled.
@@ -105,7 +83,9 @@ class RoundStats:
     requests: int = 0
     unproductive: int = 0
     undelivered: int = 0
-    course_info: dict[int, CourseCounter] = field(default_factory=_no_counters)
+    course_info: dict[int, CourseCounter] = field(
+        default_factory=dict[int, CourseCounter]
+    )
     clock: Clock = field(default_factory=SystemClock)
     # A dataclass field cannot default from another field, and the start of the
     # round must be read from *this* round's clock. The sentinel says "not set
