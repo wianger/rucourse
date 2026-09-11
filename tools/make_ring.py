@@ -1,4 +1,4 @@
-"""Write ring.wav: a bell chime, a rising major arpeggio, heard three times.
+"""Write ring.wav: the opening of Bach's C major Prelude, as bells.
 
 Synthesised rather than downloaded, so it carries no licence but ours.
 Run from the repo root: `uv run python tools/make_ring.py`.
@@ -16,24 +16,55 @@ OUT = Path("packages/ruccourse/src/ruccourse/ring.wav")
 
 # A struck bell, not a sine: (ratio to the fundamental, amplitude, decay in s).
 PARTIALS = [
-    (1.0, 1.0, 2.4),
-    (2.0, 0.55, 1.6),
-    (2.98, 0.32, 1.1),
-    (4.2, 0.18, 0.7),
-    (5.4, 0.1, 0.45),
+    (1.0, 1.0, 1.6),
+    (2.0, 0.5, 1.0),
+    (2.98, 0.28, 0.7),
+    (4.2, 0.14, 0.45),
+    (5.4, 0.08, 0.3),
 ]
-# C5 E5 G5 C6 rising, then G5 with C6 as a soft resolution: (hertz, offset in s).
-NOTES = [
-    (523.25, 0.00),
-    (659.25, 0.28),
-    (783.99, 0.56),
-    (1046.5, 0.84),
-    (783.99, 1.55),
-    (1046.5, 1.55),
+# The opening of Bach's Prelude in C major, BWV 846: four bars of the
+# arpeggio figure, each half-bar a run of five notes then three, then the
+# tonic to close. Public domain; the phrase everyone knows.
+_PITCH = {
+    "C4": 261.63,
+    "D4": 293.66,
+    "E4": 329.63,
+    "G4": 392.0,
+    "A4": 440.0,
+    "B3": 246.94,
+    "C5": 523.25,
+    "D5": 587.33,
+    "E5": 659.25,
+    "F5": 698.46,
+}
+_BARS = [
+    ("C4 E4 G4 C5 E5", "G4 C5 E5"),
+    ("C4 D4 A4 D5 F5", "A4 D5 F5"),
+    ("B3 D4 G4 D5 F5", "G4 D5 F5"),
+    ("C4 E4 G4 C5 E5", "G4 C5 E5"),
 ]
-MOTIF_SECONDS = 4.2
-REPEATS = 3
-"""Someone asleep needs more than one."""
+SIXTEENTH = 0.165
+"""Seconds per sixteenth: an unhurried tempo, about 90 to the quarter."""
+
+
+def _phrase() -> list[tuple[float, float]]:
+    """(hertz, offset in s) for the whole phrase."""
+    notes: list[tuple[float, float]] = []
+    at = 0.0
+    for first, second in _BARS:
+        for half in (first, second, first, second):
+            for name in half.split():
+                notes.append((_PITCH[name], at))
+                at += SIXTEENTH
+    notes.append((_PITCH["C4"], at))
+    notes.append((_PITCH["C5"], at))
+    return notes
+
+
+NOTES = _phrase()
+MOTIF_SECONDS = NOTES[-1][1] + 3.0
+"""The phrase, and room for the last bell to fade."""
+REPEATS = 1
 HEADROOM = 0.6
 """A chime, not a klaxon."""
 
