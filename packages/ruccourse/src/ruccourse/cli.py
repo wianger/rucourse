@@ -25,6 +25,7 @@ from .logging_utils import configure_logging
 from .paths import CoursePaths
 from .preflight import PreFlight
 from .present import (
+    REORDER_NOTE,
     courses_table,
     paths_table,
     print_report,
@@ -348,6 +349,7 @@ def courses_list(
             [(course.row, course.name, course.semester_label) for course in entries]
         )
     )
+    console.print(REORDER_NOTE)
 
 
 @courses_app.command("remove")

@@ -7,7 +7,12 @@ from io import StringIO
 from rich.console import Console, RenderableType
 from ruccourse import theme
 from ruccourse.preflight import Finding, PreFlightReport, Severity
-from ruccourse.present import courses_table, print_report, settings_table
+from ruccourse.present import (
+    REORDER_NOTE,
+    courses_table,
+    print_report,
+    settings_table,
+)
 
 
 def _plain(renderable: RenderableType, width: int = 80) -> str:
@@ -68,7 +73,7 @@ def test_courses_table_shows_position_first_and_how_to_reorder() -> None:
     assert "Courses" in out
     assert "1  高等数学" in out
     assert "2  线性代数" in out
-    assert "Position 1 gets the largest share" in out
+    assert "Position 1 gets the largest share" in _plain(REORDER_NOTE)
 
 
 def test_settings_table_is_framed() -> None:

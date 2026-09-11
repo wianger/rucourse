@@ -3,7 +3,8 @@ from __future__ import annotations
 import sys
 
 import typer
-from rich.console import Console, Group, RenderableType
+from rich.console import Console, RenderableType
+from rich.panel import Panel
 from rich.text import Text
 
 from . import theme
@@ -81,19 +82,18 @@ def settings_table(settings: dict[str, object]) -> RenderableType:
     return theme.frame(table, "Settings")
 
 
-def courses_table(courses: list[tuple[int, str, str]]) -> RenderableType:
+REORDER_NOTE = Text(
+    "Position 1 gets the largest share of requests; `ruccourse courses move` reorders.",
+    style=theme.STYLE_DIM,
+)
+
+
+def courses_table(courses: list[tuple[int, str, str]]) -> Panel:
     """(position, name, semester), in Preference position order."""
     table = theme.table("#", "Course", "Semester", numbers=("#",))
     for position, name, semester in courses:
         table.add_row(Text(str(position), style=theme.STYLE_DIM), name, semester)
-    return Group(
-        theme.frame(table, "Courses"),
-        Text(
-            "Position 1 gets the largest share of requests; "
-            "`ruccourse courses move` reorders.",
-            style=theme.STYLE_DIM,
-        ),
-    )
+    return theme.frame(table, "Courses")
 
 
 def print_simulation(console: Console, report: SimulationReport) -> None:

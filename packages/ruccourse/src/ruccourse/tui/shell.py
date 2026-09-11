@@ -30,7 +30,13 @@ from ..course import renumber
 from ..courses import load_courses, load_headers, save_courses
 from ..paths import CoursePaths
 from ..preflight import PreFlight, PreFlightReport
-from ..present import checklist, courses_table, paths_table, settings_table
+from ..present import (
+    REORDER_NOTE,
+    checklist,
+    courses_table,
+    paths_table,
+    settings_table,
+)
 from ..runner import CourseRunner
 from ..settings import CourseSettings, load_settings, write_settings
 from ..simulation import FakeClock, demo_courses, plausible_system, run_simulation
@@ -258,6 +264,7 @@ class Shell:
         self.out.say(
             courses_table([(c.row, c.name, c.semester_label) for c in entries])
         )
+        self.out.say(REORDER_NOTE)
 
     @command("simulate [--until HH:MM]", "Rehearse a night in seconds")
     async def simulate(self, args: list[str]) -> None:

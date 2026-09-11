@@ -21,11 +21,22 @@ from .. import theme
 
 
 class Block(Static):
-    """One entry of the transcript, updatable in place."""
+    """One entry of the transcript, updatable in place.
+
+    A frame drawn for a terminal -- a Rich `Panel` from `theme.frame` -- is
+    unwrapped and drawn with the widget's own border instead, so the same
+    presenter serves the CLI and the app and the app's boxes follow its
+    theme and layout like every other widget.
+    """
 
     DEFAULT_CSS = """
     Block { height: auto; width: 1fr; margin: 0 0 1 0; }
     Block.echo { background: $surface; color: $text-muted; padding: 0 1; }
+    Block.framed {
+        border: round $panel-lighten-3; border-title-color: $text-muted;
+        border-title-style: bold; padding: 0 1;
+    }
+    Block.framed.accent { border: round #d97757; width: 64; max-width: 100%; }
     """
 
     def __init__(self, content: RenderableType = "", *, classes: str = "") -> None:
@@ -35,12 +46,15 @@ class Block(Static):
         self.update(content)
 
     def update(self, content: RenderableType = "") -> None:  # pyright: ignore[reportIncompatibleMethodOverride]
-        if isinstance(content, Panel):
-            # A frame measured for a terminal and drawn in a widget gets its
-            # top rule at one width and its sides at another; filling the
-            # block is what Claude Code's boxes do anyway.
-            content.expand = True
         self.shown = content
+        if isinstance(content, Panel):
+            self.add_class("framed")
+            self.set_class(content.border_style == theme.ACCENT, "accent")
+            self.border_title = str(content.title or "")
+            content = content.renderable
+        else:
+            self.remove_class("framed", "accent")
+            self.border_title = ""
         super().update(content)
 
 
@@ -133,6 +147,5 @@ def welcome(version: str, config_dir: str) -> RenderableType:
         Text(f"  config: {config_dir}", style=theme.STYLE_DIM),
     )
     box = theme.frame(body, "")
-    box.width = max(48, len(config_dir) + 14)
     box.border_style = theme.ACCENT
     return box
