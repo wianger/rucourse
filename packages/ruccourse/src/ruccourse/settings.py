@@ -48,6 +48,9 @@ class CourseSettings(BaseSettings):
     # night. A run in Closure resumes rounds here on the server's clock. The
     # default is the observed fact; it is a setting because facts change.
     reopens_at: time = time(6, 0)
+    # How often a run in Closure asks whether the night was shorter than
+    # usual. One request each time, so cheap; but each is a real request.
+    closure_probe_minutes: int = Field(default=15, ge=1)
     # Read/write only. A selection request that has not answered in a few
     # seconds is not going to, and waiting on it pins a concurrency slot that
     # could have been carrying live requests through the round -- but the

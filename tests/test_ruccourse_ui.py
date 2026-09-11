@@ -163,6 +163,14 @@ def test_closure_frame_says_when_rounds_resume() -> None:
     )
     assert "CLOSURE" in frame
     assert "reopens 06:00 in 6h 08m" in frame
+    probing = _render(
+        _view(
+            resume_at=NOW + timedelta(hours=6),
+            release_at=None,
+            next_probe=NOW + timedelta(minutes=12),
+        )
+    )
+    assert "next probe in 12m 00s" in probing
 
 
 def test_finished_frame_has_no_countdown() -> None:

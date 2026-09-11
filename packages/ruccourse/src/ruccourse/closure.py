@@ -15,7 +15,6 @@ LOGGER = logging.getLogger("ruccourse")
 NOT_FOUND = "server_error:404"
 # How often to ask whether the night was shorter than usual. One request: the
 # academic system answering anything but "not found" is the whole signal.
-PROBE_INTERVAL_SECONDS = 15 * 60
 
 
 def is_not_found(result: SelectionResult) -> bool:
@@ -47,6 +46,8 @@ class Closure:
         self.server_clock = server_clock
         self.resume_at: datetime | None = None
         """Local wall-clock time Rounds resume, while in Closure."""
+        self.next_probe: datetime | None = None
+        """Local wall-clock time of the next probe, while in Closure."""
         self.entries = 0
         """How many times this run has gone into Closure."""
 
@@ -75,10 +76,11 @@ class Closure:
         reopens = self.reopens_at()
         wait_seconds = (reopens - self.server_clock.now()).total_seconds()
         self.resume_at = self.clock.now() + timedelta(seconds=wait_seconds)
+        probe_seconds = self.settings.closure_probe_minutes * 60
         LOGGER.warning(
             "The academic system answered every request with 'not found'; "
             "closed for the night. Probing every %d minutes, resuming at %s.",
-            PROBE_INTERVAL_SECONDS // 60,
+            self.settings.closure_probe_minutes,
             self.resume_at.strftime("%H:%M"),
         )
         try:
@@ -91,8 +93,10 @@ class Closure:
                 if remaining <= 0:
                     LOGGER.info("Closure over: the system should be open again.")
                     return
-                await self.clock.sleep(min(remaining, PROBE_INTERVAL_SECONDS))
-                if remaining <= PROBE_INTERVAL_SECONDS:
+                pause = min(remaining, probe_seconds)
+                self.next_probe = self.clock.now() + timedelta(seconds=pause)
+                await self.clock.sleep(pause)
+                if remaining <= probe_seconds:
                     continue
                 result = await client.select(course.name, course.payload)
                 # A real request, so a real reply: a probe that wins a seat is
@@ -106,3 +110,4 @@ class Closure:
                     return
         finally:
             self.resume_at = None
+            self.next_probe = None

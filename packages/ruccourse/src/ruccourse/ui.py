@@ -302,8 +302,10 @@ class RunDashboard:
             left = (view.resume_at - view.now).total_seconds()
             text.append(
                 f" reopens {view.resume_at:%H:%M} in {format_countdown(max(left, 0))}"
-                " · probing now and then"
             )
+            if view.next_probe is not None:
+                probe = (view.next_probe - view.now).total_seconds()
+                text.append(f" · next probe in {format_countdown(max(probe, 0))}")
             return text
         if label == "BURST":
             text.append(" sending at startup, aimed at nothing")

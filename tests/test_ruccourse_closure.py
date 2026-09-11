@@ -10,7 +10,7 @@ import pytest
 from driving import drive  # type: ignore[import-untyped]
 from ruccourse.client import CourseClient
 from ruccourse.clock import ServerClock
-from ruccourse.closure import PROBE_INTERVAL_SECONDS, Closure
+from ruccourse.closure import Closure
 from ruccourse.course import Course
 from ruccourse.outcome import SelectionResult, classify_result
 from ruccourse.settings import CourseSettings
@@ -84,7 +84,7 @@ async def test_a_probe_that_is_answered_ends_the_closure_early() -> None:
     )
 
     # The fourth probe, at 60 minutes, is the first after the system came back.
-    assert clock.elapsed == pytest.approx(4 * PROBE_INTERVAL_SECONDS)
+    assert clock.elapsed == pytest.approx(4 * 15 * 60)
     assert replies[-1].error_code != NOT_FOUND
 
 

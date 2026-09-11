@@ -82,6 +82,8 @@ class RunView:
     wins: tuple[str, ...]
     """Course names won, in the order the news arrived."""
     rehearsal: bool = False
+    next_probe: datetime | None = None
+    """When the Closure is next probed, while in one."""
 
     @property
     def closed(self) -> bool:

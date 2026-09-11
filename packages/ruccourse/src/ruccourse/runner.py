@@ -417,6 +417,7 @@ class CourseRunner:
             bursting=bursting,
             release_at=release_at,
             resume_at=self.closure.resume_at,
+            next_probe=self.closure.next_probe,
             activity=self.interlude.activity,
             session_checked_at=self.session.checked_at,
             session_renewing=self.session.renewing,

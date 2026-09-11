@@ -305,6 +305,7 @@ class RuccourseApp(App[None]):
             on_status=self._set_doing,
             run_bar=self._run_bar,
         )
+        self.shell.opening()
         self.prompt.field.focus()
         self._refresh_hint()
         self.run_worker(self._check_session(), exclusive=True)

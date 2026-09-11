@@ -35,6 +35,7 @@ from ..present import (
     paths_table,
     settings_table,
 )
+from ..record import last_run
 from ..runner import CourseRunner
 from ..settings import CourseSettings, load_settings, set_setting
 from ..simulation import Rehearsal
@@ -223,6 +224,12 @@ class Shell:
         answer = await self.questions.ask(question, password=password)
         self.out.echo("•" * 8 if password and answer else answer)
         return answer
+
+    def opening(self) -> None:
+        """What the app says first: how the last run went, if there was one."""
+        last = last_run(self.paths.runs_dir)
+        if last is not None:
+            self._say(last.describe(), style=theme.STYLE_DIM)
 
     async def session_state(self) -> SessionState | None:
         """Whether there is a session and whether it works; None when there
