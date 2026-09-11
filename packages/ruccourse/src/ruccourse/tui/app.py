@@ -4,11 +4,13 @@ from typing import ClassVar
 
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
-from textual.widgets import Footer, Header, Static, TabbedContent, TabPane
+from textual.widgets import Footer, Header, TabbedContent, TabPane
 
 from ..paths import CoursePaths
 from .courses import CoursesPane
+from .home import HomePane
 from .run import RunPane
+from .settings import SettingsPane
 from .signin import SignInPane
 
 TABS = ("home", "signin", "courses", "run", "settings")
@@ -38,9 +40,9 @@ class RuccourseApp(App[None]):
 
     def compose(self) -> ComposeResult:
         yield Header()
-        with TabbedContent(initial="run"):
+        with TabbedContent(initial="home"):
             with TabPane("Home", id="home"):
-                yield Static("Home: coming in a later stage.")
+                yield HomePane(self.paths)
             with TabPane("Sign in", id="signin"):
                 yield SignInPane(self.paths)
             with TabPane("Courses", id="courses"):
@@ -48,7 +50,7 @@ class RuccourseApp(App[None]):
             with TabPane("Run", id="run"):
                 yield RunPane(self.paths)
             with TabPane("Settings", id="settings"):
-                yield Static("Settings: coming in a later stage.")
+                yield SettingsPane(self.paths)
         yield Footer()
 
     def action_tab(self, tab: str) -> None:

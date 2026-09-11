@@ -12,21 +12,24 @@ import pytest
 from rich.console import Console, RenderableType
 from ruccourse.courses import load_courses
 from ruccourse.paths import CoursePaths
+from ruccourse.settings import load_settings
 from ruccourse.tui import RuccourseApp
 from ruccourse.tui.courses import CoursesPane
+from ruccourse.tui.home import HomePane
 from ruccourse.tui.run import RunPane
+from ruccourse.tui.settings import SettingsPane
 from ruccourse.tui.signin import SignInPane
-from textual.widgets import Button, Input, RichLog, Switch, TabbedContent
+from textual.widgets import Button, Input, RichLog, Static, Switch, TabbedContent
 
 
 async def test_the_number_keys_switch_tabs(tmp_path: Path) -> None:
     app = RuccourseApp(paths=_paths(tmp_path))
     async with app.run_test() as pilot:
-        assert app.query_one(TabbedContent).active == "run"
-        await pilot.press("1")
         assert app.query_one(TabbedContent).active == "home"
         await pilot.press("4")
         assert app.query_one(TabbedContent).active == "run"
+        await pilot.press("1")
+        assert app.query_one(TabbedContent).active == "home"
 
 
 async def test_a_rehearsal_runs_on_the_run_screen_and_ends_on_the_panel(
@@ -36,10 +39,11 @@ async def test_a_rehearsal_runs_on_the_run_screen_and_ends_on_the_panel(
     list is used: the first thing a stranger can do in the app."""
     app = RuccourseApp(paths=_paths(tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
+        await pilot.press("4")
         pane = app.query_one(RunPane)
         assert pane.query_one("#simulate", Switch).value is True
         pane.query_one("#until", Input).value = "23:59"
-        await pilot.click("#start")
+        pane.query_one("#start", Button).press()
         await pilot.pause()
         for _ in range(200):
             if not pane.running:
@@ -57,9 +61,10 @@ async def test_a_rehearsal_runs_on_the_run_screen_and_ends_on_the_panel(
 async def test_a_bad_stop_time_is_said_not_raised(tmp_path: Path) -> None:
     app = RuccourseApp(paths=_paths(tmp_path))
     async with app.run_test() as pilot:
+        await pilot.press("4")
         pane = app.query_one(RunPane)
         pane.query_one("#until", Input).value = "nonsense"
-        await pilot.click("#start")
+        pane.query_one("#start", Button).press()
         await pilot.pause()
         for _ in range(50):
             if not pane.running:
@@ -212,3 +217,44 @@ async def test_courses_screen_capture_fills_the_list_as_courses_are_clicked(
         texts = [line.text for line in log.lines]
         assert any("captured 算法" in text for text in texts)
         assert any("already captured 算法" in text for text in texts)
+
+
+async def test_home_screen_runs_the_offline_pre_flight_and_points_at_the_next_step(
+    tmp_path: Path,
+) -> None:
+    app = RuccourseApp(paths=_paths(tmp_path))
+    async with app.run_test(size=(100, 40)) as pilot:
+        pane = app.query_one(HomePane)
+        for _ in range(50):
+            if pane.report is not None:
+                break
+            await asyncio.sleep(0.05)
+        assert pane.report is not None
+        assert not pane.report.sound
+        next_step = str(pane.query_one("#next", Static).visual)  # pyright: ignore[reportUnknownMemberType, reportAttributeAccessIssue]
+        assert "Sign in (2)" in next_step or "Courses (3)" in next_step
+        await pilot.pause()
+
+
+async def test_settings_screen_saves_with_the_same_validation_as_config_set(
+    tmp_path: Path,
+) -> None:
+    paths = _paths(tmp_path)
+    app = RuccourseApp(paths=paths)
+    async with app.run_test(size=(100, 60)) as pilot:
+        await pilot.press("5")
+        pane = app.query_one(SettingsPane)
+        pane.query_one("#field-requests_per_second", Input).value = "3.5"
+        pane.query_one("#field-silent", Switch).value = True
+        pane.query_one("#save", Button).press()
+        await pilot.pause()
+        assert "Saved" in pane.status_text.plain
+        saved = load_settings(paths)
+        assert saved.requests_per_second == 3.5
+        assert saved.silent is True
+
+        pane.query_one("#field-round_interval_minutes", Input).value = "7"
+        pane.query_one("#save", Button).press()
+        await pilot.pause()
+        assert "must divide 60" in pane.status_text.plain
+        assert load_settings(paths).round_interval_minutes == 5

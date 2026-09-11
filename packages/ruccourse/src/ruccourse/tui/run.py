@@ -66,7 +66,7 @@ class RunPane(Vertical):
     RunPane #options { height: auto; padding: 0 1; }
     RunPane #options Label { margin: 1 1 0 0; }
     RunPane #options Input { width: 22; }
-    RunPane #frame { height: auto; padding: 0 1; }
+    RunPane #frame { height: auto; width: auto; padding: 0 1; }
     RunPane #log { height: 1fr; border-top: solid $panel; }
     """
 
