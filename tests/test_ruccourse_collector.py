@@ -73,38 +73,59 @@ def test_collector_keeps_one_entry_per_course() -> None:
     assert voice.names == [("Algorithms", False), ("Algorithms", True)]
 
 
-async def test_closing_the_window_is_the_only_way_to_say_done() -> None:
+async def test_closing_the_window_is_the_only_way_to_say_done(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """The clicking happens in the browser, so its end is closing it. An Enter
     to press back in the terminal was a second step for the same fact -- and
     one that reached EOF at once when there was no terminal."""
+    monkeypatch.setattr(collector_module, "POLL_SECONDS", 0.01)
 
-    class Closable:
-        def __init__(self) -> None:
-            self.waited_for: list[tuple[str, float | None]] = []
-            self.closed = asyncio.Event()
+    class Browser:
+        connected = True
 
-        async def wait_for_event(
-            self, event: str, timeout: float | None = None
-        ) -> None:
-            self.waited_for.append((event, timeout))
-            await self.closed.wait()
+        def is_connected(self) -> bool:
+            return self.connected
 
-    class ClosablePage(Closable):
-        def __init__(self) -> None:
-            super().__init__()
-            self.context = Closable()
+    class Context:
+        browser = Browser()
 
-    page = ClosablePage()
+    class Page:
+        context = Context()
+        closed = False
+
+        def is_closed(self) -> bool:
+            return self.closed
+
+    page = Page()
     waiting = asyncio.ensure_future(wait_until_finished_clicking(cast(Any, page)))
-    await asyncio.sleep(0)
+    await asyncio.sleep(0.05)
     assert not waiting.done()
-    # The whole window going is as good as the tab.
-    page.context.closed.set()
+    page.closed = True
     await asyncio.wait_for(waiting, timeout=1)
 
-    # No timeout on either: however long the clicking takes is how long it waits.
-    assert page.waited_for == [("close", 0)]
-    assert page.context.waited_for == [("close", 0)]
+
+async def test_a_window_closed_before_anyone_looked_still_counts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Closed while the selection page was still loading: the close event has
+    already fired, so it is the state that is asked, not the event."""
+    monkeypatch.setattr(collector_module, "POLL_SECONDS", 0.01)
+
+    class Browser:
+        def is_connected(self) -> bool:
+            return False  # the whole window went, before we were listening
+
+    class Context:
+        browser = Browser()
+
+    class Page:
+        context = Context()
+
+        def is_closed(self) -> bool:
+            return False  # the page object never heard about it
+
+    await asyncio.wait_for(wait_until_finished_clicking(cast(Any, Page())), timeout=1)
 
 
 class StubPage:

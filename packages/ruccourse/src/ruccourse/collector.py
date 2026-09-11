@@ -186,6 +186,9 @@ async def _launch_browser(
         return await playwright.chromium.launch(headless=False)
 
 
+POLL_SECONDS = 0.5
+
+
 async def wait_until_finished_clicking(page: Page) -> None:
     """Closing the browser window is the one way of saying "done".
 
@@ -194,17 +197,18 @@ async def wait_until_finished_clicking(page: Page) -> None:
     fact -- and one that reached EOF at once when there was no terminal.
     The tab or the whole window, whichever goes first. No timeout: however
     long the clicking takes is how long this waits.
+
+    Asked, not awaited as an event: a window closed before the event was
+    listened for -- while the selection page was still loading, say -- has
+    already fired it, and the listener would wait for ever.
     """
-    context = page.context
-    waits = [
-        asyncio.ensure_future(page.wait_for_event("close", timeout=0)),
-        asyncio.ensure_future(context.wait_for_event("close", timeout=0)),
-    ]
-    try:
-        await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
-    finally:
-        for wait in waits:
-            wait.cancel()
+    while not page.is_closed() and _connected(page):  # noqa: ASYNC110 -- see above
+        await asyncio.sleep(POLL_SECONDS)
+
+
+def _connected(page: Page) -> bool:
+    browser = page.context.browser
+    return browser is None or browser.is_connected()
 
 
 async def collect_courses_async(
