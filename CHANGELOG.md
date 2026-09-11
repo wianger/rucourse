@@ -24,6 +24,14 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Added
 
+- **One word to remember: `ruccourse login` and `ruccourse setup`.** A first
+  run was `ruclogin login` → `ruccourse collect` → `ruccourse run
+  --simulate` → `ruccourse run`, two commands from two packages before
+  anything happened. `ruccourse login` is `ruclogin login` aimed at
+  `ruccourse`'s own state directory (so `--config-dir` means the same thing
+  to both), and `ruccourse setup` chains login → collect → doctor, stops at
+  the first step that fails, and ends by saying what to run next. `ruclogin`'s
+  own CLI is unchanged for anyone who installs it alone. See #11.
 - **A window has a peak.** Seats are released on the five-minute mark and
   only then -- both real wins landed within seconds of one -- but a window
   was sent flat: 2 req/s over 31 seconds, about two requests in the second

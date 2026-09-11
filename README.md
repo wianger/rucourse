@@ -49,11 +49,13 @@ cd rucource
 uv sync --all-packages
 uv run playwright install chromium
 
-uv run ruclogin login         # sign in manually; session is saved
-uv run ruccourse collect      # click each target course once; payload is captured
+uv run ruccourse setup            # sign in, click each course you want, check the setup
 uv run ruccourse run --simulate   # rehearse a night in a few seconds
-uv run ruccourse run --burst
+uv run ruccourse run
 ```
+
+`setup` is `login` → `collect` → `doctor` in one go, stopping at the first step
+that fails. Each is also a command of its own.
 
 `--simulate` is the one to try first, and the only one that needs nothing to have
 worked yet: it runs a whole night of rounds against a stand-in for the academic
@@ -63,12 +65,8 @@ them and a demonstration pair before that. It sends nothing.
 ## Commands
 
 ```bash
-uv run ruclogin login       # sign in; asks for credentials the first time
-uv run ruclogin credentials # change them later, or set them without signing in
-uv run ruclogin check       # verify the saved session (read-only)
-uv run ruclogin paths       # where everything lives
-uv run ruclogin reset       # delete session state and credentials
-
+uv run ruccourse setup      # first run: login, collect, doctor
+uv run ruccourse login      # sign in; asks for credentials the first time
 uv run ruccourse collect    # capture course payloads from the browser
 uv run ruccourse courses    # list / move / remove captured courses
 uv run ruccourse doctor     # offline: what the setup is missing
@@ -77,11 +75,19 @@ uv run ruccourse run        # the selection loop (-y skips the confirmation)
 uv run ruccourse run --simulate   # rehearse a night against a fake system
 uv run ruccourse paths
 uv run ruccourse config list
+
+uv run ruclogin credentials # change credentials, or set them without signing in
+uv run ruclogin check       # verify the saved session (read-only)
+uv run ruclogin reset       # delete session state and credentials
 ```
+
+`ruclogin` has its own CLI (`ruclogin login`, `check`, `paths`, ...) for anyone
+who installs that package alone; `ruccourse login` is the same sign-in aimed at
+`ruccourse`'s own state directory.
 
 ### Signing in
 
-`ruclogin login` tries to sign in on its own: it reads the captcha with
+`ruccourse login` (or `ruclogin login`) tries to sign in on its own: it reads the captcha with
 `ddddocr` and submits the form. The first time, it asks for your student number
 and password, because it has nothing to submit without them — press Enter at
 either prompt to skip and sign in at the browser instead.

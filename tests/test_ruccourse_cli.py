@@ -143,3 +143,85 @@ def test_an_actionable_failure_exits_cleanly_rather_than_raising(
         cli_module.entry_point()
 
     assert caught.value.code == 1
+
+
+def test_login_signs_in_to_this_tools_own_login_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`ruccourse login` is `ruclogin login` aimed at the directory this tool
+    reads from -- under --config-dir, not wherever ruclogin would go alone."""
+    seen: list[object] = []
+
+    def fake_sign_in(paths: object, **kwargs: object) -> None:
+        seen.append(paths)
+        seen.append(kwargs)
+
+    monkeypatch.setattr(cli_module, "sign_in", fake_sign_in)
+
+    result = CliRunner().invoke(
+        app, ["login", "--config-dir", str(tmp_path), "--browser", "chrome"]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert seen[0] == CoursePaths.create(tmp_path).login_paths
+    assert seen[1] == {
+        "username": None,
+        "password": None,
+        "browser": "chrome",
+        "allow_plaintext_password": False,
+        "trace": False,
+    }
+
+
+def test_setup_runs_the_first_run_in_order_and_says_what_is_next(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    steps: list[str] = []
+
+    def fake_sign_in(_paths: object, **_kwargs: object) -> None:
+        steps.append("login")
+
+    async def fake_collect(
+        *, paths: CoursePaths, trace: bool = False
+    ) -> list[dict[str, str]]:
+        del trace
+        steps.append("collect")
+        paths.ensure()
+        paths.courses_file.write_text(json.dumps(COURSES), encoding="utf-8")
+        return COURSES
+
+    monkeypatch.setattr(cli_module, "sign_in", fake_sign_in)
+    monkeypatch.setattr(cli_module, "collect_courses_async", fake_collect)
+
+    result = CliRunner().invoke(app, ["setup", "--config-dir", str(tmp_path)])
+
+    assert steps == ["login", "collect"]
+    # No session is saved in the temporary directory, so the offline check
+    # cannot be sound -- and setup says so rather than pretending.
+    assert result.exit_code == 1, result.output
+    assert "Step 3 of 3" in result.output
+
+
+def test_setup_stops_when_nothing_was_captured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    steps: list[str] = []
+
+    def fake_sign_in(_paths: object, **_kwargs: object) -> None:
+        steps.append("login")
+
+    async def fake_collect(
+        *, paths: CoursePaths, trace: bool = False
+    ) -> list[dict[str, str]]:
+        del paths, trace
+        steps.append("collect")
+        return []
+
+    monkeypatch.setattr(cli_module, "sign_in", fake_sign_in)
+    monkeypatch.setattr(cli_module, "collect_courses_async", fake_collect)
+
+    result = CliRunner().invoke(app, ["setup", "--config-dir", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "No courses captured" in result.output
+    assert "Step 3" not in result.output

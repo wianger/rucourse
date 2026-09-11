@@ -11,6 +11,7 @@ from typing import Annotated, Any, cast
 import typer
 from rich.console import Console
 from rich.table import Table
+from ruclogin.cli import sign_in
 
 from .clock import Clock, ServerClock, SystemClock
 from .collector import collect_courses_async
@@ -73,14 +74,14 @@ def _expected_messages(exc: BaseException) -> list[str]:
     return [str(exc)] if isinstance(exc, EXPECTED_FAILURES) else []
 
 
-def _run_async(coro: Coroutine[Any, Any, object]) -> None:
+def _run_async[T](coro: Coroutine[Any, Any, T]) -> T:
     """Run *coro*, turning expected failures into a one-line message.
 
     A missing course list or an expired session is user error, not a bug, and
     should not greet the user with a traceback.
     """
     try:
-        asyncio.run(coro)
+        return asyncio.run(coro)
     except KeyboardInterrupt:
         # The runner has already logged how far it got; do not bury that under
         # a traceback the user did not ask for.
@@ -261,6 +262,83 @@ def collect(
     paths = CoursePaths.create(config_dir)
     configure_logging(paths.log_file, verbose=True, console=console)
     _run_async(collect_courses_async(paths=paths, trace=trace))
+
+
+@app.command()
+def login(
+    username: Annotated[
+        str | None,
+        typer.Option("--username", help="Save this username before signing in."),
+    ] = None,
+    password: Annotated[
+        str | None,
+        typer.Option("--password", help="Save this password to the system keyring."),
+    ] = None,
+    browser: Annotated[
+        str | None,
+        typer.Option("--browser", help="chromium (bundled), chrome or msedge."),
+    ] = None,
+    allow_plaintext_password: Annotated[
+        bool,
+        typer.Option(
+            "--allow-plaintext-password",
+            help="Fall back to the config file when no keyring is available.",
+        ),
+    ] = False,
+    trace: Annotated[
+        bool, typer.Option("--trace", help="Record a Playwright trace for debugging.")
+    ] = False,
+    config_dir: Annotated[
+        Path | None,
+        typer.Option("--config-dir", help="Use a self-contained state directory."),
+    ] = None,
+) -> None:
+    """Sign in and save the session. The same as `ruclogin login`."""
+    # The login directory *this* tool reads from -- under --config-dir when
+    # one is given -- not wherever `ruclogin` would put it on its own.
+    sign_in(
+        CoursePaths.create(config_dir).login_paths,
+        username=username,
+        password=password,
+        browser=browser,
+        allow_plaintext_password=allow_plaintext_password,
+        trace=trace,
+    )
+
+
+@app.command()
+def setup(
+    config_dir: Annotated[
+        Path | None,
+        typer.Option("--config-dir", help="Use a self-contained state directory."),
+    ] = None,
+) -> None:
+    """First run, in one go: sign in, capture courses, check the setup.
+
+    Stops at the first step that fails, and ends by saying what to run next
+    rather than running it -- a rehearsal is worth reading on its own.
+    """
+    paths = CoursePaths.create(config_dir)
+    configure_logging(paths.log_file, verbose=True, console=console)
+    console.print("[bold]Step 1 of 3:[/bold] sign in.")
+    sign_in(paths.login_paths)
+    console.print("\n[bold]Step 2 of 3:[/bold] capture the courses you want.")
+    captured = _run_async(collect_courses_async(paths=paths))
+    if not captured:
+        console.print(
+            "[red]No courses captured.[/red] Run `ruccourse collect` and click "
+            "each course you want once, then `ruccourse doctor`."
+        )
+        raise typer.Exit(1)
+    console.print("\n[bold]Step 3 of 3:[/bold] check the setup.")
+    report = PreFlight(paths=paths, settings=load_settings(paths)).offline()
+    _print_report(report)
+    if not report.sound:
+        raise typer.Exit(1)
+    console.print(
+        "\n[bold]Next:[/bold] `uv run ruccourse run --simulate` rehearses a night "
+        "in a few seconds, then `uv run ruccourse run` for the real thing."
+    )
 
 
 @app.command()
