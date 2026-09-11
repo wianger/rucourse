@@ -16,7 +16,7 @@ from ..paths import CoursePaths
 class Sidebar(Static):
     DEFAULT_CSS = """
     Sidebar {
-        width: 30; height: 1fr; padding: 0 1;
+        width: 30%; min-width: 30; max-width: 48; height: 1fr; padding: 1 2;
         border-left: solid ansi_bright_black;
     }
     """
