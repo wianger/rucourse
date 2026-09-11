@@ -251,3 +251,39 @@ async def test_up_and_down_recall_earlier_lines(tmp_path: Path) -> None:
         assert field.value == "paths"
         await pilot.press("down")
         assert field.value == ""
+
+
+async def test_run_signs_in_and_captures_first_when_those_are_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One word for the whole evening: whatever is missing is done first,
+    and a step that fails stops the rest."""
+    from ruccourse.tui import shell as shell_module
+
+    steps: list[str] = []
+
+    async def fake_login(_self: Any, _args: list[str]) -> None:
+        steps.append("login")
+
+    async def fake_collect(_self: Any, _args: list[str]) -> None:
+        steps.append("collect")
+        msg = "the browser was closed before a course was clicked"
+        raise RuntimeError(msg)
+
+    async def no_session(_self: Any) -> str:
+        return "no session"
+
+    monkeypatch.setattr(shell_module.Shell, "login", fake_login)
+    monkeypatch.setattr(shell_module.Shell, "collect", fake_collect)
+    monkeypatch.setattr(shell_module.Shell, "session_state", no_session)
+
+    app = RuccourseApp(paths=_paths(tmp_path))
+    async with app.run_test(size=(100, 40)) as pilot:
+        await _type(app, pilot, "run --yes")
+        await _settled(app)
+        assert steps == ["login", "collect"]
+        text = _transcript(app)
+        assert "No working session, so first:" in text
+        assert "No courses captured, so next:" in text
+        assert "closed before a course was clicked" in text
+        assert "Pre-flight" not in text

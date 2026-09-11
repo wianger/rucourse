@@ -204,9 +204,9 @@ class Shell:
             cookies = await session.interactive_login(
                 domain=DOMAIN, username=username, password=password
             )
-        except (RuntimeError, TimeoutError, OSError) as exc:
-            action.finish(f"Sign-in failed: {exc}", ok=False)
-            return
+        except (RuntimeError, TimeoutError, OSError):
+            action.finish("Sign-in failed", ok=False)
+            raise
         check = await check_cookies_detailed(cookies, DOMAIN)
         action.finish(f"Signed in{f' — {check.message}' if check.message else ''}")
 
@@ -234,9 +234,9 @@ class Shell:
             captured = await collect_courses_async(
                 paths=self.paths, voice=CaptureVoice(action)
             )
-        except Exception as exc:
-            action.finish(f"Nothing captured: {exc}", ok=False)
-            return
+        except Exception:
+            action.finish("Nothing captured", ok=False)
+            raise
         action.finish(f"Captured {len(captured)} course(s)")
         await self.courses([])
 
@@ -299,9 +299,16 @@ class Shell:
                 voice=LineVoice(line),
             )
 
-    @command("run [--burst] [--until HH:MM] [--yes]", "The real thing")
+    @command("run [--burst] [--until HH:MM] [--yes]", "Sign in, capture, run")
     async def run(self, args: list[str]) -> None:
+        """The whole evening from one word: whatever is missing is done first."""
         until = _until(args)
+        if await self.session_state() != "session ok":
+            self._say("No working session, so first:", style=theme.STYLE_DIM)
+            await self.login([])
+        if not load_courses(self.paths):
+            self._say("No courses captured, so next:", style=theme.STYLE_DIM)
+            await self.collect([])
         settings = load_settings(self.paths)
         action = self.out.action("Pre-flight")
         report = await PreFlight(paths=self.paths, settings=settings).online()

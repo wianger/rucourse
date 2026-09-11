@@ -57,7 +57,9 @@ uv run ruccourse run
 ```
 
 `uv run ruccourse` on its own opens the app: one screen, a transcript and a
-prompt, the way Claude Code works. Type the same commands as below without
+prompt, the way Claude Code works. Type `run` and it does the whole evening:
+signs in if there is no working session, opens the browser to capture courses
+if there are none, then runs. The other commands are the ones below without
 `uv run ruccourse` in front (`doctor`, `login`, `collect`, `simulate`, `run
 --until 08:00`, `courses move 2 1`, `config rps 3`); `/` lists them, Esc
 stops what is running, ctrl+c leaves. The subcommands stay for scripting.
