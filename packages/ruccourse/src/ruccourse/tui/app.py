@@ -7,6 +7,7 @@ from textual.binding import Binding, BindingType
 from textual.widgets import Footer, Header, Static, TabbedContent, TabPane
 
 from ..paths import CoursePaths
+from .courses import CoursesPane
 from .run import RunPane
 from .signin import SignInPane
 
@@ -43,7 +44,7 @@ class RuccourseApp(App[None]):
             with TabPane("Sign in", id="signin"):
                 yield SignInPane(self.paths)
             with TabPane("Courses", id="courses"):
-                yield Static("Courses: coming in a later stage.")
+                yield CoursesPane(self.paths)
             with TabPane("Run", id="run"):
                 yield RunPane(self.paths)
             with TabPane("Settings", id="settings"):

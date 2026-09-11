@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from io import StringIO
 from pathlib import Path
 from typing import Any
 
 import pytest
 from rich.console import Console, RenderableType
+from ruccourse.courses import load_courses
 from ruccourse.paths import CoursePaths
 from ruccourse.tui import RuccourseApp
+from ruccourse.tui.courses import CoursesPane
 from ruccourse.tui.run import RunPane
 from ruccourse.tui.signin import SignInPane
 from textual.widgets import Button, Input, RichLog, Switch, TabbedContent
@@ -143,3 +146,69 @@ async def test_sign_in_screen_signs_in_with_the_form(
         assert "2023000000" in state
         log = pane.query_one("#log", RichLog)
         assert any("single sign-on" in line.text for line in log.lines)
+
+
+def _seed_courses(paths: CoursePaths, *names: str) -> None:
+    paths.ensure()
+    paths.courses_file.write_text(
+        json.dumps([{"ktmc_name": name, "jczy013id": "2026-2027-1"} for name in names]),
+        encoding="utf-8",
+    )
+
+
+async def test_courses_screen_reorders_and_removes_the_same_list_the_cli_uses(
+    tmp_path: Path,
+) -> None:
+    paths = _paths(tmp_path)
+    _seed_courses(paths, "算法", "编译", "网络")
+    app = RuccourseApp(paths=paths)
+    async with app.run_test(size=(100, 40)) as pilot:
+        await pilot.press("3")
+        pane = app.query_one(CoursesPane)
+        await pilot.pause()
+        assert [course.name for course in pane.courses] == ["算法", "编译", "网络"]
+        # Cursor starts on row 0: move 算法 down, then remove what is now first.
+        pane.action_move(1)
+        await pilot.pause()
+        assert [course.name for course in load_courses(paths)] == [
+            "编译",
+            "算法",
+            "网络",
+        ]
+        pane._table().move_cursor(row=0)  # pyright: ignore[reportPrivateUsage]
+        pane.action_remove()
+        await pilot.pause()
+        assert [course.name for course in load_courses(paths)] == ["算法", "网络"]
+        assert [course.position for course in load_courses(paths)] == [0, 1]
+
+
+async def test_courses_screen_capture_fills_the_list_as_courses_are_clicked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ruccourse.tui import courses as courses_module
+
+    paths = _paths(tmp_path)
+
+    async def fake_collect(*, paths: CoursePaths, voice: Any) -> list[dict[str, Any]]:
+        voice.say("Click each course you want exactly once, then close the window.")
+        voice.captured("算法", again=False)
+        voice.captured("算法", again=True)
+        _seed_courses(paths, "算法")
+        return [{"ktmc_name": "算法"}]
+
+    monkeypatch.setattr(courses_module, "collect_courses_async", fake_collect)
+    app = RuccourseApp(paths=paths)
+    async with app.run_test(size=(100, 40)) as pilot:
+        await pilot.press("3")
+        pane = app.query_one(CoursesPane)
+        pane.query_one("#capture", Button).press()
+        await pilot.pause()
+        for _ in range(50):
+            if pane.courses:
+                break
+            await asyncio.sleep(0.05)
+        assert [course.name for course in pane.courses] == ["算法"]
+        log = pane.query_one("#log", RichLog)
+        texts = [line.text for line in log.lines]
+        assert any("captured 算法" in text for text in texts)
+        assert any("already captured 算法" in text for text in texts)
