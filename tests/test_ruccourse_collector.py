@@ -7,14 +7,19 @@ from typing import Any, cast
 
 import pytest
 from rich.console import Console
+from ruccourse import collector as collector_module
 from ruccourse.collector import (
     COURSE_CENTER_URL,
+    SELECT_COURSE_PAGE_URL,
     SELECTION_PAGE_URL,
     CourseCollector,
+    collect_courses_async,
     open_the_selection_page,
     parse_selection_request,
+    select_course_url,
     wait_until_finished_clicking,
 )
+from ruccourse.paths import CoursePaths
 
 SELECTION_URL = (
     "https://jw.ruc.edu.cn/resService/jwxtpt/v1/xsd/"
@@ -114,8 +119,10 @@ async def test_it_waits_for_the_window_to_close_without_a_terminal(
 class StubPage:
     """A page that remembers where it was sent, and where it ended up."""
 
-    def __init__(self, *, lands: bool = True) -> None:
+    def __init__(self, *, lands: bool = True, knows: str | None = None) -> None:
         self.lands = lands
+        # Only addresses containing this are accepted, when given.
+        self.knows = knows
         self.went_to: list[str] = []
         self.url = ""
 
@@ -124,7 +131,8 @@ class StubPage:
         self.went_to.append(url)
         # A single-page application sends a route it does not know back to its
         # default, taking the address with it.
-        self.url = url if self.lands else COURSE_CENTER_URL + "#/"
+        accepted = self.lands and (self.knows is None or self.knows in url)
+        self.url = url if accepted else COURSE_CENTER_URL + "#/"
 
     async def wait_for_timeout(self, milliseconds: float) -> None:
         del milliseconds
@@ -156,3 +164,103 @@ async def test_a_route_that_bounces_leaves_the_index_up() -> None:
 
     assert page.went_to == [SELECTION_PAGE_URL, COURSE_CENTER_URL]
     assert "would not open by itself" in buffer.getvalue()
+
+
+PERIOD = {
+    "ktmc_name": "Algorithms",
+    "jczy013id": "2026-2027-1",
+    "xkgl017id": "c13527600000WH",
+    "xkgl019id": "c13527d40000WH",
+}
+DIRECT_URL = (
+    SELECT_COURSE_PAGE_URL + "#/?wf=undefined&resCode=undefined&jczy013id=2026-2027-1"
+    "&xkgl017id=c13527600000WH&xkgl019id=c13527d40000WH&language=zh"
+)
+
+
+def test_the_course_list_address_comes_from_a_captured_payload() -> None:
+    assert select_course_url(PERIOD) == DIRECT_URL
+    # A first collect has no payload, and a payload from another system has
+    # no period ids: neither knows the address.
+    assert select_course_url(None) is None
+    assert select_course_url(PAYLOAD) is None
+
+
+async def test_a_previous_capture_opens_the_course_list_directly() -> None:
+    page = StubPage()
+
+    await open_the_selection_page(cast(Any, page), Console(), previous=PERIOD)
+
+    assert page.went_to == [DIRECT_URL]
+
+
+async def test_a_stale_period_falls_back_to_the_selection_centre() -> None:
+    """Last semester's ids address a page the system no longer has."""
+    page = StubPage(knows=SELECTION_PAGE_URL)
+
+    await open_the_selection_page(cast(Any, page), Console(), previous=PERIOD)
+
+    assert page.went_to == [DIRECT_URL, SELECTION_PAGE_URL]
+
+
+async def test_collect_opens_the_selection_page_from_the_last_capture(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The opener existed, with tests, and was never called: collect went to
+    the index every time."""
+    paths = CoursePaths.create(tmp_path)
+    paths.ensure()
+    paths.courses_file.write_text(json.dumps([PERIOD]), encoding="utf-8")
+    opened: list[Any] = []
+
+    async def fake_open(page: Any, console: Any, *, previous: Any = None) -> None:
+        del page, console
+        opened.append(previous)
+        msg = "stop here"
+        raise _StopCollectingError(msg)
+
+    class _StopCollectingError(Exception):
+        pass
+
+    class FakeLogin:
+        def __init__(self, **_kwargs: Any) -> None:
+            pass
+
+        async def get_cookies(self, **_kwargs: Any) -> dict[str, str]:
+            return {}
+
+    class FakeContext:
+        tracing = None
+
+        def on(self, *_args: Any) -> None:
+            pass
+
+        async def new_page(self) -> Any:
+            return object()
+
+    class FakeBrowser:
+        async def new_context(self, **_kwargs: Any) -> FakeContext:
+            return FakeContext()
+
+        async def close(self) -> None:
+            pass
+
+    async def fake_launch(*_args: Any) -> FakeBrowser:
+        return FakeBrowser()
+
+    class FakePlaywright:
+        async def __aenter__(self) -> FakePlaywright:
+            return self
+
+        async def __aexit__(self, *_exc: Any) -> None:
+            return None
+
+    monkeypatch.setattr(collector_module, "LoginSession", FakeLogin)
+    monkeypatch.setattr(collector_module, "_launch_browser", fake_launch)
+    monkeypatch.setattr(collector_module, "async_playwright", FakePlaywright)
+    monkeypatch.setattr(collector_module, "open_the_selection_page", fake_open)
+
+    with pytest.raises(_StopCollectingError):
+        await collect_courses_async(paths=paths)
+
+    assert opened == [PERIOD]

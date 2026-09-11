@@ -6,6 +6,15 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Fixed
 
+- **`ruccourse collect` opens the course list itself, and actually opens
+  it.** The function that opened the selection page by its route had tests
+  and no caller: `collect` went to the index every time. It is now called --
+  and when a previous capture exists it goes one page further, to the course
+  list, addressed by the semester and the two ids of the selection period
+  that every captured payload carries. A first collect, which has no
+  payload, still opens the selection centre; ids from a period the system
+  no longer has fall back the same way.
+
 - **A lost session is learned from the round, not from a check.** An HTTP
   401 on a selection request was classified as *refused* -- "the university
   declined" -- so a dead session inside a window read as a busy server, and

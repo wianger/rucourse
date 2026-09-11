@@ -18,6 +18,7 @@ from ruclogin.settings import load_settings as load_login_settings
 
 from .client import filter_headers
 from .course import Course
+from .courses import load_courses
 from .paths import CoursePaths
 
 
@@ -39,25 +40,57 @@ SAVE_ENDPOINT = "saveStuXkByRmdx"
 # selection request carries.
 SELECTION_ROUTE = "#/student/student-choice-center/"
 SELECTION_PAGE_URL = COURSE_CENTER_URL + SELECTION_ROUTE
+# Better still is the course list itself: its own page, one level further in,
+# addressed by the semester and the two ids of the selection period. Those
+# ids change every period and are not known in advance -- but every captured
+# payload carries all three, so a second collect can go straight there.
+SELECT_COURSE_PAGE_URL = (
+    "https://jw.ruc.edu.cn/Njw2017/student/student-choice-center/"
+    "student-select-course.html"
+)
+SELECT_COURSE_ID_FIELDS = ("jczy013id", "xkgl017id", "xkgl019id")
 # Long enough for the route to render, and to bounce back if it will not.
 SETTLE_MS = 6_000
 
 
-async def open_the_selection_page(page: Page, console: Console) -> None:
-    """Open the page where courses are selected.
+def select_course_url(payload: Mapping[str, Any] | None) -> str | None:
+    """The course list's own address, from a payload that names the period."""
+    if payload is None or not all(payload.get(key) for key in SELECT_COURSE_ID_FIELDS):
+        return None
+    ids = "&".join(f"{key}={payload[key]}" for key in SELECT_COURSE_ID_FIELDS)
+    return (
+        f"{SELECT_COURSE_PAGE_URL}#/?wf=undefined&resCode=undefined&{ids}&language=zh"
+    )
 
-    The route surviving in the address bar is what says it was accepted: a
+
+async def open_the_selection_page(
+    page: Page,
+    console: Console,
+    *,
+    previous: Mapping[str, Any] | None = None,
+) -> None:
+    """Open the page where courses are selected -- the course list itself when
+    a previous capture says where that is, the selection centre otherwise.
+
+    The address surviving in the address bar is what says it was accepted: a
     single-page application sends an unknown route back to its default, taking
     the address with it. If that happens, the browser is left on the index
     rather than somewhere the user did not ask to be.
     """
-    try:
-        await page.goto(SELECTION_PAGE_URL, wait_until="domcontentloaded")
-        await page.wait_for_timeout(SETTLE_MS)
-        if SELECTION_ROUTE in page.url:
-            return
-    except PlaywrightError:
-        pass
+    attempts = [
+        (url, SELECT_COURSE_PAGE_URL)
+        for url in [select_course_url(previous)]
+        if url is not None
+    ]
+    attempts.append((SELECTION_PAGE_URL, SELECTION_ROUTE))
+    for url, proof in attempts:
+        try:
+            await page.goto(url, wait_until="domcontentloaded")
+            await page.wait_for_timeout(SETTLE_MS)
+            if proof in page.url:
+                return
+        except PlaywrightError:
+            continue
     with suppress(PlaywrightError):
         await page.goto(COURSE_CENTER_URL, wait_until="domcontentloaded")
     console.print(
@@ -183,10 +216,14 @@ async def collect_courses_async(
             await context.tracing.start(screenshots=True, snapshots=True, sources=True)
         context.on("request", on_request)
         page = await context.new_page()
-        await page.goto(COURSE_CENTER_URL, wait_until="domcontentloaded")
+        # A previous capture knows which selection period this is; a first one
+        # can only get as far as the selection centre.
+        previous = load_courses(paths)
+        await open_the_selection_page(
+            page, console, previous=previous[0].payload if previous else None
+        )
         console.print(
-            "[bold]Open the course selection page and click each course you want "
-            "exactly once.[/bold]\n"
+            "[bold]Click each course you want exactly once.[/bold]\n"
             "Every captured course is listed below as you click. Only the request "
             "payload and the headers needed to replay it are saved -- no "
             "credentials."
