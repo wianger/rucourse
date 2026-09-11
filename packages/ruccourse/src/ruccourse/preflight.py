@@ -288,9 +288,7 @@ class PreFlight:
     # --- online ----------------------------------------------------------
 
     async def _session_findings(self) -> tuple[list[Finding], bool]:
-        cookies = await self.login_session.get_cookies(
-            cache=True, domain=DOMAIN, interactive=False
-        )
+        cookies = await self.login_session.saved_session(DOMAIN)
         if not cookies:
             return [
                 Finding(

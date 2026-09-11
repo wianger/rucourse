@@ -1,9 +1,11 @@
+import asyncio
 import stat
 import sys
 from collections.abc import Callable
 from datetime import datetime
 from io import StringIO
 from pathlib import Path
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -257,3 +259,64 @@ async def test_without_credentials_the_window_opens_at_once(
     await session.interactive_login()
 
     assert attempts == [(None, True)]
+
+
+class _FakeContext:
+    """A browser context whose cookie jar fills in after a few polls."""
+
+    def __init__(self, *, after: int, closed: bool = False) -> None:
+        self.after = after
+        self.closed = closed
+        self.polls = 0
+        self.saved_to: list[str] = []
+
+    async def cookies(self, _urls: list[str]) -> list[dict[str, str]]:
+        from playwright.async_api import Error as PlaywrightError
+
+        self.polls += 1
+        if self.closed:
+            raise PlaywrightError("Target page, context or browser has been closed")
+        if self.polls < self.after:
+            return []
+        return [{"name": "SESSION", "value": "s"}, {"name": "token", "value": "t"}]
+
+    async def storage_state(self, *, path: str) -> None:
+        await asyncio.to_thread(Path(path).write_text, "{}", encoding="utf-8")
+        self.saved_to.append(path)
+
+
+async def test_the_session_poll_saves_the_moment_the_cookies_appear(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No Enter to press: anything the user has to do twice is a step worth
+    deleting."""
+
+    async def no_sleep(_seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr(asyncio, "sleep", no_sleep)
+    session = LoginSession(
+        paths=LoginPaths.create(tmp_path), console=Console(file=StringIO())
+    )
+    context = _FakeContext(after=3)
+
+    cookies = await session._await_session(  # pyright: ignore[reportPrivateUsage]
+        cast(Any, context), {}, domain="jw", seconds=60
+    )
+
+    assert cookies == {"SESSION": "s", "token": "t"}
+    assert context.polls == 3
+    assert context.saved_to == [str(session.paths.storage_state_path("jw"))]
+
+
+async def test_a_closed_browser_is_its_own_kind_of_failure(tmp_path: Path) -> None:
+    from ruclogin.auth import _BrowserClosedError  # pyright: ignore[reportPrivateUsage]
+
+    session = LoginSession(
+        paths=LoginPaths.create(tmp_path), console=Console(file=StringIO())
+    )
+
+    with pytest.raises(_BrowserClosedError):
+        await session._await_session(  # pyright: ignore[reportPrivateUsage]
+            cast(Any, _FakeContext(after=1, closed=True)), {}, domain="jw", seconds=60
+        )

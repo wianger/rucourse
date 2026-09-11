@@ -64,7 +64,7 @@ class SessionKeeper:
 
     async def cookies(self) -> dict[str, str]:
         """The session to start the run with, signing in if there is none."""
-        return await self.login_session.get_cookies(cache=True, domain=DOMAIN)
+        return await self.login_session.ensure_session(DOMAIN)
 
     async def check(self, client: CourseClient) -> None:
         """One check between Rounds, and a sign-in if it says the session is gone.
@@ -72,7 +72,7 @@ class SessionKeeper:
         Only ever called where a sign-in would still fit before the Window:
         the Interlude knows that, and skips the check when it would not.
         """
-        cookies = await self.login_session.get_cookies(cache=True, domain=DOMAIN)
+        cookies = await self.login_session.ensure_session(DOMAIN)
         check = await check_cookies_detailed(
             cookies,
             DOMAIN,

@@ -201,7 +201,7 @@ async def collect_courses_async(
     paths.ensure()
     console = Console()
     login = LoginSession(paths=paths.login_paths)
-    await login.get_cookies(cache=True, domain="jw")
+    await login.ensure_session("jw")
     state_path = paths.login_paths.storage_state_path("jw")
     collector = CourseCollector(console=console)
 

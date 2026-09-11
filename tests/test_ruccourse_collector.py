@@ -226,7 +226,7 @@ async def test_collect_opens_the_selection_page_from_the_last_capture(
         def __init__(self, **_kwargs: Any) -> None:
             pass
 
-        async def get_cookies(self, **_kwargs: Any) -> dict[str, str]:
+        async def ensure_session(self, *_args: Any) -> dict[str, str]:
             return {}
 
     class FakeContext:

@@ -69,16 +69,8 @@ class StubLoginSession:
         self.forced_relogin = False
         self.waited_for_a_human: bool | None = None
 
-    async def get_cookies(
-        self,
-        *,
-        cache: bool = True,
-        domain: str = "v",
-        interactive: bool = True,
-    ) -> Any:
-        del domain, interactive
-        if not cache:
-            self.forced_relogin = True
+    async def ensure_session(self, domain: str = "v") -> Any:
+        del domain
         return dict(self.cookies)
 
     async def interactive_login(

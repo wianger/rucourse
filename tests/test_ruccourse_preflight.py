@@ -28,16 +28,13 @@ class StubLoginSession:
         self.cookies = cookies
         self.interactive_calls = 0
 
-    async def get_cookies(
-        self,
-        *,
-        cache: bool = True,
-        domain: str = "v",
-        interactive: bool = True,
-    ) -> dict[str, str]:
-        del cache, domain
-        if interactive:
-            self.interactive_calls += 1
+    async def saved_session(self, domain: str = "v") -> dict[str, str] | None:
+        del domain
+        return dict(self.cookies) or None
+
+    async def ensure_session(self, domain: str = "v") -> dict[str, str]:
+        del domain
+        self.interactive_calls += 1
         return dict(self.cookies)
 
 
