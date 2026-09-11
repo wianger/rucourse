@@ -94,5 +94,6 @@ def test_next_open_is_local_time() -> None:
 def test_schedule_describes_the_rhythm() -> None:
     window, _clock, _server = _window(round_interval_minutes=5)
     assert window.schedule() == (
-        "every 5min, 31s per round, opening 15s before the mark"
+        "every 5min, 31s per round, opening 15s before the mark, "
+        "peaking at 10 req/s for 6s around the mark"
     )

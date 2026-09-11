@@ -195,6 +195,7 @@ def test_the_rate_controller_never_exceeds_the_hard_limit() -> None:
         enabled_dynamic_requests=True,
         requests_per_second=5,
         request_speed_hard_limit=6,
+        peak_requests_per_second=6,
     )
     limiter = RateLimiter(5.9)
     controller = RateController(limiter, settings)

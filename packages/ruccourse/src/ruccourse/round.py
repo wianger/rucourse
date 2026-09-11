@@ -64,8 +64,12 @@ class Round:
 
     Requests go out as background tasks. Awaiting `client.select()` inline
     would cap throughput at one round trip (a 300ms RTT means ~3 req/s), so the
-    configured rate could never be reached. The limiter paces launches; the
-    semaphore bounds how many are in flight at once.
+    configured rate could never be reached. A limiter paces launches and a
+    cap bounds how many are in flight at once -- and both change with the
+    phase of the window. In the Peak, the few seconds around the mark when
+    seats actually appear, the pace is the hard limit and the cap is
+    whatever that needs; on the Shoulders either side it is the ordinary
+    rate and cap. Same requests, moved to where they can win.
     """
 
     def __init__(
@@ -79,46 +83,65 @@ class Round:
         is_finished: Callable[[], bool],
         on_result: Callable[[SelectionResult, Course, list[Course]], None],
         clock: Clock | None = None,
+        in_peak: Callable[[], bool] = lambda: False,
     ) -> None:
         self.client = client
         self.settings = settings
         self.limiter = limiter
+        """Paces the Shoulders; the rate controller may move it."""
+        self.peak_limiter = RateLimiter(settings.peak_requests_per_second, clock)
+        """Paces the Peak. Fixed: nothing steers the hard limit."""
         self.selector = selector
         self.is_open = is_open
         self.is_finished = is_finished
         self.on_result = on_result
+        self.in_peak = in_peak
         self.clock: Clock = clock or SystemClock()
         self.sent = 0
         """Requests launched over the whole run."""
         self.sent_this_round = 0
+        self.peak_sent = 0
+        """Requests launched inside the Peak during the last round."""
         self.peak_inflight = 0
         """The most requests in flight at once during the last round."""
+        self._active = 0
+        """Requests launched and not yet answered."""
+        self._slot_freed = asyncio.Condition()
+
+    def _cap(self) -> int:
+        if self.in_peak():
+            return self.settings.peak_inflight_cap
+        return self.settings.max_concurrent_requests
 
     async def run(self, courses: list[Course]) -> None:
         inflight: set[asyncio.Task[None]] = set()
-        slots = asyncio.Semaphore(self.settings.max_concurrent_requests)
         self.sent_this_round = 0
+        self.peak_sent = 0
         self.peak_inflight = 0
         try:
             while courses and self.is_open() and not self.is_finished():
-                await self.limiter.wait()
-                await slots.acquire()
-                if not courses:
-                    slots.release()
-                    break
-                if not self.is_open():
+                peak = self.in_peak()
+                await (self.peak_limiter if peak else self.limiter).wait()
+                async with self._slot_freed:
+                    # The cap is re-read on every wake: a Peak that begins
+                    # while a Shoulder request is waiting for a slot should
+                    # not keep it waiting.
+                    await self._slot_freed.wait_for(lambda: self._active < self._cap())
+                if not courses or not self.is_open():
                     # Waiting for the pacer or for a free slot can carry us past
                     # the close of the window; the check at the top of the loop
                     # happened before both.
-                    slots.release()
                     break
                 course = self.selector.next_course(courses)
-                task = asyncio.create_task(self._send(course, courses, slots))
+                self._active += 1
+                task = asyncio.create_task(self._send(course, courses))
                 inflight.add(task)
                 task.add_done_callback(inflight.discard)
                 self.sent += 1
                 self.sent_this_round += 1
-                self.peak_inflight = max(self.peak_inflight, len(inflight))
+                if peak:
+                    self.peak_sent += 1
+                self.peak_inflight = max(self.peak_inflight, self._active)
         finally:
             await drain(inflight)
 
@@ -126,7 +149,6 @@ class Round:
         self,
         course: Course,
         courses: list[Course],
-        slots: asyncio.Semaphore,
     ) -> None:
         try:
             # Stamped here, not in the client, so a stand-in client's replies
@@ -143,4 +165,6 @@ class Round:
         except Exception:
             LOGGER.exception("Unexpected error while requesting %s", course.name)
         finally:
-            slots.release()
+            async with self._slot_freed:
+                self._active -= 1
+                self._slot_freed.notify_all()

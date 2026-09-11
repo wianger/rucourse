@@ -86,6 +86,10 @@ class CourseClient:
         self.server_clock = server_clock or ServerClock(self.clock)
         self._client: httpx.AsyncClient | None = None
 
+    @property
+    def pool_size(self) -> int:
+        return self.settings.peak_inflight_cap + POOL_HEADROOM
+
     async def __aenter__(self) -> CourseClient:
         self._client = httpx.AsyncClient(
             timeout=httpx.Timeout(
@@ -96,14 +100,14 @@ class CourseClient:
             cookies={"SESSION": self.cookies.get("SESSION", "")},
             headers={"User-Agent": self.headers.get("User-Agent", "")},
             limits=httpx.Limits(
-                # Above the in-flight cap on purpose. A connection that is
-                # being retried or closed still counts against the pool for a
-                # moment, and with no headroom that shows up as a pool timeout
-                # on a request that had a slot and should have gone out.
-                max_connections=(self.settings.max_concurrent_requests + POOL_HEADROOM),
-                max_keepalive_connections=(
-                    self.settings.max_concurrent_requests + POOL_HEADROOM
-                ),
+                # Sized for the Peak, which is where the connections are
+                # needed, and above its in-flight cap on purpose. A connection
+                # that is being retried or closed still counts against the
+                # pool for a moment, and with no headroom that shows up as a
+                # pool timeout on a request that had a slot and should have
+                # gone out.
+                max_connections=self.pool_size,
+                max_keepalive_connections=self.pool_size,
                 keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
             ),
         )
@@ -133,9 +137,11 @@ class CourseClient:
                 return False
             return True
 
-        # Concurrently, so each one has to open its own connection.
+        # Concurrently, so each one has to open its own connection -- and as
+        # many as the Peak can have in flight, because a connection opened
+        # *during* the Peak costs a handshake at the one moment it matters.
         results = await asyncio.gather(
-            *[open_one() for _ in range(self.settings.max_concurrent_requests)]
+            *[open_one() for _ in range(self.settings.peak_inflight_cap)]
         )
         opened = sum(results)
         if opened:

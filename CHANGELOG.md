@@ -24,6 +24,20 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Added
 
+- **A window has a peak.** Seats are released on the five-minute mark and
+  only then -- both real wins landed within seconds of one -- but a window
+  was sent flat: 2 req/s over 31 seconds, about two requests in the second
+  that mattered, and `max_concurrent_requests=8` over a 3.6s reply capped
+  the whole client at ~2.2 req/s whatever the rate said. For `peak_seconds`
+  (6) around the mark, starting two seconds before it, requests now go out
+  at `peak_requests_per_second` (10, the hard limit) with an in-flight cap
+  of rate × length; the shoulders keep the old rate and cap. Dynamic pacing
+  steers the shoulders only; `--burst` has no peak. The pool is warmed to
+  the peak's size -- sixty connections with the defaults, against eight
+  before, and how long that takes on the real system is not yet measured;
+  the round record's `peak_sent` and `peak_inflight` will say. A round now
+  sends about 110 requests where it sent 62. The simulator releases its
+  seat on the mark, so a rehearsal shows the peak winning. See #10.
 - **A run waits out the night when the academic system closes.** Some
   nights around 23:00 every request starts coming back HTTP 404, until
   06:00; the run reported "100% rejected" and kept aiming rounds at it, or

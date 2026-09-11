@@ -150,6 +150,17 @@ after the round, and the connection pool is opened just before the window, so th
 first requests of a round do not pay for a TLS handshake. The window is aligned to
 the server's clock, read from the `Date` header of the responses.
 
+### The peak
+
+Seats are released *on* the five-minute mark, so a window is not sent flat. For
+`peak_seconds` around the mark — starting 2 seconds before it — requests go out
+at `peak_requests_per_second` with as many in flight as that needs; the rest of
+the window, the shoulders, is paced at `requests_per_second` as before. With the
+defaults that is 60 requests in the six seconds that can win a seat and about
+50 across the other 25, where before it was two in the second that mattered.
+The connection pool is warmed to the peak's size, because a connection opened
+*during* the peak costs a handshake at the one moment it matters.
+
 ### Session loss
 
 The academic system expires a session in well under two hours. A run learns of
@@ -199,12 +210,14 @@ uv run ruccourse config set requests_per_second 3
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `requests_per_second` | `2.0` | Target launch rate, bounded by `request_speed_hard_limit`. |
-| `max_concurrent_requests` | `8` | In-flight request cap. Requests are issued concurrently, so throughput is not limited by a single round trip. |
+| `max_concurrent_requests` | `8` | In-flight request cap on the shoulders. Requests are issued concurrently, so throughput is not limited by a single round trip. |
 | `priority_weight` | `1.0` | Below 1 aims more requests at the top of the course list; `0.5` gives the first choice twice the share of the second. |
 | `round_interval_minutes` | `5` | Minutes between selection rounds. Must be `>= 2` and divide 60, since rounds are placed by `minute % round_interval_minutes` and that resets on the hour. |
 | `round_lead_seconds` | `15` | Open the sending window this long before each round mark. |
 | `round_window_seconds` | `31` | How long the window stays open. With the defaults it runs from `:45` to `:16` around every 5-minute mark. |
-| `connection_warmup_seconds` | `8.0` | Open the connection pool this long before the window. A cold pool costs a DNS + TCP + TLS handshake on the first requests of a round; opening eight connections measured 3.2-5.2s here. `0` disables. |
+| `peak_seconds` | `6` | The peak: how long the fast stretch around the mark lasts. It begins 2s before the mark. `0` disables it. |
+| `peak_requests_per_second` | `10.0` | Launch rate inside the peak. At most `request_speed_hard_limit`. The in-flight cap during the peak is `peak_requests_per_second × peak_seconds`, and the pool is warmed to that size. |
+| `connection_warmup_seconds` | `8.0` | Open the connection pool this long before the window. A cold pool costs a DNS + TCP + TLS handshake on the first requests of a round; opening eight connections measured 3.2-5.2s here, and the pool is now sixty. `0` disables. |
 | `burst_seconds` | `20` | With `--burst`, send immediately for this long at startup instead of waiting for a window. These are real selection requests. |
 | `enabled_dynamic_requests` | `false` | Nudge the launch rate toward the accepted rate; never exceeds the hard limit. Ignores rounds of fewer than five requests, which are too small a sample to steer on. |
 | `request_speed_hard_limit` | `10.0` | Ceiling on requests per second. A run refuses to start if `requests_per_second` is above it, and dynamic pacing never crosses it. |

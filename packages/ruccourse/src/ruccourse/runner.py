@@ -204,11 +204,13 @@ class CourseRunner:
         warn_if_not_current(courses)
         semester = courses[0].semester_label
         LOGGER.info(
-            "Starting: %s, %s course(s) at %.1f req/s (max %s in flight)",
+            "Starting: %s, %s course(s) at %.1f req/s (max %s in flight, "
+            "%s in the peak)",
             semester,
             len(courses),
             self.settings.requests_per_second,
             self.settings.max_concurrent_requests,
+            self.settings.peak_inflight_cap,
         )
         for course in courses:
             LOGGER.info("Target course %s: %s", course.row, course.name)
@@ -301,6 +303,11 @@ class CourseRunner:
             is_finished=self._past_deadline,
             on_result=self._handle_result,
             clock=self.clock,
+            # A Burst is aimed at nothing, so it has no Peak.
+            in_peak=lambda: (
+                self._window_applies(burst=burst, started_at=started_at)
+                and self.window.in_peak()
+            ),
         )
         while courses:
             if self._past_deadline():
@@ -321,6 +328,7 @@ class CourseRunner:
             await round_.run(courses)
             self.record.end_round(
                 sent=round_.sent_this_round,
+                peak_sent=round_.peak_sent,
                 peak_inflight=round_.peak_inflight,
             )
             if self._session_lost:

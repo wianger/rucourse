@@ -36,6 +36,8 @@ class RoundEntry:
     opened_server: datetime
     closed_local: datetime | None = None
     sent: int = 0
+    peak_sent: int = 0
+    """Of those, launched inside the Peak."""
     peak_inflight: int = 0
     offset: float = 0.0
     outcomes: Counter[str] = field(default_factory=_no_outcomes)
@@ -54,6 +56,7 @@ class RoundEntry:
             "opened_server": _iso(self.opened_server),
             "closed_local": _iso(self.closed_local),
             "sent": self.sent,
+            "peak_sent": self.peak_sent,
             "replies": self.replies,
             "outcomes": dict(self.outcomes),
             "latency": _latency_summary(self.latencies),
@@ -148,12 +151,13 @@ class RunRecord:
             }
         )
 
-    def end_round(self, *, sent: int, peak_inflight: int) -> None:
+    def end_round(self, *, sent: int, peak_inflight: int, peak_sent: int = 0) -> None:
         entry = self._current
         if entry is None:
             return
         self._current = None
         entry.sent = sent
+        entry.peak_sent = peak_sent
         entry.peak_inflight = peak_inflight
         entry.closed_local = self.clock.now()
         entry.offset = self.server_clock.offset

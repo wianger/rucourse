@@ -62,12 +62,13 @@ async def test_warm_up_opens_one_connection_per_slot(httpx_mock: HTTPXMock) -> N
     ) as client:
         opened = await client.warm_up()
 
-    assert opened == 4
+    assert opened == settings.peak_inflight_cap
     # One per slot to open the pool, plus one on an already-open connection:
     # only that last one is timed against the server's clock, because the
     # others pay for a handshake before they are sent and would bias the
     # offset by half of it.
-    assert len(httpx_mock.get_requests(method="GET")) == 5
+    # One per connection the Peak can have in flight, plus one honest sample.
+    assert len(httpx_mock.get_requests(method="GET")) == settings.peak_inflight_cap + 1
 
 
 async def test_warm_up_survives_a_server_that_will_not_answer(

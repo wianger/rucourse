@@ -67,7 +67,11 @@ class QuietSession:
 
 
 def _runner(tmp_path: Any, clock: FakeClock, **overrides: Any) -> CourseRunner:
-    settings = CourseSettings(silent=True, requests_per_second=2, **overrides)
+    # No Peak: these tests are about the geometry of rounds and gaps, and
+    # want a round to take several windows to get through fifty requests.
+    settings = CourseSettings(
+        silent=True, requests_per_second=2, peak_seconds=0, **overrides
+    )
     # Clock and session both handed in at the top. Nothing here reaches into a
     # module to replace a time function, and nothing reassigns a collaborator
     # after construction -- which stopped working the moment the Interlude was

@@ -342,7 +342,7 @@ async def test_a_resolved_course_is_left_alone(
     late = [
         record for record in report.requests if record.outcome is Outcome.ALREADY_TAKEN
     ]
-    assert len(late) <= report.settings.max_concurrent_requests
+    assert len(late) <= report.settings.peak_inflight_cap
 
 
 @PROPERTY

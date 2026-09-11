@@ -4,7 +4,7 @@ import logging
 from datetime import datetime, timedelta
 
 from .clock import Clock, ServerClock, SystemClock
-from .settings import CourseSettings
+from .settings import PEAK_LEAD_SECONDS, CourseSettings
 
 LOGGER = logging.getLogger("ruccourse")
 
@@ -59,6 +59,15 @@ class RoundWindow:
     def is_open(self) -> bool:
         return self.wait_seconds() <= 0
 
+    def in_peak(self) -> bool:
+        """Inside the Peak: the stretch around the mark where seats appear."""
+        position = self.position()
+        if position >= self.settings.round_window_seconds:
+            return False
+        past_mark = position - self.settings.round_lead_seconds
+        start = -PEAK_LEAD_SECONDS
+        return start <= past_mark < start + self.settings.peak_seconds
+
     def mark(self) -> datetime:
         """The Seat release the open -- or next -- window is aimed at.
 
@@ -79,8 +88,14 @@ class RoundWindow:
 
     def schedule(self) -> str:
         """One line describing the rhythm, for the run header."""
+        peak = (
+            f", peaking at {self.settings.peak_requests_per_second:g} req/s "
+            f"for {self.settings.peak_seconds}s around the mark"
+            if self.settings.peak_seconds
+            else ""
+        )
         return (
             f"every {self.settings.round_interval_minutes}min, "
             f"{self.settings.round_window_seconds}s per round, "
-            f"opening {self.settings.round_lead_seconds}s before the mark"
+            f"opening {self.settings.round_lead_seconds}s before the mark{peak}"
         )

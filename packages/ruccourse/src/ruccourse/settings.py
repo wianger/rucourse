@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import tomllib
 from collections.abc import Mapping
 from datetime import time
@@ -12,6 +13,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .paths import CoursePaths
 
+# How long before the mark the Peak begins. A request takes a moment to
+# arrive, and the server's clock is known to within about half a second, so a
+# Peak that started on the mark would have its first requests land after it.
+PEAK_LEAD_SECONDS = 2
+
 
 class CourseSettings(BaseSettings):
     requests_per_second: float = Field(default=2.0, gt=0)
@@ -23,6 +29,13 @@ class CourseSettings(BaseSettings):
     # `round_window_seconds`; the defaults reproduce the old :45-to-:16 window.
     round_lead_seconds: int = Field(default=15, ge=0)
     round_window_seconds: int = Field(default=31, gt=0)
+    # The Peak: the few seconds of a window around the mark, when seats are
+    # actually released, sent at this rate with as many requests in flight as
+    # that needs. It starts PEAK_LEAD_SECONDS before the mark and runs for
+    # `peak_seconds`; the rest of the window -- the Shoulders -- is paced at
+    # `requests_per_second` as before.
+    peak_seconds: int = Field(default=6, ge=0)
+    peak_requests_per_second: float = Field(default=10.0, gt=0)
     # 1.0 shares requests equally; below 1 aims more of them at the courses
     # nearer the top of courses.json. 0.5 gives the first choice twice the
     # share of the second, four times the third, and so on.
@@ -86,6 +99,21 @@ class CourseSettings(BaseSettings):
             raise ValueError(msg)
         return value
 
+    @property
+    def peak_inflight_cap(self) -> int:
+        """The most requests a Peak can have in flight at once.
+
+        Every request launched during the Peak could still be waiting when
+        it ends, so this is the launch count: rate times length. Not
+        `max_concurrent_requests`, which is sized for the Shoulders and
+        would cap the Peak at a fraction of its rate -- eight slots over a
+        3.6s reply is 2.2 req/s, whatever the rate setting says.
+        """
+        return max(
+            self.max_concurrent_requests,
+            math.ceil(self.peak_requests_per_second * self.peak_seconds),
+        )
+
     @model_validator(mode="after")
     def window_fits_in_the_gap(self) -> CourseSettings:
         period = self.round_interval_minutes * 60
@@ -94,6 +122,27 @@ class CourseSettings(BaseSettings):
                 f"round_lead_seconds + round_window_seconds must fit in the "
                 f"round interval ({period}s), got {self.round_lead_seconds} + "
                 f"{self.round_window_seconds}"
+            )
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def peak_fits_in_the_window(self) -> CourseSettings:
+        if self.peak_requests_per_second > self.request_speed_hard_limit:
+            msg = (
+                f"peak_requests_per_second={self.peak_requests_per_second} exceeds "
+                f"request_speed_hard_limit={self.request_speed_hard_limit}"
+            )
+            raise ValueError(msg)
+        after_mark = self.round_window_seconds - self.round_lead_seconds
+        if self.peak_seconds and (
+            self.round_lead_seconds < PEAK_LEAD_SECONDS
+            or self.peak_seconds - PEAK_LEAD_SECONDS > after_mark
+        ):
+            msg = (
+                f"a peak of {self.peak_seconds}s starting {PEAK_LEAD_SECONDS}s "
+                "before the mark does not fit in the window "
+                f"(lead {self.round_lead_seconds}s, {after_mark}s after the mark)"
             )
             raise ValueError(msg)
         return self

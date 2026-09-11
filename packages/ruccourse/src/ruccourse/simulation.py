@@ -345,7 +345,7 @@ class SimulatedClient:
             received_at=self.server_clock.local_time(),
         )
         self.warm_ups.append((started, self.clock.monotonic()))
-        return self.settings.max_concurrent_requests
+        return self.settings.peak_inflight_cap
 
     def update_cookies(self, cookies: Mapping[str, str]) -> None:
         self.cookies = dict(cookies)
@@ -564,22 +564,17 @@ def plausible_system(
     their time, one request in twenty refused and one in fifty lost. A
     simulation that showed a perfect night would be a demonstration of nothing.
 
-    The seat appears in the second round, so the wait between rounds is on
-    screen before the thing it was waiting for happens.
+    The seat appears on the mark of the next round -- where the real system
+    releases them, and where the Peak is aimed -- so the wait between rounds
+    is on screen before the thing it was waiting for happens.
     """
     server_now = clock.now() + timedelta(seconds=skew_seconds)
     interval = settings.round_interval_minutes
     mark = (server_now + timedelta(minutes=interval)).replace(second=0, microsecond=0)
     mark -= timedelta(minutes=mark.minute % interval)
-    opening = mark - timedelta(seconds=settings.round_lead_seconds)
     return AcademicSystem(
         clock,
-        releases=[
-            SeatRelease(
-                courses[0].name,
-                opening + timedelta(seconds=settings.round_window_seconds / 3),
-            )
-        ],
+        releases=[SeatRelease(courses[0].name, mark)],
         skew_seconds=skew_seconds,
         latency=Latency(0.08, 0.4),
         busy_ratio=0.05,
