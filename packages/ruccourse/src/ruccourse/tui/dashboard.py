@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from types import TracebackType
 
@@ -29,12 +29,20 @@ class WidgetDashboard(RunDashboard):
     """
 
     def __init__(
-        self, *, clock: Clock, frame: Line, line: Line, bar: Line | None = None
+        self,
+        *,
+        clock: Clock,
+        frame: Line,
+        line: Line,
+        bar: Line | None = None,
+        watch: Callable[[RunView], None] | None = None,
     ) -> None:
         super().__init__(Console(), enabled=True, clock=clock)
         self._draw_frame = frame
         self._draw_line = line
         self._draw_bar = bar
+        self._watch = watch
+        """Told every view drawn: the sidebar reads the wins off it."""
         self._last_drawn = 0.0
 
     def __enter__(self) -> WidgetDashboard:
@@ -60,6 +68,8 @@ class WidgetDashboard(RunDashboard):
         self._draw_frame(self.render(view))
         if self._draw_bar is not None:
             self._draw_bar(self.status_line(view))
+        if self._watch is not None:
+            self._watch(view)
 
     def say(self, line: RenderableType) -> None:
         self._draw_line(line)

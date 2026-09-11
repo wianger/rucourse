@@ -86,6 +86,7 @@ class RuccourseApp(App[None]):
             on_quit=self.exit,
             on_status=self._set_doing,
             run_bar=self._run_bar,
+            on_view=self.query_one(Sidebar).watch_run,
         )
         self.shell.opening()
         self.prompt.field.focus()

@@ -394,3 +394,23 @@ async def test_history_survives_a_restart_and_question_mark_is_help(
         await _type(app, pilot, "?")
         await _settled(app)
         assert "This list" in _transcript(app)
+
+
+async def test_the_sidebar_ticks_a_win_as_it_happens(tmp_path: Path) -> None:
+    """A rehearsal's win never reaches selected.json -- that is the scratch
+    directory's -- but the sidebar shows it, and says it was a rehearsal."""
+    from ruccourse.tui.sidebar import Sidebar
+
+    app = RuccourseApp(paths=_paths(tmp_path))
+    async with app.run_test(size=(120, 40)) as pilot:
+        await _type(app, pilot, "simulate --until '2026-09-13 06:00'")
+        sidebar = app.query_one(Sidebar)
+        for _ in range(200):
+            if sidebar.live_wins:
+                break
+            await asyncio.sleep(0.1)
+        await pilot.press("escape")
+        await _settled(app)
+        text = _plain(sidebar.render_lists())
+        assert "✔ Demonstration Course" in text
+        assert "rehearsal" in text

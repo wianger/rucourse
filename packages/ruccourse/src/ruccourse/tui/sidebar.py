@@ -11,6 +11,7 @@ from textual.widgets import Static
 from .. import theme
 from ..courses import load_courses, load_selected
 from ..paths import CoursePaths
+from ..view import RunView
 
 
 class Sidebar(Static):
@@ -24,6 +25,15 @@ class Sidebar(Static):
     def __init__(self, paths: CoursePaths) -> None:
         super().__init__()
         self.paths = paths
+        self.live_wins: tuple[str, ...] = ()
+        """Won in the run on screen. A real win is in selected.json too; a
+        rehearsal's is only here, and says so."""
+        self.rehearsal = False
+
+    def watch_run(self, view: RunView) -> None:
+        if (view.wins, view.rehearsal) != (self.live_wins, self.rehearsal):
+            self.live_wins, self.rehearsal = view.wins, view.rehearsal
+            self.refresh_lists()
 
     def on_mount(self) -> None:
         self.refresh_lists()
@@ -57,7 +67,17 @@ class Sidebar(Static):
                     (f"  {when}", theme.STYLE_DIM),
                 )
             )
-        if not wanted and not won:
+        remembered = {entry["name"] for entry in won}
+        lines.extend(
+            Text.assemble(
+                (f" {theme.OK} ", theme.STYLE_OK),
+                (name, theme.STYLE_OK),
+                ("  rehearsal" if self.rehearsal else "  just now", theme.STYLE_DIM),
+            )
+            for name in self.live_wins
+            if name not in remembered
+        )
+        if not wanted and not won and not self.live_wins:
             lines.append(Text("   nothing yet — collect", style=theme.STYLE_DIM))
         return Group(*lines)
 

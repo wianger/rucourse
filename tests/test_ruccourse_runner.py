@@ -479,7 +479,7 @@ async def test_a_won_course_leaves_the_list_on_disk(tmp_path: Path) -> None:
     quota may be worth asking about tomorrow, and stays on disk -- though it
     leaves this run's list, which it never used to: `RunStats.record` returned
     None, so no reply ever counted as resolving."""
-    from ruccourse.courses import load_courses, save_courses
+    from ruccourse.courses import load_courses, load_selected, save_courses
 
     paths = CoursePaths.create(tmp_path)
     courses = _courses(2)
@@ -494,3 +494,4 @@ async def test_a_won_course_leaves_the_list_on_disk(tmp_path: Path) -> None:
 
     assert pending == []
     assert [c.name for c in load_courses(paths)] == ["course-1"]
+    assert [entry["name"] for entry in load_selected(paths)] == ["course-0"]

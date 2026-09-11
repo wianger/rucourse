@@ -41,6 +41,7 @@ from ..record import last_run
 from ..runner import CourseRunner
 from ..settings import CourseSettings, load_settings, set_setting
 from ..simulation import Rehearsal
+from ..view import RunView
 from ..window import RoundWindow
 from .dashboard import WidgetDashboard
 from .transcript import Transcript
@@ -106,6 +107,7 @@ class Shell:
         on_quit: Callable[[], None],
         on_status: Callable[[str], None],
         run_bar: Line,
+        on_view: Callable[[RunView], None] | None = None,
     ) -> None:
         self.paths = paths
         self.out = transcript
@@ -113,6 +115,7 @@ class Shell:
         self.on_quit = on_quit
         self.on_status = on_status
         self.run_bar = run_bar
+        self.on_view = on_view
         """A bar of its own for the run's status line: the frame in the
         transcript scrolls away under the timeline; this never does."""
         self.job: asyncio.Task[None] | None = None
@@ -437,7 +440,11 @@ class Shell:
             self.out.say(renderable, above=frame)
 
         dashboard = WidgetDashboard(
-            clock=clock, frame=frame.update, line=line, bar=self.run_bar
+            clock=clock,
+            frame=frame.update,
+            line=line,
+            bar=self.run_bar,
+            watch=self.on_view,
         )
         return dashboard, line
 
