@@ -4,9 +4,11 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime
 from types import TracebackType
+from typing import TYPE_CHECKING
 
 from rich.console import Console, Group, RenderableType
 from rich.live import Live
+from rich.padding import Padding
 from rich.panel import Panel
 from rich.rule import Rule
 from rich.table import Table
@@ -16,6 +18,9 @@ from . import theme
 from .clock import Clock, SystemClock
 from .view import RoundRow, RunView
 from .window import Phase
+
+if TYPE_CHECKING:
+    from .runner import RunOutcome
 
 NARROW_COLUMNS = 70
 """Below this width the Rounds panel goes and the headers shorten."""
@@ -102,6 +107,62 @@ def timeline_line(row: RoundRow) -> Text:
     if row.won:
         text.append(f" · {theme.OK} {row.won} won", style=theme.STYLE_OK)
     return text
+
+
+def closing_panel(outcome: RunOutcome) -> RenderableType:
+    """The run's last word: why it stopped, what it won, what each Course
+    was told, and where the evidence is. Printed after the frame, whatever
+    the ending -- Ctrl-C at seven in the morning is the ordinary one."""
+    lines: list[RenderableType] = []
+    stopped = Text.assemble(
+        (f"{theme.STOPPED} Stopped", theme.STYLE_TITLE),
+        f": {outcome.reason} · {outcome.requests} requests in "
+        f"{format_duration(outcome.elapsed)}",
+    )
+    lines.append(stopped)
+    if outcome.selected:
+        lines.append(
+            Text.assemble(
+                (f"{theme.OK} Won ", theme.STYLE_OK),
+                (", ".join(outcome.selected), theme.STYLE_OK),
+            )
+        )
+        lines.extend(
+            Padding(Text(line, style=theme.STYLE_DIM), (0, 0, 0, 2))
+            for line in outcome.wins
+        )
+    if outcome.pending:
+        lines.append(
+            Text.assemble(
+                (f"{theme.PENDING} Still wanted ", theme.STYLE_WARNING),
+                ", ".join(outcome.pending),
+            )
+        )
+    if outcome.per_course:
+        lines.append(Rule("Courses", style=theme.STYLE_FRAME, align="left"))
+        table = theme.table(
+            "Course", "Requests", "What came back", numbers=("Requests",)
+        )
+        table.columns[2].overflow = "fold"
+        for name, requests, breakdown in outcome.per_course:
+            table.add_row(name, str(requests), breakdown)
+        lines.append(table)
+    if outcome.record_file is not None and not outcome.rehearsal:
+        # A rehearsal's record lives in a scratch directory that is gone by
+        # the time this is read.
+        lines.append(
+            Text(f"Round record: {outcome.record_file}", style=theme.STYLE_DIM)
+        )
+    if outcome.rehearsal:
+        lines.append(
+            Text(
+                "A rehearsal only. The real academic system is slower, less "
+                "predictable, and counts what you send.",
+                style=theme.STYLE_WARNING,
+            )
+        )
+    title = "ruccourse rehearsal" if outcome.rehearsal else "ruccourse"
+    return theme.frame(Group(*lines), title)
 
 
 class RunDashboard:

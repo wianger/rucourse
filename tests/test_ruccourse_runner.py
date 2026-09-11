@@ -127,6 +127,7 @@ async def test_a_run_finishes_when_all_courses_are_selected(tmp_path: Path) -> N
     )
 
     assert outcome.pending == []
+    assert outcome.reason == "every course resolved"
     assert sorted(outcome.selected) == ["course-0", "course-1", "course-2"]
     assert set(client.attempts) == {"course-0", "course-1", "course-2"}
     assert all(count >= 3 for count in client.attempts.values())

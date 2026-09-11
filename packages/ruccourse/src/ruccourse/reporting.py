@@ -11,7 +11,7 @@ from .outcome import SERVER_ERROR_PREFIX, Outcome, SelectionResult
 from .pacing import RateController
 from .player import Player
 from .settings import CourseSettings
-from .ui import RunDashboard, format_duration, timeline_line
+from .ui import RunDashboard, closing_panel, format_duration, timeline_line
 
 if TYPE_CHECKING:
     from .runner import RunOutcome
@@ -192,3 +192,8 @@ class RunReporter:
             LOGGER.info(line)
         if outcome.pending:
             LOGGER.info("Still unselected: %s", ", ".join(outcome.pending))
+        # The same facts, once more, as the thing a person actually reads:
+        # the frame has just stopped moving, and this goes under it. Not
+        # through `say`, which needs the frame to be live -- and by now it is
+        # not, which is the point.
+        self.dashboard.console.print(closing_panel(outcome))

@@ -97,36 +97,19 @@ def courses_table(courses: list[tuple[int, str, str]]) -> RenderableType:
 
 
 def print_simulation(console: Console, report: SimulationReport) -> None:
-    # The same breakdown a real run logs, so what you read in a rehearsal is
-    # what you will read in the morning.
-    table = theme.table("Course", "Requests", "What came back", numbers=("Requests",))
-    for name, requests, breakdown in report.per_course:
-        table.add_row(name, str(requests), breakdown)
-    console.print(theme.frame(table, "Rehearsal"))
+    """What a rehearsal knows that a real run does not: the closing panel has
+    already said the rest, in the same words a real run will use."""
     console.print(
         f"[{theme.STYLE_DIM}]{max(len(report.warm_ups) - 1, 0)} round(s) warmed, "
-        f"{len(report.checks)} session check(s).[/{theme.STYLE_DIM}]"
-    )
-    if report.selected:
-        won = theme.status(theme.OK, theme.STYLE_OK, "Won:")
-        won.append(
-            f" {', '.join(report.selected)} -- a seat was released mid-round "
-            "and taken in the same round.",
-            style="",
-        )
-        console.print(won)
-    for line in report.wins:
-        console.print(f"[{theme.STYLE_DIM}]{line}[/{theme.STYLE_DIM}]")
-    if report.pending:
-        console.print(
-            f"[{theme.STYLE_DIM}]Still pending: "
-            f"{', '.join(report.pending)}[/{theme.STYLE_DIM}]"
-        )
-    console.print(
-        f"[{theme.STYLE_DIM}]A rehearsal only. The real academic system is "
-        "slower, less predictable, and counts what you send."
+        f"{len(report.checks)} session check(s)"
+        f"{f', {len(report.reauths)} sign-in(s)' if report.reauths else ''}."
         f"[/{theme.STYLE_DIM}]"
     )
+    if report.selected:
+        console.print(
+            f"[{theme.STYLE_DIM}]A seat was released mid-round and taken in the "
+            f"same round -- the simulator's doing, not a promise.[/{theme.STYLE_DIM}]"
+        )
 
 
 def step(console: Console, number: int, total: int, title: str) -> None:

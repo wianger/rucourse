@@ -73,6 +73,9 @@ class RunOutcome:
     requests: int
     elapsed: float
     record_file: Path | None
+    reason: str = "interrupted"
+    """Why the run stopped, in one phrase: the first line of the closing panel."""
+    rehearsal: bool = False
 
 
 class CourseRunner:
@@ -103,8 +106,11 @@ class CourseRunner:
         client_factory: ClientFactory = CourseClient,
         deadline: datetime | None = None,
         closure: Closure | None = None,
+        rehearsal: bool = False,
     ) -> None:
         self.paths = paths
+        self.rehearsal = rehearsal
+        """A Simulated run: the screen says so, in case anyone forgets."""
         self.settings = settings
         # Two clocks, never interchangeable: rounds are aimed on the server's,
         # while the stop time and everything on screen are on this machine's.
@@ -131,6 +137,8 @@ class CourseRunner:
         """The Round object, for the screen's in-flight and sent counts."""
         self._finished = False
         """The run is over; the last frame says so whatever the Window says."""
+        self._stop_reason: str | None = None
+        """Set by whichever exit the run took; unset means somebody stopped it."""
         self.closure = closure or Closure(
             settings=settings, clock=clock, server_clock=server_clock
         )
@@ -146,6 +154,7 @@ class CourseRunner:
         clock: Clock | None = None,
         session: SessionKeeper | None = None,
         client_factory: ClientFactory | None = None,
+        rehearsal: bool = False,
     ) -> CourseRunner:
         """Wire up a runner the ordinary way, for the CLI.
 
@@ -205,6 +214,7 @@ class CourseRunner:
             ),
             client_factory=client_factory or CourseClient,
             deadline=deadline,
+            rehearsal=rehearsal,
         )
 
     async def run(self, *, burst: bool = False) -> RunOutcome:
@@ -275,6 +285,9 @@ class CourseRunner:
                         # Ending the run is the point. Carrying on with a dead
                         # session sends nothing that can succeed, for hours,
                         # while looking exactly like a run that is working.
+                        self._stop_reason = (
+                            "the session expired and could not be renewed"
+                        )
                         self.reporter.alarm(str(exc))
                         raise
                     finally:
@@ -301,6 +314,8 @@ class CourseRunner:
             requests=self.ledger.total_requests,
             elapsed=elapsed,
             record_file=self.ledger.record_file,
+            reason=self._stop_reason or "interrupted",
+            rehearsal=self.rehearsal,
         )
 
     async def _request_loop(
@@ -328,6 +343,7 @@ class CourseRunner:
         while courses:
             if self._past_deadline():
                 LOGGER.info("Reached the configured stop time.")
+                self._stop_reason = "stop time reached"
                 break
             aimed = not self.bursting()
             if aimed:
@@ -338,6 +354,8 @@ class CourseRunner:
                 # to catch.
                 await self.interlude.wait(client, stop_time=self.deadline)
                 if not courses or self._past_deadline():
+                    if courses:
+                        self._stop_reason = "stop time reached"
                     break
             # A Burst is aimed at nothing; a Round is aimed at a mark.
             self.ledger.start_round(courses, mark=self.window.mark() if aimed else None)
@@ -360,6 +378,7 @@ class CourseRunner:
                 await self._closure(client, courses)
         if not courses:
             LOGGER.info("All courses resolved")
+            self._stop_reason = "every course resolved"
         stop_signal.set()
 
     def bursting(self) -> bool:
@@ -376,7 +395,7 @@ class CourseRunner:
             return Phase.SHOULDER
         return self.window.phase()
 
-    def view(self, *, elapsed: float, rehearsal: bool = False) -> RunView:
+    def view(self, *, elapsed: float) -> RunView:
         """Everything the screen shows, taken now."""
         bursting = self.bursting()
         phase = self.phase()
@@ -412,7 +431,7 @@ class CourseRunner:
             courses=tuple(self.ledger.course_rows()),
             rounds=tuple(self.ledger.round_rows(RECENT_ROUNDS)),
             wins=tuple(self.ledger.selected),
-            rehearsal=rehearsal,
+            rehearsal=self.rehearsal,
         )
 
     async def _closure(self, client: CourseClient, courses: list[Course]) -> None:

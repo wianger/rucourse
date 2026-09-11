@@ -542,6 +542,7 @@ async def run_simulation(
         client_factory=client_factory,
         deadline=started_at + timedelta(seconds=for_seconds),
         dashboard=dashboard,
+        rehearsal=True,
     )
     outcome = await clock.run(runner.run(burst=burst))
     return SimulationReport(

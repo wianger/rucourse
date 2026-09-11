@@ -9,10 +9,13 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime, timedelta
 from io import StringIO
+from pathlib import Path
 
 from rich.console import Console
+from ruccourse.runner import RunOutcome
 from ruccourse.ui import (
     RunDashboard,
+    closing_panel,
     format_countdown,
     format_duration,
     timeline_line,
@@ -265,3 +268,45 @@ def test_disabled_dashboard_writes_nothing() -> None:
 def test_dashboard_is_disabled_without_a_terminal() -> None:
     console = Console(file=StringIO(), force_terminal=False)
     assert RunDashboard(console, enabled=True).enabled is False
+
+
+def _outcome(**overrides: object) -> RunOutcome:
+    base = RunOutcome(
+        selected=["线性代数"],
+        pending=["高等数学"],
+        per_course=[("高等数学", 420, "398 no seats, 20 refused, 2 undelivered")],
+        wins=["Won 线性代数 at +0.4s from the 23:50 mark (Round 7 of 9)"],
+        requests=539,
+        elapsed=3725.0,
+        record_file=Path("/state/runs/2026-09-11.jsonl"),
+        reason="stop time reached",
+    )
+    return replace(base, **overrides)  # type: ignore[arg-type]
+
+
+def _panel(outcome: RunOutcome) -> str:
+    console = Console(file=StringIO(), force_terminal=True, width=100, record=True)
+    console.print(closing_panel(outcome))
+    return console.export_text()
+
+
+def test_closing_panel_says_why_and_what_was_won() -> None:
+    text = _panel(_outcome())
+    assert "Stopped: stop time reached · 539 requests in 1h02m05s" in text
+    assert "✔ Won 线性代数" in text
+    assert "+0.4s from the 23:50 mark" in text
+    assert "Still wanted 高等数学" in text
+    assert "398 no seats, 20 refused, 2 undelivered" in text
+    assert "Round record: /state/runs/2026-09-11.jsonl" in text
+    assert "rehearsal" not in text
+
+
+def test_closing_panel_for_a_rehearsal_says_so_and_hides_the_scratch_record() -> None:
+    text = _panel(_outcome(rehearsal=True))
+    assert "ruccourse rehearsal" in text
+    assert "A rehearsal only" in text
+    assert "Round record" not in text
+
+
+def test_closing_panel_default_reason_is_interrupted() -> None:
+    assert "Stopped: interrupted" in _panel(_outcome(reason="interrupted"))

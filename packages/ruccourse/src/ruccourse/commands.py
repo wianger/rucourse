@@ -147,6 +147,7 @@ async def rehearse(
     settings: CourseSettings,
     *,
     deadline: datetime | None = None,
+    dash: RunDashboard | None = None,
 ) -> None:
     """Rehearse a night in a few seconds, against a university that is not there.
 
@@ -173,6 +174,10 @@ async def rehearse(
         f"[dim]{'Your captured courses' if captured else 'A demonstration list'}, "
         "your settings, no network. Nothing below reaches the university.[/dim]"
     )
+    # The same screen a real run shows, fast-forwarded: what you read in a
+    # rehearsal is literally what you will read at night. The dashboard ticks
+    # on the rehearsal's clock, so the frame keeps up with the jumps.
+    dashboard = dash or RunDashboard(console, enabled=True, clock=clock)
     with TemporaryDirectory(prefix="ruccourse-simulate-") as scratch:
         report = await run_simulation(
             paths=CoursePaths.create(scratch),
@@ -182,5 +187,6 @@ async def rehearse(
             system=plausible_system(clock, courses, settings=settings),
             for_seconds=for_seconds,
             headers=headers,
+            dashboard=dashboard,
         )
     print_simulation(console, report)
