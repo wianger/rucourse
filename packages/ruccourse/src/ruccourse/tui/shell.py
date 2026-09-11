@@ -63,6 +63,16 @@ class Command:
     """Over in a moment and nothing to do with a run: allowed while one is on."""
 
 
+@dataclass(frozen=True, slots=True)
+class Choice:
+    """One thing the word being typed could be."""
+
+    text: str
+    """What goes in the line."""
+    label: str
+    hint: str
+
+
 COMMANDS: list[Command] = []
 """In the order the menu lists them: the order they are defined below."""
 
@@ -117,6 +127,8 @@ class Shell:
 
     def submit(self, line: str) -> None:
         line = line.strip().lstrip("/")
+        if line == "?":
+            line = "help"
         if not line:
             return
         self.out.echo(line)
@@ -144,6 +156,42 @@ class Shell:
             )
         else:
             self.job = asyncio.create_task(self._guarded(found.handler, args))
+
+    def complete(self, line: str) -> list[Choice]:
+        """What the word being typed could be: a command, or an argument
+        the command takes. The prompt shows these under `/`."""
+        words = line.lstrip("/").split(" ")
+        partial = words[-1]
+        if len(words) == 1:
+            return [
+                Choice(c.name, f"/{c.usage}", c.summary)
+                for c in COMMANDS
+                if c.name.startswith(partial)
+            ]
+        name, given = words[0], words[1:-1]
+        match name, given:
+            case "config", []:
+                fields = CourseSettings.model_fields
+                data = load_settings(self.paths).model_dump()
+                choices = [Choice(k, k, str(data[k])) for k in fields]
+            case "courses", []:
+                choices = [
+                    Choice("move", "move", "A B"),
+                    Choice("remove", "remove", "N"),
+                ]
+            case "courses", [_, *_]:
+                choices = [
+                    Choice(str(c.row), str(c.row), c.name)
+                    for c in load_courses(self.paths)
+                ]
+            case (("run" | "simulate"), _):
+                flags = {"--until": "HH:MM", "--burst": "", "--yes": ""}
+                if name == "simulate":
+                    flags = {"--until": "HH:MM"}
+                choices = [Choice(f, f, h) for f, h in flags.items() if f not in given]
+            case _:
+                choices = []
+        return [c for c in choices if c.text.startswith(partial)]
 
     def stop(self) -> None:
         if self.busy:

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 from typing import ClassVar
 
 from rich.console import RenderableType
@@ -20,11 +22,12 @@ from textual.widgets.option_list import Option
 from .. import theme
 from ..courses import load_courses
 from ..paths import CoursePaths
-from .shell import COMMANDS, Shell
+from .shell import Choice, Shell
 from .sidebar import Sidebar
 from .transcript import Block, Transcript, welcome
 
 PLACEHOLDER = "run for the whole evening, or / for everything else"
+HISTORY_KEPT = 500
 
 
 def _version() -> str:
@@ -66,12 +69,24 @@ class Prompt(Vertical):
             super().__init__()
             self.line = line
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        completer: Callable[[str], list[Choice]] | None = None,
+        history_file: Path | None = None,
+    ) -> None:
         super().__init__()
         self._answer: asyncio.Future[str] | None = None
+        self.completer = completer
+        self.history_file = history_file
         self.history: list[str] = []
         self._recall = 0
         """How far back in the history the field is showing; 0 is now."""
+
+    def on_mount(self) -> None:
+        if self.history_file is not None and self.history_file.exists():
+            lines = self.history_file.read_text(encoding="utf-8").splitlines()
+            self.history = [line for line in lines if line.strip()][-HISTORY_KEPT:]
 
     def compose(self) -> ComposeResult:
         yield OptionList(id="menu")
@@ -117,40 +132,63 @@ class Prompt(Vertical):
         self.field.placeholder = PLACEHOLDER
         self.field.password = False
 
+    def _remember(self, line: str) -> None:
+        """Last night's `run --until 08:00` is worth an up-arrow tonight."""
+        if self.history_file is None:
+            return
+        try:
+            self.history_file.parent.mkdir(parents=True, exist_ok=True)
+            kept = self.history[-HISTORY_KEPT:]
+            self.history_file.write_text("\n".join(kept) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+        del line
+
     # -- the slash menu -----------------------------------------------------------
 
     @on(Input.Changed, "#input")
     def _filter_menu(self, event: Input.Changed) -> None:
-        text = event.value
-        if not text.startswith("/") or self.asking:
+        """The menu opens on `/`, and stays for the arguments that follow."""
+        line = event.value
+        if self.asking or not line.startswith("/") or self.completer is None:
             self._close_menu()
             return
-        typed = text[1:].split(" ")[0]
-        matches = [c for c in COMMANDS if c.name.startswith(typed)]
+        choices = self.completer(line)
         self.menu.clear_options()
         self.menu.add_options(
             Option(
                 Text.assemble(
-                    (f"/{c.usage}", theme.STYLE_NAME),
-                    (f"  {c.summary}", theme.STYLE_DIM),
+                    (choice.label, theme.STYLE_NAME),
+                    (f"  {choice.hint}", theme.STYLE_DIM),
                 ),
-                id=c.name,
+                id=choice.text,
             )
-            for c in matches
+            for choice in choices
         )
-        self.menu.set_class(bool(matches), "open")
-        if matches:
+        self.menu.set_class(bool(choices), "open")
+        if choices:
             self.menu.highlighted = 0
 
     def _close_menu(self) -> None:
         self.menu.remove_class("open")
 
+    def _exact(self, word: str) -> str | None:
+        """The word as typed, if it is already one of the menu's choices."""
+        for index in range(self.menu.option_count):
+            if self.menu.get_option_at_index(index).id == word:
+                return word
+        return None
+
     def _complete(self) -> bool:
-        """Put the highlighted command in the field. False if none was."""
+        """Put the highlighted choice in for the word being typed."""
         if not self.menu.has_class("open") or self.menu.highlighted is None:
             return False
         option = self.menu.get_option_at_index(self.menu.highlighted)
-        self.field.value = f"{option.id} "
+        line = self.field.value
+        head = line[: len(line) - len(line.split(" ")[-1])]
+        if not head:
+            head = "/"  # the slash that opened the menu stays, for the arguments
+        self.field.value = f"{head}{option.id} "
         self.field.cursor_position = len(self.field.value)
         self._close_menu()
         return True
@@ -174,6 +212,9 @@ class Prompt(Vertical):
         elif event.key in ("up", "down") and self.history and not self.asking:
             self._recall_history(-1 if event.key == "up" else 1)
             event.stop()
+        elif event.key == "ctrl+u":
+            self.field.value = ""
+            event.stop()
 
     def _recall_history(self, step: int) -> None:
         """Up and down walk the lines entered before, as a shell does."""
@@ -192,15 +233,16 @@ class Prompt(Vertical):
             self._restore()
             self._answer.set_result(line)
             return
-        # Enter on a half-typed command completes it; enter again runs it.
-        typed = line[1:].split(" ")[0] if line.startswith("/") else ""
-        if self.menu.has_class("open") and typed not in {c.name for c in COMMANDS}:
+        # Enter on a half-typed word completes it; enter again runs the line.
+        word = line.split(" ")[-1].lstrip("/")
+        if self.menu.has_class("open") and self._exact(word) is None:
             self._complete()
             return
         self._close_menu()
         self.field.value = ""
         if line.strip() and line != (self.history[-1] if self.history else None):
             self.history.append(line)
+            self._remember(line)
         self._recall = 0
         self.post_message(self.Submitted(line))
 
@@ -221,6 +263,7 @@ class RuccourseApp(App[None]):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "stop", "Stop", show=False, priority=True),
         Binding("ctrl+c", "quit", "Quit", show=False, priority=True),
+        Binding("ctrl+l", "clear", "Clear", show=False, priority=True),
     ]
 
     def __init__(self, paths: CoursePaths | None = None) -> None:
@@ -241,7 +284,10 @@ class RuccourseApp(App[None]):
                 yield Transcript()
             yield Sidebar(self.paths)
         yield Static("", id="run-bar")
-        yield Prompt()
+        yield Prompt(
+            completer=self._complete,
+            history_file=self.paths.log_dir / "history",
+        )
 
     @property
     def prompt(self) -> Prompt:
@@ -309,6 +355,14 @@ class RuccourseApp(App[None]):
         self.shell.submit(event.line)
         # A command that changes the course list changes the hint.
         self._refresh_hint()
+
+    def _complete(self, line: str) -> list[Choice]:
+        # Through a method, not the shell itself: the shell exists only
+        # after the widgets do.
+        return self.shell.complete(line)
+
+    def action_clear(self) -> None:
+        self.shell.submit("clear")
 
     def action_stop(self) -> None:
         self.prompt.cancel_question()

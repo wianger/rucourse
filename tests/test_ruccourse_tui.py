@@ -78,8 +78,7 @@ async def test_the_slash_menu_completes_a_command(tmp_path: Path) -> None:
         assert menu.has_class("open")
         assert menu.option_count == 1
         await pilot.press("tab")
-        assert field.value == "doctor "
-        assert not menu.has_class("open")
+        assert field.value == "/doctor "
 
 
 async def test_doctor_prints_the_checklist_and_a_verdict(tmp_path: Path) -> None:
@@ -342,3 +341,47 @@ async def test_quick_commands_work_while_a_run_is_on(tmp_path: Path) -> None:
         assert "Something is running" in text  # a second run did not
         await pilot.press("escape")
         await _settled(app)
+
+
+async def test_the_menu_completes_arguments_too(tmp_path: Path) -> None:
+    paths = _paths(tmp_path)
+    _seed_courses(paths, "算法", "编译")
+    app = RuccourseApp(paths=paths)
+    async with app.run_test(size=(100, 40)) as pilot:
+        field = app.query_one("#input", Input)
+        field.focus()
+        await pilot.press("/", "c", "o", "n", "f", "tab")
+        assert field.value == "/config "
+        menu = app.query_one("#menu", OptionList)
+        assert menu.has_class("open")
+        assert menu.get_option_at_index(0).id == "requests_per_second"
+        await pilot.press("r", "o", "u", "n", "d", "_", "i", "tab")
+        assert field.value == "/config round_interval_minutes "
+        field.value = "/courses remove "
+        await pilot.pause()
+        assert [menu.get_option_at_index(i).id for i in range(menu.option_count)] == [
+            "1",
+            "2",
+        ]
+
+
+async def test_history_survives_a_restart_and_question_mark_is_help(
+    tmp_path: Path,
+) -> None:
+    paths = _paths(tmp_path)
+    app = RuccourseApp(paths=paths)
+    async with app.run_test(size=(100, 40)) as pilot:
+        await _type(app, pilot, "paths")
+        await _settled(app)
+    assert (paths.log_dir / "history").read_text(encoding="utf-8") == "paths\n"
+    app = RuccourseApp(paths=paths)
+    async with app.run_test(size=(100, 40)) as pilot:
+        field = app.query_one("#input", Input)
+        field.focus()
+        await pilot.press("up")
+        assert field.value == "paths"
+        await pilot.press("ctrl+u")
+        assert field.value == ""
+        await _type(app, pilot, "?")
+        await _settled(app)
+        assert "This list" in _transcript(app)
