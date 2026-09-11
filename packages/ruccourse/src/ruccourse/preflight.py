@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import json
 import logging
 import os
+import sys
 from dataclasses import dataclass
 from enum import Enum
 from importlib.util import find_spec
+from pathlib import Path
+from typing import cast
 
 from ruclogin import (
     LoginSession,
@@ -65,6 +69,38 @@ class PreFlightReport:
     @property
     def sound(self) -> bool:
         return not self.blockers
+
+
+def _browser_state() -> str | None:
+    """What is missing for a browser to open, or None when nothing is.
+
+    Read from the files, not by starting Playwright: its sync API refuses to
+    run inside an event loop, and the app's pre-flight is inside one.
+    """
+    if find_spec("playwright") is None:
+        return "playwright is not installed; a mid-run re-login would fail"
+    import playwright
+
+    manifest = Path(playwright.__file__).parent / "driver" / "package" / "browsers.json"
+    try:
+        listed = cast(
+            list[dict[str, str]], json.loads(manifest.read_text())["browsers"]
+        )
+        revision = next(b["revision"] for b in listed if b["name"] == "chromium")
+    except (OSError, KeyError, StopIteration, ValueError):
+        return None  # a Playwright laid out differently; not this check's call
+    cache = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or _default_browsers_dir()
+    if not (Path(cache).expanduser() / f"chromium-{revision}").exists():
+        return "the chromium browser is not downloaded; a mid-run re-login would fail"
+    return None
+
+
+def _default_browsers_dir() -> str:
+    if sys.platform == "win32":
+        return os.path.join(os.environ.get("LOCALAPPDATA", ""), "ms-playwright")
+    if sys.platform == "darwin":
+        return "~/Library/Caches/ms-playwright"
+    return "~/.cache/ms-playwright"
 
 
 class PreFlight:
@@ -260,19 +296,17 @@ class PreFlight:
 
     def _environment_findings(self) -> list[Finding]:
         writable = os.access(self.paths.log_dir, os.W_OK)
+        # Only signing in needs a browser. A run that already has a session
+        # never opens one -- until the session expires mid-night, which is
+        # when this stops being advisory. The package installing is the
+        # first-run surprise; the browser it has to download is the second.
+        browser = _browser_state()
         return [
             Finding(
-                name="playwright",
-                ok=find_spec("playwright") is not None,
+                name="browser",
+                ok=browser is None,
                 severity=Severity.ADVISORY,
-                detail=(
-                    "installed"
-                    if find_spec("playwright") is not None
-                    # Only signing in needs a browser. A run that already has a
-                    # session never opens one -- until the session expires
-                    # mid-night, which is when this stops being advisory.
-                    else "not installed; a mid-run re-login would fail"
-                ),
+                detail=browser or "playwright and its chromium are installed",
                 remedy="uv run playwright install chromium",
             ),
             Finding(
