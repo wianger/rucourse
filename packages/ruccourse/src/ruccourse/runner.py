@@ -15,7 +15,7 @@ from .client import CourseClient
 from .clock import Clock, ServerClock, SystemClock
 from .closure import Closure
 from .course import Course, renumber, validate_courses, warn_if_not_current
-from .courses import load_courses, load_headers, save_courses
+from .courses import load_courses, load_headers, remember_selected, save_courses
 from .interlude import Interlude
 from .ledger import Ledger
 from .outcome import (
@@ -478,6 +478,7 @@ class CourseRunner:
         or a full course may well be worth asking about tomorrow."""
         kept = [c for c in load_courses(self.paths) if c.payload != won.payload]
         save_courses(self.paths, renumber(kept))
+        remember_selected(self.paths, won.name, self.clock.now())
 
     @staticmethod
     def _remove(course: Course, courses: list[Course]) -> bool:

@@ -20,6 +20,7 @@ from .. import theme
 from ..courses import load_courses
 from ..paths import CoursePaths
 from .shell import COMMANDS, Shell
+from .sidebar import Sidebar
 from .transcript import Transcript, welcome
 
 PLACEHOLDER = "run for the whole evening, or / for everything else"
@@ -207,6 +208,9 @@ class RuccourseApp(App[None]):
     not, shows through -- the way a CLI is."""
 
     TITLE = "ruccourse"
+    CSS = """
+    #body { height: 1fr; }
+    """
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "stop", "Stop", show=False, priority=True),
         Binding("ctrl+c", "quit", "Quit", show=False, priority=True),
@@ -222,7 +226,9 @@ class RuccourseApp(App[None]):
         self._doing = ""
 
     def compose(self) -> ComposeResult:
-        yield Transcript()
+        with Horizontal(id="body"):
+            yield Transcript()
+            yield Sidebar(self.paths)
         yield Prompt()
 
     @property
@@ -261,6 +267,11 @@ class RuccourseApp(App[None]):
             parts.append(self._doing)
         parts.append("esc stops · ctrl+c leaves")
         self.prompt.hint(" · ".join(parts))
+
+    def on_resize(self) -> None:
+        # The sidebar is a luxury the transcript pays for; below ninety
+        # columns the transcript needs the room more.
+        self.query_one(Sidebar).display = self.size.width >= 90
 
     @on(Prompt.Submitted)
     def _run_line(self, event: Prompt.Submitted) -> None:

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Any, cast
 
 from .client import filter_headers
@@ -41,6 +42,33 @@ def save_courses(paths: CoursePaths, courses: Sequence[Course]) -> None:
         json.dump(
             [course.payload for course in courses], file, ensure_ascii=False, indent=2
         )
+
+
+def remember_selected(paths: CoursePaths, name: str, when: datetime) -> None:
+    """Note a seat won, so the sidebar can say so after the run is long over."""
+    paths.ensure()
+    won = load_selected(paths)
+    won.append({"name": name, "when": when.isoformat(timespec="seconds")})
+    with paths.selected_file.open("w", encoding="utf-8") as file:
+        json.dump(won, file, ensure_ascii=False, indent=2)
+
+
+def load_selected(paths: CoursePaths) -> list[dict[str, str]]:
+    if not paths.selected_file.exists():
+        return []
+    with paths.selected_file.open("r", encoding="utf-8") as file:
+        data = cast(object, json.load(file))
+    if not isinstance(data, list):
+        return []
+    entries = [
+        cast(Mapping[str, object], entry)
+        for entry in cast(list[object], data)
+        if isinstance(entry, dict)
+    ]
+    return [
+        {"name": str(entry.get("name", "")), "when": str(entry.get("when", ""))}
+        for entry in entries
+    ]
 
 
 def save_headers(paths: CoursePaths, headers: Mapping[str, str]) -> None:

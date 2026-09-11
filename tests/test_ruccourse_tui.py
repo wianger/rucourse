@@ -287,3 +287,25 @@ async def test_run_signs_in_and_captures_first_when_those_are_missing(
         assert "No courses captured, so next:" in text
         assert "closed before a course was clicked" in text
         assert "Pre-flight" not in text
+
+
+async def test_the_sidebar_lists_what_is_wanted_and_what_was_won(
+    tmp_path: Path,
+) -> None:
+    from datetime import datetime
+
+    from ruccourse.courses import remember_selected
+    from ruccourse.tui.sidebar import Sidebar
+
+    paths = _paths(tmp_path)
+    _seed_courses(paths, "算法", "编译")
+    remember_selected(paths, "高等数学", datetime(2026, 9, 12, 0, 5))
+    app = RuccourseApp(paths=paths)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        text = _plain(app.query_one(Sidebar).render_lists())
+        assert "Wanted" in text
+        assert " 1 算法" in text
+        assert " 2 编译" in text
+        assert "Selected" in text
+        assert "✔ 高等数学  09-12 00:05" in text
