@@ -56,10 +56,11 @@ uv run ruccourse run --simulate   # rehearse a night in a few seconds
 uv run ruccourse run
 ```
 
-`uv run ruccourse` on its own opens the app: one window with Home (the
-pre-flight), Sign in, Courses (capture, reorder, remove), Run and Settings on
-the number keys. Everything below is also there; the subcommands are for
-scripting and for reading.
+`uv run ruccourse` on its own opens the app: one screen, a transcript and a
+prompt, the way Claude Code works. Type the same commands as below without
+`uv run ruccourse` in front (`doctor`, `login`, `collect`, `simulate`, `run
+--until 08:00`, `courses move 2 1`, `config rps 3`); `/` lists them, Esc
+stops what is running, ctrl+c leaves. The subcommands stay for scripting.
 
 `setup` is `login` → `collect` → `doctor` in one go, stopping at the first step
 that fails. Each is also a command of its own. `collect` opens a browser: click

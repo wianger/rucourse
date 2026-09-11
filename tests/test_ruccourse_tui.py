@@ -1,4 +1,4 @@
-"""The app, driven headless through Textual's pilot."""
+"""The app, driven headless through Textual's pilot: type, enter, read back."""
 
 from __future__ import annotations
 
@@ -14,64 +14,8 @@ from ruccourse.courses import load_courses
 from ruccourse.paths import CoursePaths
 from ruccourse.settings import load_settings
 from ruccourse.tui import RuccourseApp
-from ruccourse.tui.courses import CoursesPane
-from ruccourse.tui.home import HomePane
-from ruccourse.tui.run import RunPane
-from ruccourse.tui.settings import SettingsPane
-from ruccourse.tui.signin import SignInPane
-from textual.widgets import Button, Input, RichLog, Static, Switch, TabbedContent
-
-
-async def test_the_number_keys_switch_tabs(tmp_path: Path) -> None:
-    app = RuccourseApp(paths=_paths(tmp_path))
-    async with app.run_test() as pilot:
-        assert app.query_one(TabbedContent).active == "home"
-        await pilot.press("4")
-        assert app.query_one(TabbedContent).active == "run"
-        await pilot.press("1")
-        assert app.query_one(TabbedContent).active == "home"
-
-
-async def test_a_rehearsal_runs_on_the_run_screen_and_ends_on_the_panel(
-    tmp_path: Path,
-) -> None:
-    """Nothing captured, so Simulate is on by default and the demonstration
-    list is used: the first thing a stranger can do in the app."""
-    app = RuccourseApp(paths=_paths(tmp_path))
-    async with app.run_test(size=(100, 40)) as pilot:
-        await pilot.press("4")
-        pane = app.query_one(RunPane)
-        assert pane.query_one("#simulate", Switch).value is True
-        pane.query_one("#until", Input).value = "23:59"
-        pane.query_one("#start", Button).press()
-        await pilot.pause()
-        for _ in range(200):
-            if not pane.running:
-                break
-            await asyncio.sleep(0.1)
-        assert not pane.running
-        frame = _plain(pane.shown)
-        assert "Stopped" in frame
-        assert "Demonstration Course" in frame
-        assert str(pane.query_one("#start", Button).label) == "Start"
-        log = pane.query_one("#log", RichLog)
-        assert any("Round 1" in line.text for line in log.lines)
-
-
-async def test_a_bad_stop_time_is_said_not_raised(tmp_path: Path) -> None:
-    app = RuccourseApp(paths=_paths(tmp_path))
-    async with app.run_test() as pilot:
-        await pilot.press("4")
-        pane = app.query_one(RunPane)
-        pane.query_one("#until", Input).value = "nonsense"
-        pane.query_one("#start", Button).press()
-        await pilot.pause()
-        for _ in range(50):
-            if not pane.running:
-                break
-            await asyncio.sleep(0.05)
-        log = pane.query_one("#log", RichLog)
-        assert any("nonsense" in line.text for line in log.lines)
+from ruccourse.tui.transcript import Block, Transcript
+from textual.widgets import Input, OptionList
 
 
 def _paths(tmp_path: Path) -> CoursePaths:
@@ -84,75 +28,6 @@ def _plain(renderable: RenderableType) -> str:
     return console.export_text()
 
 
-async def test_sign_in_screen_reports_no_saved_session(tmp_path: Path) -> None:
-    app = RuccourseApp(paths=_paths(tmp_path))
-    async with app.run_test() as pilot:
-        await pilot.press("2")
-        pane = app.query_one(SignInPane)
-        for _ in range(50):
-            if "not checked" not in pane.state_text.plain:
-                break
-            await asyncio.sleep(0.05)
-        assert "none saved" in pane.state_text.plain
-
-
-async def test_sign_in_screen_signs_in_with_the_form(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from ruccourse.tui import signin as signin_module
-    from ruclogin import CookieCheck, SessionState
-
-    seen: dict[str, Any] = {}
-
-    class FakeSession:
-        def __init__(self, **kwargs: Any) -> None:
-            self.voice = kwargs["voice"]
-
-        async def saved_session(self, _domain: str) -> None:
-            return None
-
-        async def interactive_login(self, **kwargs: Any) -> dict[str, str]:
-            seen.update(kwargs)
-            self.voice.say("Complete the single sign-on in the browser window.")
-            return {"SESSION": "fresh"}
-
-    async def fake_check(cookies: dict[str, str], _domain: str) -> CookieCheck:
-        seen["checked"] = cookies
-        return CookieCheck(SessionState.VALID, "Signed in as 2023000000")
-
-    def fake_store(username: str, password: str, **_kwargs: Any) -> None:
-        seen["stored"] = (username, password)
-
-    monkeypatch.setattr(signin_module, "LoginSession", FakeSession)
-    monkeypatch.setattr(signin_module, "check_cookies_detailed", fake_check)
-    monkeypatch.setattr(signin_module, "update_username_and_password", fake_store)
-
-    app = RuccourseApp(paths=_paths(tmp_path))
-    async with app.run_test(size=(100, 50)) as pilot:
-        await pilot.press("2")
-        pane = app.query_one(SignInPane)
-        pane.query_one("#username", Input).value = "2023000000"
-        pane.query_one("#password", Input).value = "hunter2"
-        for _ in range(50):
-            if "none saved" in pane.state_text.plain:
-                break
-            await asyncio.sleep(0.05)
-        pane.query_one("#signin", Button).press()
-        await pilot.pause()
-        for _ in range(50):
-            if "Signed in" in pane.state_text.plain:
-                break
-            await asyncio.sleep(0.05)
-        assert seen["stored"] == ("2023000000", "hunter2")
-        assert seen["username"] == "2023000000"
-        assert seen["checked"] == {"SESSION": "fresh"}
-        state = pane.state_text.plain
-        assert "Signed in" in state
-        assert "2023000000" in state
-        log = pane.query_one("#log", RichLog)
-        assert any("single sign-on" in line.text for line in log.lines)
-
-
 def _seed_courses(paths: CoursePaths, *names: str) -> None:
     paths.ensure()
     paths.courses_file.write_text(
@@ -161,100 +36,200 @@ def _seed_courses(paths: CoursePaths, *names: str) -> None:
     )
 
 
-async def test_courses_screen_reorders_and_removes_the_same_list_the_cli_uses(
+def _transcript(app: RuccourseApp) -> str:
+    """Everything on screen, top to bottom, as text."""
+    blocks = app.query_one(Transcript).query(Block)
+    return "\n".join(_plain(block.shown) for block in blocks)
+
+
+async def _type(app: RuccourseApp, pilot: Any, line: str) -> None:
+    field = app.query_one("#input", Input)
+    field.value = line
+    await pilot.press("enter")
+    await pilot.pause()
+
+
+async def _settled(app: RuccourseApp, seconds: float = 20.0) -> None:
+    for _ in range(int(seconds / 0.05)):
+        if not app.shell.busy and not app.asker.waiting:
+            return
+        await asyncio.sleep(0.05)
+
+
+async def test_opens_on_a_welcome_and_help_lists_the_commands(tmp_path: Path) -> None:
+    app = RuccourseApp(paths=_paths(tmp_path))
+    async with app.run_test(size=(100, 40)) as pilot:
+        assert "Welcome to ruccourse" in _transcript(app)
+        await _type(app, pilot, "help")
+        await _settled(app)
+        text = _transcript(app)
+        assert "> help" in text
+        for name in ("doctor", "login", "collect", "simulate", "run"):
+            assert name in text
+
+
+async def test_the_slash_menu_completes_a_command(tmp_path: Path) -> None:
+    app = RuccourseApp(paths=_paths(tmp_path))
+    async with app.run_test(size=(100, 40)) as pilot:
+        field = app.query_one("#input", Input)
+        field.focus()
+        await pilot.press("/", "d", "o")
+        menu = app.query_one("#menu", OptionList)
+        assert menu.has_class("open")
+        assert menu.option_count == 1
+        await pilot.press("tab")
+        assert field.value == "doctor "
+        assert not menu.has_class("open")
+
+
+async def test_doctor_prints_the_checklist_and_a_verdict(tmp_path: Path) -> None:
+    app = RuccourseApp(paths=_paths(tmp_path))
+    async with app.run_test(size=(100, 40)) as pilot:
+        await _type(app, pilot, "doctor")
+        await _settled(app)
+        text = _transcript(app)
+        assert "Pre-flight" in text
+        assert "Not ready" in text
+        assert "ruccourse collect" in text
+
+
+async def test_a_rehearsal_runs_in_the_transcript_and_ends_on_the_panel(
+    tmp_path: Path,
+) -> None:
+    app = RuccourseApp(paths=_paths(tmp_path))
+    async with app.run_test(size=(100, 40)) as pilot:
+        await _type(app, pilot, "simulate --until 23:59")
+        await _settled(app)
+        text = _transcript(app)
+        assert "Rehearsing" in text
+        assert "Round 1" in text
+        assert "Stopped" in text
+        assert "Demonstration Course" in text
+
+
+async def test_esc_stops_a_run(tmp_path: Path) -> None:
+    app = RuccourseApp(paths=_paths(tmp_path))
+    async with app.run_test(size=(100, 40)) as pilot:
+        await _type(app, pilot, "simulate --until '2026-09-13 06:00'")
+        await asyncio.sleep(0.3)
+        assert app.shell.busy
+        await pilot.press("escape")
+        await _settled(app)
+        assert "interrupted" in _transcript(app)
+
+
+async def test_login_asks_for_credentials_in_the_transcript(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ruccourse.tui import commands as commands_module
+    from ruclogin import CookieCheck, SessionState
+
+    seen: dict[str, Any] = {}
+
+    class FakeSession:
+        def __init__(self, **kwargs: Any) -> None:
+            self.voice = kwargs.get("voice")
+
+        async def saved_session(self, _domain: str) -> None:
+            return None
+
+        async def interactive_login(self, **kwargs: Any) -> dict[str, str]:
+            seen.update(kwargs)
+            assert self.voice is not None
+            self.voice.say("Complete the single sign-on in the browser window.")
+            return {"SESSION": "fresh"}
+
+    async def fake_check(_cookies: dict[str, str], _domain: str) -> CookieCheck:
+        return CookieCheck(SessionState.VALID, "Signed in as 2023000000")
+
+    def fake_store(username: str, password: str, **_kwargs: Any) -> None:
+        seen["stored"] = (username, password)
+
+    monkeypatch.setattr(commands_module, "LoginSession", FakeSession)
+    monkeypatch.setattr(commands_module, "check_cookies_detailed", fake_check)
+    monkeypatch.setattr(commands_module, "update_username_and_password", fake_store)
+
+    def nothing_stored(_paths: object) -> tuple[str, str]:
+        return "", ""
+
+    monkeypatch.setattr(commands_module, "get_username_and_password", nothing_stored)
+
+    app = RuccourseApp(paths=_paths(tmp_path))
+    async with app.run_test(size=(100, 40)) as pilot:
+        await _type(app, pilot, "login")
+        await pilot.pause(0.3)
+        assert app.asker.waiting
+        assert app.query_one("#input", Input).placeholder == "Student number"
+        await _type(app, pilot, "2023000000")
+        await pilot.pause(0.3)
+        assert app.query_one("#input", Input).password is True
+        await _type(app, pilot, "hunter2")
+        await _settled(app)
+        text = _transcript(app)
+        assert seen["stored"] == ("2023000000", "hunter2")
+        assert seen["username"] == "2023000000"
+        assert "••••••••" in text  # the password is never echoed
+        assert "single sign-on" in text
+        assert "Signed in — Signed in as 2023000000" in text
+
+
+async def test_courses_move_and_remove_edit_the_list_the_cli_uses(
     tmp_path: Path,
 ) -> None:
     paths = _paths(tmp_path)
     _seed_courses(paths, "算法", "编译", "网络")
     app = RuccourseApp(paths=paths)
     async with app.run_test(size=(100, 40)) as pilot:
-        await pilot.press("3")
-        pane = app.query_one(CoursesPane)
-        await pilot.pause()
-        assert [course.name for course in pane.courses] == ["算法", "编译", "网络"]
-        # Cursor starts on row 0: move 算法 down, then remove what is now first.
-        pane.action_move(1)
-        await pilot.pause()
-        assert [course.name for course in load_courses(paths)] == [
-            "编译",
-            "算法",
-            "网络",
-        ]
-        pane._table().move_cursor(row=0)  # pyright: ignore[reportPrivateUsage]
-        pane.action_remove()
-        await pilot.pause()
-        assert [course.name for course in load_courses(paths)] == ["算法", "网络"]
-        assert [course.position for course in load_courses(paths)] == [0, 1]
+        await _type(app, pilot, "courses move 1 2")
+        await _settled(app)
+        assert [c.name for c in load_courses(paths)] == ["编译", "算法", "网络"]
+        await _type(app, pilot, "courses remove 1")
+        await _settled(app)
+        assert [c.name for c in load_courses(paths)] == ["算法", "网络"]
+        assert "Removed 编译" in _transcript(app)
 
 
-async def test_courses_screen_capture_fills_the_list_as_courses_are_clicked(
+async def test_collect_lands_each_click_under_the_action(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from ruccourse.tui import courses as courses_module
+    from ruccourse.tui import commands as commands_module
 
     paths = _paths(tmp_path)
 
     async def fake_collect(*, paths: CoursePaths, voice: Any) -> list[dict[str, Any]]:
-        voice.say("Click each course you want exactly once, then close the window.")
         voice.captured("算法", again=False)
         voice.captured("算法", again=True)
         _seed_courses(paths, "算法")
         return [{"ktmc_name": "算法"}]
 
-    monkeypatch.setattr(courses_module, "collect_courses_async", fake_collect)
+    monkeypatch.setattr(commands_module, "collect_courses_async", fake_collect)
     app = RuccourseApp(paths=paths)
     async with app.run_test(size=(100, 40)) as pilot:
-        await pilot.press("3")
-        pane = app.query_one(CoursesPane)
-        pane.query_one("#capture", Button).press()
-        await pilot.pause()
-        for _ in range(50):
-            if pane.courses:
-                break
-            await asyncio.sleep(0.05)
-        assert [course.name for course in pane.courses] == ["算法"]
-        log = pane.query_one("#log", RichLog)
-        texts = [line.text for line in log.lines]
-        assert any("captured 算法" in text for text in texts)
-        assert any("already captured 算法" in text for text in texts)
+        await _type(app, pilot, "collect")
+        await _settled(app)
+        text = _transcript(app)
+        assert "captured 算法" in text
+        assert "already captured 算法" in text
+        assert "Captured 1 course(s)" in text
+        assert "1  算法" in text
 
 
-async def test_home_screen_runs_the_offline_pre_flight_and_points_at_the_next_step(
-    tmp_path: Path,
-) -> None:
-    app = RuccourseApp(paths=_paths(tmp_path))
-    async with app.run_test(size=(100, 40)) as pilot:
-        pane = app.query_one(HomePane)
-        for _ in range(50):
-            if pane.report is not None:
-                break
-            await asyncio.sleep(0.05)
-        assert pane.report is not None
-        assert not pane.report.sound
-        next_step = str(pane.query_one("#next", Static).visual)  # pyright: ignore[reportUnknownMemberType, reportAttributeAccessIssue]
-        assert "Sign in (2)" in next_step or "Courses (3)" in next_step
-        await pilot.pause()
-
-
-async def test_settings_screen_saves_with_the_same_validation_as_config_set(
-    tmp_path: Path,
-) -> None:
+async def test_config_sets_with_the_cli_validation(tmp_path: Path) -> None:
     paths = _paths(tmp_path)
     app = RuccourseApp(paths=paths)
-    async with app.run_test(size=(100, 60)) as pilot:
-        await pilot.press("5")
-        pane = app.query_one(SettingsPane)
-        pane.query_one("#field-requests_per_second", Input).value = "3.5"
-        pane.query_one("#field-silent", Switch).value = True
-        pane.query_one("#save", Button).press()
-        await pilot.pause()
-        assert "Saved" in pane.status_text.plain
-        saved = load_settings(paths)
-        assert saved.requests_per_second == 3.5
-        assert saved.silent is True
-
-        pane.query_one("#field-round_interval_minutes", Input).value = "7"
-        pane.query_one("#save", Button).press()
-        await pilot.pause()
-        assert "must divide 60" in pane.status_text.plain
+    async with app.run_test(size=(100, 40)) as pilot:
+        await _type(app, pilot, "config requests_per_second 3.5")
+        await _settled(app)
+        assert load_settings(paths).requests_per_second == 3.5
+        await _type(app, pilot, "config round_interval_minutes 7")
+        await _settled(app)
+        assert "must divide 60" in _transcript(app)
         assert load_settings(paths).round_interval_minutes == 5
+
+
+async def test_an_unknown_word_points_at_the_menu(tmp_path: Path) -> None:
+    app = RuccourseApp(paths=_paths(tmp_path))
+    async with app.run_test(size=(100, 40)) as pilot:
+        await _type(app, pilot, "frobnicate")
+        await _settled(app)
+        assert "Unknown command 'frobnicate'" in _transcript(app)
