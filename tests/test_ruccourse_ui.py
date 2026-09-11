@@ -12,15 +12,16 @@ from io import StringIO
 from pathlib import Path
 
 from rich.console import Console
-from ruccourse.runner import RunOutcome
-from ruccourse.ui import (
-    RunDashboard,
+from ruccourse.frame import (
     closing_panel,
     format_countdown,
     format_duration,
+    render,
     timeline_line,
     window_title,
 )
+from ruccourse.runner import RunOutcome
+from ruccourse.ui import RunDashboard
 from ruccourse.view import CourseRow, RoundRow, RunView
 from ruccourse.window import Phase
 
@@ -34,7 +35,7 @@ def _console(buffer: StringIO, width: int = 100) -> Console:
 def _render(view: RunView, width: int = 100) -> str:
     """The frame as plain text: what the eye reads, without the styling."""
     console = Console(file=StringIO(), force_terminal=True, width=width, record=True)
-    console.print(RunDashboard(console, enabled=True).render(view))
+    console.print(render(view, width=width))
     return console.export_text()
 
 

@@ -6,12 +6,13 @@ from typing import TYPE_CHECKING
 from rich.text import Text
 
 from . import theme
+from .frame import closing_panel, format_duration, timeline_line
 from .ledger import ENOUGH_TO_JUDGE, Ledger
 from .outcome import SERVER_ERROR_PREFIX, Outcome, SelectionResult
 from .pacing import RateController
 from .player import Player
 from .settings import CourseSettings
-from .ui import RunDashboard, closing_panel, format_duration, timeline_line
+from .ui import RunDashboard
 
 if TYPE_CHECKING:
     from .runner import RunOutcome
