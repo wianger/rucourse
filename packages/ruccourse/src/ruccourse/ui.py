@@ -34,7 +34,9 @@ class RunDashboard:
     ) -> None:
         self.console = console
         self.clock: Clock = clock or SystemClock()
-        self.enabled = enabled and console.is_terminal
+        self.enabled = enabled
+        """Drawing at all. The CLI turns it off for --verbose and where there
+        is no terminal to draw on; a subclass that draws elsewhere leaves it."""
         self._live: Live | None = None
         self._frame = 0
 

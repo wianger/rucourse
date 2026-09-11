@@ -31,8 +31,7 @@ class WidgetDashboard(RunDashboard):
     def __init__(
         self, *, clock: Clock, frame: Line, line: Line, bar: Line | None = None
     ) -> None:
-        super().__init__(Console(), enabled=False, clock=clock)
-        self.enabled = True
+        super().__init__(Console(), enabled=True, clock=clock)
         self._draw_frame = frame
         self._draw_line = line
         self._draw_bar = bar

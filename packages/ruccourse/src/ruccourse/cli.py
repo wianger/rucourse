@@ -161,7 +161,9 @@ def run(
         run_async(rehearse(paths, settings, deadline=parse_until(until)))
         return
     # --verbose/--debug mean the user wants the raw log stream, not a table.
-    dashboard = RunDashboard(console, enabled=not (verbose or debug))
+    dashboard = RunDashboard(
+        console, enabled=console.is_terminal and not (verbose or debug)
+    )
     run_async(
         run_night(
             paths,

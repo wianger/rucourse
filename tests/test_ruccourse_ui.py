@@ -274,11 +274,6 @@ def test_disabled_dashboard_writes_nothing() -> None:
     assert buffer.getvalue() == ""
 
 
-def test_dashboard_is_disabled_without_a_terminal() -> None:
-    console = Console(file=StringIO(), force_terminal=False)
-    assert RunDashboard(console, enabled=True).enabled is False
-
-
 def _outcome(**overrides: object) -> RunOutcome:
     base = RunOutcome(
         selected=["线性代数"],

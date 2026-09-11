@@ -151,6 +151,8 @@ async def rehearse(
     # The same screen a real run shows, fast-forwarded: what you read in a
     # rehearsal is literally what you will read at night. The dashboard ticks
     # on the rehearsal's clock, so the frame keeps up with the jumps.
-    dashboard = RunDashboard(console, enabled=True, clock=rehearsal.clock)
+    dashboard = RunDashboard(
+        console, enabled=console.is_terminal, clock=rehearsal.clock
+    )
     report = await rehearsal.run(settings, dashboard=dashboard)
     print_simulation(console, report)

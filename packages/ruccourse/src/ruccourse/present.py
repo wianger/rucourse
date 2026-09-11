@@ -47,19 +47,29 @@ def checklist(report: PreFlightReport) -> RenderableType:
     return grid
 
 
-def print_report(console: Console, report: PreFlightReport) -> None:
-    console.print(theme.frame(checklist(report), "Pre-flight"))
+def verdict(report: PreFlightReport) -> Text:
+    """The one line under the checklist."""
     if report.sound:
-        console.print(theme.status(theme.OK, theme.STYLE_OK, "Ready to run."))
-        return
+        return theme.status(theme.OK, theme.STYLE_OK, "Ready to run.")
     blockers = len(report.blockers)
-    verdict = theme.status(theme.BLOCKED, theme.STYLE_BLOCKED, "Not ready.")
-    verdict.append(
+    line = theme.status(theme.BLOCKED, theme.STYLE_BLOCKED, "Not ready.")
+    line.append(
         f" {blockers} blocker{'s' if blockers != 1 else ''} would waste the "
         "whole night.",
         style="",
     )
-    console.print(verdict)
+    return line
+
+
+def print_report(console: Console, report: PreFlightReport) -> None:
+    console.print(theme.frame(checklist(report), "Pre-flight"))
+    console.print(verdict(report))
+
+
+RISK = (
+    "Students have been penalised for using automated course selection "
+    "tools. If you cannot assess that risk yourself, stop here."
+)
 
 
 def paths_table(paths: CoursePaths) -> RenderableType:
@@ -131,12 +141,8 @@ def confirm_the_risk(console: Console, *, assume_yes: bool) -> None:
     """Make sure somebody has accepted what a real run means, or stop."""
     if assume_yes:
         return
-    console.print(
-        f"[{theme.STYLE_WARNING} bold]Students have been penalised for using "
-        "automated course selection tools. If you cannot assess that risk "
-        f"yourself, stop here.[/{theme.STYLE_WARNING} bold]\n"
-        f"[{theme.STYLE_DIM}]Pass --yes to skip this prompt.[/{theme.STYLE_DIM}]"
-    )
+    console.print(Text(RISK, style=f"bold {theme.STYLE_WARNING}"))
+    console.print(Text("Pass --yes to skip this prompt.", style=theme.STYLE_DIM))
     if not has_a_terminal():
         # A prompt with no terminal aborts the instant it opens, which is
         # a confusing way to be told that accepting a risk requires

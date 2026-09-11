@@ -30,10 +30,12 @@ from ..paths import CoursePaths
 from ..preflight import PreFlight, PreFlightReport
 from ..present import (
     REORDER_NOTE,
+    RISK,
     checklist,
     courses_table,
     paths_table,
     settings_table,
+    verdict,
 )
 from ..record import last_run
 from ..runner import CourseRunner
@@ -45,10 +47,6 @@ from .transcript import Transcript
 from .voices import ActionVoice, CaptureVoice, Line, LineVoice, LogLineHandler
 
 DOMAIN = "jw"
-RISK = (
-    "Students have been penalised for using automated course selection "
-    "tools. If you cannot assess that risk yourself, stop here."
-)
 
 Handler = Callable[["Shell", list[str]], Awaitable[None]]
 
@@ -424,21 +422,11 @@ class Shell:
 
     def _report(self, report: PreFlightReport, settings: CourseSettings) -> None:
         self.out.say(theme.frame(checklist(report), "Pre-flight"))
+        line = verdict(report)
         if report.sound:
             rhythm = RoundWindow(settings, ServerClock()).schedule()
-            self.out.say(
-                Text.assemble(
-                    (f"{theme.OK} Ready to run.", theme.STYLE_OK),
-                    (f"  Rounds: {rhythm}.", theme.STYLE_DIM),
-                )
-            )
-            return
-        blockers = len(report.blockers)
-        self._say(
-            f"{theme.BLOCKED} Not ready. {blockers} blocker"
-            f"{'s' if blockers != 1 else ''} would waste the whole night.",
-            style=theme.STYLE_BLOCKED,
-        )
+            line.append(f"  Rounds: {rhythm}.", style=theme.STYLE_DIM)
+        self.out.say(line)
 
     def _screen(self, clock: Clock) -> tuple[WidgetDashboard, Line]:
         """A run's place in the transcript: a frame that stays last, and the
