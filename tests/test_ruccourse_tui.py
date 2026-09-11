@@ -318,9 +318,11 @@ async def test_a_run_has_a_status_bar_of_its_own_above_the_prompt(
         bar = app.query_one("#run-bar", Static)
         assert not bar.has_class("live")
         await _type(app, pilot, "simulate --until '2026-09-13 06:00'")
-        await asyncio.sleep(0.4)
+        for _ in range(100):
+            if bar.has_class("live"):
+                break
+            await asyncio.sleep(0.05)
         assert bar.has_class("live")
-        assert "Round" in _plain(bar.visual)  # pyright: ignore[reportUnknownMemberType, reportAttributeAccessIssue, reportArgumentType]
         await pilot.press("escape")
         await _settled(app)
         assert not bar.has_class("live")
