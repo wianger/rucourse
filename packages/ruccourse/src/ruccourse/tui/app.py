@@ -22,7 +22,7 @@ from ..courses import load_courses
 from ..paths import CoursePaths
 from .shell import COMMANDS, Shell
 from .sidebar import Sidebar
-from .transcript import Transcript, welcome
+from .transcript import Block, Transcript, welcome
 
 PLACEHOLDER = "run for the whole evening, or / for everything else"
 
@@ -211,6 +211,8 @@ class RuccourseApp(App[None]):
     TITLE = "ruccourse"
     CSS = """
     #body { height: 1fr; }
+    #left { width: 1fr; height: 1fr; }
+    #welcome { margin: 0 1; }
     #run-bar { height: auto; padding: 0 2; display: none; }
     #run-bar.live { display: block; }
     """
@@ -230,7 +232,11 @@ class RuccourseApp(App[None]):
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="body"):
-            yield Transcript()
+            with Vertical(id="left"):
+                # Pinned: the transcript below it is the only thing that scrolls.
+                banner = welcome(_version(), str(self.paths.config_file.parent))
+                yield Block(banner, id="welcome")
+                yield Transcript()
             yield Sidebar(self.paths)
         yield Static("", id="run-bar")
         yield Prompt()
@@ -241,7 +247,6 @@ class RuccourseApp(App[None]):
 
     def on_mount(self) -> None:
         transcript = self.query_one(Transcript)
-        transcript.say(welcome(_version(), str(self.paths.config_file.parent)))
         self.shell = Shell(
             self.paths,
             transcript,

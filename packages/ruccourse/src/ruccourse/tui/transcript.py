@@ -144,8 +144,8 @@ class Transcript(VerticalScroll):
 
 
 def welcome(version: str, config_dir: str) -> RenderableType:
-    """The box Claude Code opens with, in this tool's words: the first entry
-    of the transcript, as wide as the transcript."""
+    """The box Claude Code opens with, in this tool's words: pinned above
+    the transcript, as wide as it, and never scrolled away."""
     body = Group(
         Text.assemble(
             ("✻ ", theme.ACCENT),
