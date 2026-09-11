@@ -10,6 +10,7 @@ from typing import ClassVar
 
 from rich.console import RenderableType
 from rich.text import Text
+from ruclogin import SessionState
 from textual import on
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
@@ -272,7 +273,8 @@ class RuccourseApp(App[None]):
         self.paths.ensure()
         self.theme = "textual-ansi"
         self.shell: Shell
-        self._session = "checking session…"
+        self._session: SessionState | None = None
+        self._session_checked = False
         self._doing = ""
 
     def compose(self) -> ComposeResult:
@@ -309,6 +311,7 @@ class RuccourseApp(App[None]):
 
     async def _check_session(self) -> None:
         self._session = await self.shell.session_state()
+        self._session_checked = True
         self._refresh_hint()
 
     def _run_bar(self, line: RenderableType) -> None:
@@ -327,12 +330,7 @@ class RuccourseApp(App[None]):
             return
         courses = len(load_courses(self.paths))
         hint = Text()
-        hint.append(
-            self._session,
-            style=theme.STYLE_OK
-            if self._session == "session ok"
-            else theme.STYLE_WARNING,
-        )
+        hint.append(*self._session_words())
         hint.append(
             f" · {courses} course{'s' if courses != 1 else ''}", style=theme.STYLE_DIM
         )
@@ -349,6 +347,19 @@ class RuccourseApp(App[None]):
         # The sidebar is a luxury the transcript pays for; below ninety
         # columns the transcript needs the room more.
         self.query_one(Sidebar).display = self.size.width >= 90
+
+    def _session_words(self) -> tuple[str, str]:
+        if not self._session_checked:
+            return "checking session…", theme.STYLE_DIM
+        match self._session:
+            case SessionState.VALID:
+                return "session ok", theme.STYLE_OK
+            case SessionState.EXPIRED:
+                return "session expired", theme.STYLE_WARNING
+            case SessionState.UNREACHABLE:
+                return "session unchecked", theme.STYLE_WARNING
+            case _:
+                return "no session", theme.STYLE_WARNING
 
     @on(Prompt.Submitted)
     def _run_line(self, event: Prompt.Submitted) -> None:

@@ -269,8 +269,8 @@ async def test_run_signs_in_and_captures_first_when_those_are_missing(
         msg = "the browser was closed before a course was clicked"
         raise RuntimeError(msg)
 
-    async def no_session(_self: Any) -> str:
-        return "no session"
+    async def no_session(_self: Any) -> None:
+        return None
 
     monkeypatch.setattr(shell_module.Shell, "login", fake_login)
     monkeypatch.setattr(shell_module.Shell, "collect", fake_collect)

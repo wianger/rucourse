@@ -9,7 +9,6 @@ import shlex
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
-from tempfile import TemporaryDirectory
 from typing import Protocol
 
 from rich.console import RenderableType
@@ -26,7 +25,7 @@ from .. import theme
 from ..clock import Clock, ServerClock, SystemClock
 from ..collector import collect_courses_async
 from ..commands import parse_until
-from ..courses import load_courses, load_headers, move_course, remove_course
+from ..courses import load_courses, move_course, remove_course
 from ..paths import CoursePaths
 from ..preflight import PreFlight, PreFlightReport
 from ..present import (
@@ -38,7 +37,7 @@ from ..present import (
 )
 from ..runner import CourseRunner
 from ..settings import CourseSettings, load_settings, set_setting
-from ..simulation import FakeClock, demo_courses, plausible_system, run_simulation
+from ..simulation import Rehearsal
 from ..window import RoundWindow
 from .dashboard import WidgetDashboard
 from .transcript import Transcript
@@ -225,18 +224,14 @@ class Shell:
         self.out.echo("•" * 8 if password and answer else answer)
         return answer
 
-    async def session_state(self) -> str:
-        """For the hint line: whether there is a session and whether it works."""
+    async def session_state(self) -> SessionState | None:
+        """Whether there is a session and whether it works; None when there
+        is none saved at all."""
         session = LoginSession(paths=self.paths.login_paths)
         cookies = await session.saved_session(DOMAIN)
         if not cookies:
-            return "no session"
-        result = await check_cookies_detailed(cookies, DOMAIN)
-        if result.state is SessionState.VALID:
-            return "session ok"
-        if result.state is SessionState.EXPIRED:
-            return "session expired"
-        return "session unchecked"
+            return None
+        return (await check_cookies_detailed(cookies, DOMAIN)).state
 
     # -- the commands, in menu order ------------------------------------------
 
@@ -331,42 +326,18 @@ class Shell:
 
     @command("simulate [--until HH:MM]", "Rehearse a night in seconds")
     async def simulate(self, args: list[str]) -> None:
-        until = _until(args)
         settings = load_settings(self.paths)
-        captured = load_courses(self.paths)
-        courses = captured or demo_courses()
-        clock = FakeClock(datetime.now().replace(microsecond=0))
-        for_seconds = (
-            (until - clock.now()).total_seconds()
-            if until is not None
-            else 3 * settings.round_interval_minutes * 60
-        )
-        which = "your captured courses" if captured else "a demonstration list"
-        self._say(
-            f"Rehearsing {for_seconds / 60:.0f} minutes against a fake academic "
-            f"system with {which}. Nothing reaches the university.",
-            style=theme.STYLE_DIM,
-        )
-        dashboard, line = self._screen(clock)
+        rehearsal = Rehearsal.plan(self.paths, settings, until=_until(args))
+        self._say(rehearsal.describe, style=theme.STYLE_DIM)
+        dashboard, line = self._screen(rehearsal.clock)
         self.on_status("rehearsing")
-        with TemporaryDirectory(prefix="ruccourse-simulate-") as scratch:
-            await run_simulation(
-                paths=CoursePaths.create(scratch),
-                settings=settings,
-                courses=courses,
-                clock=clock,
-                system=plausible_system(clock, courses, settings=settings),
-                for_seconds=for_seconds,
-                headers=load_headers(self.paths) if captured else None,
-                dashboard=dashboard,
-                voice=LineVoice(line),
-            )
+        await rehearsal.run(settings, dashboard=dashboard, voice=LineVoice(line))
 
     @command("run [--burst] [--until HH:MM] [--yes]", "Sign in, capture, run")
     async def run(self, args: list[str]) -> None:
         """The whole evening from one word: whatever is missing is done first."""
         until = _until(args)
-        if await self.session_state() != "session ok":
+        if await self.session_state() is not SessionState.VALID:
             self._say("No working session, so first:", style=theme.STYLE_DIM)
             await self.login([])
         if not load_courses(self.paths):

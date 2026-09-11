@@ -10,13 +10,14 @@ from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from itertools import count
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, TypeVar, cast
 
 from ruclogin import Voice, gen_semester_codes
 
 from .clock import Clock, ServerClock
 from .course import NAME_FIELD, SEMESTER_FIELD, Course
-from .courses import save_courses, save_headers
+from .courses import load_courses, load_headers, save_courses, save_headers
 from .outcome import (
     FULL_ERROR_CODE,
     REJECT_ERROR_CODES,
@@ -558,6 +559,75 @@ async def run_simulation(
         elapsed=clock.monotonic(),
         skew_seconds=system.skew_seconds,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class Rehearsal:
+    """A night to rehearse: what the two front doors both have to decide
+    before `run_simulation` -- whose courses, on what clock, for how long."""
+
+    courses: list[Course]
+    captured: bool
+    headers: Mapping[str, str] | None
+    clock: FakeClock
+    for_seconds: float
+
+    @classmethod
+    def plan(
+        cls,
+        paths: CoursePaths,
+        settings: CourseSettings,
+        *,
+        until: datetime | None,
+        rounds: int = 3,
+    ) -> Rehearsal:
+        """The real course list when one has been captured, a demonstration
+        pair when none has: a stranger's first useful command needs nothing
+        to have worked yet."""
+        captured = load_courses(paths)
+        clock = FakeClock(datetime.now().replace(microsecond=0))
+        for_seconds = (
+            (until - clock.now()).total_seconds()
+            if until is not None
+            else rounds * settings.round_interval_minutes * 60
+        )
+        return cls(
+            courses=captured or demo_courses(),
+            captured=bool(captured),
+            headers=load_headers(paths) if captured else None,
+            clock=clock,
+            for_seconds=for_seconds,
+        )
+
+    @property
+    def describe(self) -> str:
+        which = "your captured courses" if self.captured else "a demonstration list"
+        return (
+            f"Rehearsing {self.for_seconds / 60:.0f} minutes against a fake academic "
+            f"system with {which}. Nothing reaches the university."
+        )
+
+    async def run(
+        self,
+        settings: CourseSettings,
+        *,
+        dashboard: RunDashboard,
+        voice: Voice | None = None,
+    ) -> SimulationReport:
+        """Against a throwaway state directory: the real `courses.json` is
+        never written to by a rehearsal."""
+        with TemporaryDirectory(prefix="ruccourse-simulate-") as scratch:
+            return await run_simulation(
+                paths=CoursePaths.create(scratch),
+                settings=settings,
+                courses=self.courses,
+                clock=self.clock,
+                system=plausible_system(self.clock, self.courses, settings=settings),
+                for_seconds=self.for_seconds,
+                headers=self.headers,
+                dashboard=dashboard,
+                voice=voice,
+            )
 
 
 # What a stranger sees before they have captured anything of their own. Two

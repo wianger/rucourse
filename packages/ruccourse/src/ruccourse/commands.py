@@ -10,25 +10,18 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Coroutine
 from datetime import datetime, timedelta
-from tempfile import TemporaryDirectory
 from typing import Any, cast
 
 import typer
 from rich.console import Console
 
 from .clock import Clock, SystemClock
-from .courses import load_courses, load_headers
 from .paths import CoursePaths
 from .preflight import PreFlight
 from .present import confirm_the_risk, print_report, print_simulation
 from .runner import CourseRunner
 from .settings import CourseSettings
-from .simulation import (
-    FakeClock,
-    demo_courses,
-    plausible_system,
-    run_simulation,
-)
+from .simulation import Rehearsal
 from .ui import RunDashboard
 
 console = Console()
@@ -150,42 +143,14 @@ async def rehearse(
 ) -> None:
     """Rehearse a night in a few seconds, against a university that is not there.
 
-    Uses the real course list when one has been captured and a demonstration
-    pair when none has, so it answers a stranger's two questions at the two
-    moments they arise: did this install, and would my night have worked.
-
-    Runs against a throwaway state directory. The real `courses.json` is never
-    written to by a rehearsal.
+    Answers a stranger's two questions at the two moments they arise: did
+    this install, and would my night have worked.
     """
-    captured = bool(load_courses(paths))
-    courses = load_courses(paths) or demo_courses()
-    headers = load_headers(paths) if captured else None
-    rounds = 3
-    clock = FakeClock(datetime.now().replace(microsecond=0))
-    for_seconds = (
-        (deadline - clock.now()).total_seconds()
-        if deadline is not None
-        else rounds * settings.round_interval_minutes * 60
-    )
-    console.print(
-        f"[bold]Simulating[/bold] {for_seconds / 60:.0f} minutes of rounds against a "
-        "fake academic system.\n"
-        f"[dim]{'Your captured courses' if captured else 'A demonstration list'}, "
-        "your settings, no network. Nothing below reaches the university.[/dim]"
-    )
+    rehearsal = Rehearsal.plan(paths, settings, until=deadline)
+    console.print(f"[dim]{rehearsal.describe}[/dim]")
     # The same screen a real run shows, fast-forwarded: what you read in a
     # rehearsal is literally what you will read at night. The dashboard ticks
     # on the rehearsal's clock, so the frame keeps up with the jumps.
-    dashboard = RunDashboard(console, enabled=True, clock=clock)
-    with TemporaryDirectory(prefix="ruccourse-simulate-") as scratch:
-        report = await run_simulation(
-            paths=CoursePaths.create(scratch),
-            settings=settings,
-            courses=courses,
-            clock=clock,
-            system=plausible_system(clock, courses, settings=settings),
-            for_seconds=for_seconds,
-            headers=headers,
-            dashboard=dashboard,
-        )
+    dashboard = RunDashboard(console, enabled=True, clock=rehearsal.clock)
+    report = await rehearsal.run(settings, dashboard=dashboard)
     print_simulation(console, report)
