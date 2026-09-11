@@ -8,6 +8,13 @@ as well as a dark one, and over SSH from anything.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
+from rich.console import RenderableType
+from rich.panel import Panel
+from rich.table import Table
+from rich.text import Text
+
 OK = "✔"
 BLOCKED = "✖"
 WARNING = "!"
@@ -28,3 +35,28 @@ STYLE_PEAK = "bold magenta"
 STYLE_SENDING = "bold cyan"
 STYLE_WAITING = "yellow"
 STYLE_NUMBER = "bold"
+
+
+def frame(body: RenderableType, title: str) -> Panel:
+    """The titled frame every command draws in, so `doctor` and `run` look
+    like one product."""
+    return Panel(
+        body,
+        title=Text(title, style=STYLE_TITLE),
+        title_align="left",
+        border_style=STYLE_FRAME,
+        padding=(0, 1),
+        expand=False,
+    )
+
+
+def table(*headers: str, numbers: Iterable[str] = ()) -> Table:
+    """A plain table: no box, bold headers, numbers right-aligned."""
+    grid = Table(box=None, pad_edge=False, show_edge=False, expand=False)
+    for header in headers:
+        grid.add_column(header, justify="right" if header in numbers else "left")
+    return grid
+
+
+def status(glyph: str, style: str, label: str) -> Text:
+    return Text(f"{glyph} {label}", style=style)

@@ -204,9 +204,9 @@ class RunDashboard:
 
     def _title(self, view: RunView) -> Text:
         return Text.assemble(
-            (" ruccourse ", theme.STYLE_TITLE),
-            ("rehearsal " if view.rehearsal else "", theme.STYLE_WARNING),
-            (f"· {_hms(view.now)} local · server {view.offset:+.1f}s", ""),
+            ("ruccourse", theme.STYLE_TITLE),
+            (" rehearsal" if view.rehearsal else "", theme.STYLE_WARNING),
+            (f" · {_hms(view.now)} local · server {view.offset:+.1f}s", ""),
         )
 
     def _glyph(self, view: RunView) -> str:

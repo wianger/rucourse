@@ -4,7 +4,6 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from rich.table import Table
 from ruclogin.cli import sign_in
 
 from .clock import ServerClock
@@ -23,7 +22,13 @@ from .courses import load_courses, save_courses
 from .logging_utils import configure_logging
 from .paths import CoursePaths
 from .preflight import PreFlight
-from .present import paths_table, print_report
+from .present import (
+    courses_table,
+    paths_table,
+    print_report,
+    settings_table,
+    step,
+)
 from .settings import CourseSettings, load_settings, migrate_settings, write_settings
 from .ui import RunDashboard
 from .window import RoundWindow
@@ -183,9 +188,9 @@ def setup(
     """
     paths = CoursePaths.create(config_dir)
     configure_logging(paths.log_file, verbose=True, console=console)
-    console.print("[bold]Step 1 of 3:[/bold] sign in.")
+    step(console, 1, 3, "sign in.")
     sign_in(paths.login_paths)
-    console.print("\n[bold]Step 2 of 3:[/bold] capture the courses you want.")
+    step(console, 2, 3, "capture the courses you want.")
     captured = run_async(collect_courses_async(paths=paths))
     if not captured:
         console.print(
@@ -193,7 +198,7 @@ def setup(
             "each course you want once, then `ruccourse doctor`."
         )
         raise typer.Exit(1)
-    console.print("\n[bold]Step 3 of 3:[/bold] check the setup.")
+    step(console, 3, 3, "check the setup.")
     report = PreFlight(paths=paths, settings=load_settings(paths)).offline()
     print_report(console, report)
     if not report.sound:
@@ -264,10 +269,7 @@ def config_list(
 ) -> None:
     """Show every setting and its current value."""
     settings = load_settings(CoursePaths.create(config_dir))
-    table = Table("Key", "Value")
-    for key, value in settings.model_dump().items():
-        table.add_row(key, str(value))
-    console.print(table)
+    console.print(settings_table(settings.model_dump()))
 
 
 @config_app.command("get")
@@ -318,11 +320,11 @@ def courses_list(
     if not entries:
         console.print("No courses captured yet. Run `ruccourse collect`.")
         return
-    table = Table("#", "Course", "Semester")
-    for course in entries:
-        table.add_row(str(course.row), course.name, course.semester_label)
-    console.print(table)
-    console.print("[dim]Earlier entries are tried first; reorder with `move`.[/dim]")
+    console.print(
+        courses_table(
+            [(course.row, course.name, course.semester_label) for course in entries]
+        )
+    )
 
 
 @courses_app.command("remove")

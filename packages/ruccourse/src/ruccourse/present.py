@@ -3,9 +3,10 @@ from __future__ import annotations
 import sys
 
 import typer
-from rich.console import Console
-from rich.table import Table
+from rich.console import Console, Group, RenderableType
+from rich.text import Text
 
+from . import theme
 from .paths import CoursePaths
 from .preflight import Finding, PreFlightReport, Severity
 from .simulation import SimulationReport
@@ -20,35 +21,48 @@ def has_a_terminal() -> bool:
     return sys.stdin.isatty()
 
 
-def _status(finding: Finding) -> str:
+def _glyph(finding: Finding) -> Text:
     if finding.ok:
-        return "[green]ok[/green]"
+        return Text(theme.OK, style=theme.STYLE_OK)
     if finding.severity is Severity.FATAL:
-        return "[red]blocked[/red]"
-    return "[yellow]warning[/yellow]"
+        return Text(theme.BLOCKED, style=theme.STYLE_BLOCKED)
+    return Text(theme.WARNING, style=theme.STYLE_WARNING)
+
+
+def checklist(report: PreFlightReport) -> RenderableType:
+    """The pre-flight as a list read top-down: what blocks the night stands
+    out, the remedy sits under it, and what merely warns is a footnote."""
+    grid = theme.table("", "Check", "Detail")
+    grid.show_header = False
+    grid.columns[2].overflow = "fold"
+    for finding in report.findings:
+        grid.add_row(
+            _glyph(finding),
+            Text(finding.name, style=theme.STYLE_TITLE),
+            finding.detail,
+        )
+        if not finding.ok and finding.remedy:
+            grid.add_row("", "", Text(f"→ {finding.remedy}", style=theme.STYLE_DIM))
+    return grid
 
 
 def print_report(console: Console, report: PreFlightReport) -> None:
-    table = Table("Check", "Status", "Detail", "Next step")
-    for finding in report.findings:
-        table.add_row(
-            finding.name,
-            _status(finding),
-            finding.detail,
-            "" if finding.ok else finding.remedy,
-        )
-    console.print(table)
+    console.print(theme.frame(checklist(report), "Pre-flight"))
     if report.sound:
-        console.print("[green]Ready to run.[/green]")
+        console.print(theme.status(theme.OK, theme.STYLE_OK, "Ready to run."))
         return
-    console.print(
-        "[red]Not ready.[/red] "
-        f"{len(report.blockers)} of these would waste the whole night."
+    blockers = len(report.blockers)
+    verdict = theme.status(theme.BLOCKED, theme.STYLE_BLOCKED, "Not ready.")
+    verdict.append(
+        f" {blockers} blocker{'s' if blockers != 1 else ''} would waste the "
+        "whole night.",
+        style="",
     )
+    console.print(verdict)
 
 
-def paths_table(paths: CoursePaths) -> Table:
-    table = Table("Item", "Path")
+def paths_table(paths: CoursePaths) -> RenderableType:
+    table = theme.table("Item", "Path")
     table.add_row("config", str(paths.config_file))
     table.add_row("courses", str(paths.courses_file))
     table.add_row("headers", str(paths.headers_file))
@@ -57,32 +71,72 @@ def paths_table(paths: CoursePaths) -> Table:
     table.add_row("login config", str(paths.login_paths.config_file))
     table.add_row("login state", str(paths.login_paths.state_dir))
     table.add_row("ring", str(paths.package_ring_file))
-    return table
+    return theme.frame(table, "Paths")
+
+
+def settings_table(settings: dict[str, object]) -> RenderableType:
+    table = theme.table("Setting", "Value")
+    for key, value in settings.items():
+        table.add_row(key, Text(str(value), style=theme.STYLE_NUMBER))
+    return theme.frame(table, "Settings")
+
+
+def courses_table(courses: list[tuple[int, str, str]]) -> RenderableType:
+    """(position, name, semester), in Preference position order."""
+    table = theme.table("#", "Course", "Semester", numbers=("#",))
+    for position, name, semester in courses:
+        table.add_row(Text(str(position), style=theme.STYLE_DIM), name, semester)
+    return Group(
+        theme.frame(table, "Courses"),
+        Text(
+            "Position 1 gets the largest share of requests; "
+            "`ruccourse courses move` reorders.",
+            style=theme.STYLE_DIM,
+        ),
+    )
 
 
 def print_simulation(console: Console, report: SimulationReport) -> None:
     # The same breakdown a real run logs, so what you read in a rehearsal is
     # what you will read in the morning.
-    table = Table("Course", "Requests", "What came back")
+    table = theme.table("Course", "Requests", "What came back", numbers=("Requests",))
     for name, requests, breakdown in report.per_course:
         table.add_row(name, str(requests), breakdown)
-    console.print(table)
+    console.print(theme.frame(table, "Rehearsal"))
     console.print(
-        f"[dim]{max(len(report.warm_ups) - 1, 0)} round(s) warmed, "
-        f"{len(report.checks)} session check(s).[/dim]"
+        f"[{theme.STYLE_DIM}]{max(len(report.warm_ups) - 1, 0)} round(s) warmed, "
+        f"{len(report.checks)} session check(s).[/{theme.STYLE_DIM}]"
     )
     if report.selected:
-        console.print(
-            f"[green]Won:[/green] {', '.join(report.selected)} -- a seat was "
-            "released mid-round and taken in the same round."
+        won = theme.status(theme.OK, theme.STYLE_OK, "Won:")
+        won.append(
+            f" {', '.join(report.selected)} -- a seat was released mid-round "
+            "and taken in the same round.",
+            style="",
         )
+        console.print(won)
     for line in report.wins:
-        console.print(f"[dim]{line}[/dim]")
+        console.print(f"[{theme.STYLE_DIM}]{line}[/{theme.STYLE_DIM}]")
     if report.pending:
-        console.print(f"[dim]Still pending: {', '.join(report.pending)}[/dim]")
+        console.print(
+            f"[{theme.STYLE_DIM}]Still pending: "
+            f"{', '.join(report.pending)}[/{theme.STYLE_DIM}]"
+        )
     console.print(
-        "[dim]A rehearsal only. The real academic system is slower, less "
-        "predictable, and counts what you send.[/dim]"
+        f"[{theme.STYLE_DIM}]A rehearsal only. The real academic system is "
+        "slower, less predictable, and counts what you send."
+        f"[/{theme.STYLE_DIM}]"
+    )
+
+
+def step(console: Console, number: int, total: int, title: str) -> None:
+    """A `setup` step header, in the same frame as everything else."""
+    console.print()
+    console.print(
+        Text.assemble(
+            (f"Step {number} of {total}", theme.STYLE_TITLE),
+            (f"  {title}", ""),
+        )
     )
 
 
@@ -91,18 +145,18 @@ def confirm_the_risk(console: Console, *, assume_yes: bool) -> None:
     if assume_yes:
         return
     console.print(
-        "[bold yellow]Students have been penalised for using automated "
-        "course selection tools. If you cannot assess that risk yourself, "
-        "stop here.[/bold yellow]\n"
-        "[dim]Pass --yes to skip this prompt.[/dim]"
+        f"[{theme.STYLE_WARNING} bold]Students have been penalised for using "
+        "automated course selection tools. If you cannot assess that risk "
+        f"yourself, stop here.[/{theme.STYLE_WARNING} bold]\n"
+        f"[{theme.STYLE_DIM}]Pass --yes to skip this prompt.[/{theme.STYLE_DIM}]"
     )
     if not has_a_terminal():
         # A prompt with no terminal aborts the instant it opens, which is
         # a confusing way to be told that accepting a risk requires
         # somebody to accept it.
         console.print(
-            "[red]No terminal to confirm at.[/red] Pass --yes if you accept "
-            "the risk above."
+            f"[{theme.STYLE_BLOCKED}]No terminal to confirm at.[/{theme.STYLE_BLOCKED}]"
+            " Pass --yes if you accept the risk above."
         )
         raise typer.Exit(1)
     if not typer.confirm("I understand the risk. Continue?", default=True):
