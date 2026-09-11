@@ -22,7 +22,7 @@ from ..paths import CoursePaths
 from .shell import COMMANDS, Shell
 from .transcript import Transcript, welcome
 
-PLACEHOLDER = "Type a command, / for the list"
+PLACEHOLDER = "run for the whole evening, or / for everything else"
 
 
 def _version() -> str:
@@ -254,7 +254,7 @@ class RuccourseApp(App[None]):
         parts = [self._session, f"{courses} course{'s' if courses != 1 else ''}"]
         if self._doing:
             parts.append(self._doing)
-        parts.append("/ for commands · ctrl+c to quit")
+        parts.append("esc stops · ctrl+c leaves")
         self.prompt.hint(" · ".join(parts))
 
     @on(Prompt.Submitted)

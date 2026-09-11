@@ -472,3 +472,25 @@ async def test_a_lost_session_inside_a_round_is_renewed_at_once(
     # One reply proved it; nothing more was sent on the dead session.
     assert client.replies == ["session_lost:HTTP 401", "success"]
     assert outcome.pending == []
+
+
+async def test_a_won_course_leaves_the_list_on_disk(tmp_path: Path) -> None:
+    """The next run must not ask for a seat already won. Only a win: a spent
+    quota may be worth asking about tomorrow, and stays on disk -- though it
+    leaves this run's list, which it never used to: `RunStats.record` returned
+    None, so no reply ever counted as resolving."""
+    from ruccourse.courses import load_courses, save_courses
+
+    paths = CoursePaths.create(tmp_path)
+    courses = _courses(2)
+    save_courses(paths, courses)
+    runner = _runner(tmp_path)
+    pending = list(courses)
+
+    won = classify_result("course-0", {"errorCode": "success"})
+    runner._handle_result(won, courses[0], pending)  # pyright: ignore[reportPrivateUsage]
+    full = classify_result("course-1", {"errorCode": "eywxt.save.msLimit.error"})
+    runner._handle_result(full, courses[1], pending)  # pyright: ignore[reportPrivateUsage]
+
+    assert pending == []
+    assert [c.name for c in load_courses(paths)] == ["course-1"]

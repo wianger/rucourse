@@ -19,6 +19,18 @@ if TYPE_CHECKING:
 LOGGER = logging.getLogger("ruccourse")
 
 
+def won_line(course: str) -> Text:
+    """The one line a night is for."""
+    return Text.assemble(
+        (f"{theme.OK} {course} is yours. ", theme.STYLE_OK),
+        (
+            "A seat was won, and the course has left the list so a later run "
+            "leaves it be.",
+            theme.STYLE_DIM,
+        ),
+    )
+
+
 class RunReporter:
     """Everything the run says about itself while it is happening.
 
@@ -94,9 +106,7 @@ class RunReporter:
         if removed or won:
             LOGGER.info(result.message)
         if won:
-            self.dashboard.say(
-                Text(f"{theme.OK} {result.message}", style=theme.STYLE_OK)
-            )
+            self.dashboard.say(won_line(result.course_name))
             self.player.play()
 
     def alarm(self, message: str) -> None:

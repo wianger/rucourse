@@ -14,8 +14,8 @@ from ruclogin import LoginSession, Voice
 from .client import CourseClient
 from .clock import Clock, ServerClock, SystemClock
 from .closure import Closure
-from .course import Course, validate_courses, warn_if_not_current
-from .courses import load_courses, load_headers
+from .course import Course, renumber, validate_courses, warn_if_not_current
+from .courses import load_courses, load_headers, save_courses
 from .interlude import Interlude
 from .ledger import Ledger
 from .outcome import (
@@ -465,10 +465,19 @@ class CourseRunner:
         self.reporter.note(result)
         if result.session_lost and not already_lost:
             LOGGER.warning("%s; stopping the round to sign in.", result.message)
+        if reply.won:
+            self._forget(course)
         if reply.resolved or reply.won:
             self.reporter.announce(
                 result, removed=self._remove(course, courses), won=reply.won
             )
+
+    def _forget(self, won: Course) -> None:
+        """A seat won is a course the next run must not ask for: it leaves
+        the list on disk, not just this run's. Only a win -- a spent quota
+        or a full course may well be worth asking about tomorrow."""
+        kept = [c for c in load_courses(self.paths) if c.payload != won.payload]
+        save_courses(self.paths, renumber(kept))
 
     @staticmethod
     def _remove(course: Course, courses: list[Course]) -> bool:

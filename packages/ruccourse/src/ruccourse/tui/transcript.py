@@ -143,7 +143,20 @@ def welcome(version: str, config_dir: str) -> RenderableType:
             (f"  v{version}", theme.STYLE_DIM),
         ),
         Text(""),
-        Text("  / for commands · doctor to check the setup", style=theme.STYLE_DIM),
+        Text.assemble(
+            ("  run", theme.STYLE_TITLE),
+            (
+                "  does the whole evening: sign in, capture, wait for the seats.",
+                theme.STYLE_DIM,
+            ),
+        ),
+        Text.assemble(
+            ("  /", theme.STYLE_TITLE),
+            ("    shows everything else. ", theme.STYLE_DIM),
+            ("doctor", theme.STYLE_TITLE),
+            (" checks the setup first.", theme.STYLE_DIM),
+        ),
+        Text(""),
         Text(f"  config: {config_dir}", style=theme.STYLE_DIM),
     )
     box = theme.frame(body, "")

@@ -183,9 +183,12 @@ class RunStats:
     def start_round(self, courses: Sequence[Course]) -> None:
         self.current_round = RoundStats.for_courses(courses, self.clock)
 
-    def record(self, course: Course, result: SelectionResult) -> None:
+    def record(self, course: Course, result: SelectionResult) -> bool:
+        """Count one reply in both lifetimes. False if the course was already
+        settled -- the ledger's cue that this reply changes nothing."""
         live = self.totals.record(course, result)
         self.current_round.record(course, result, live=live)
+        return live
 
     def rates(self) -> tuple[float, float, float, float]:
         return self.current_round.rates()
