@@ -32,8 +32,10 @@ from .present import (
     print_report,
     settings_table,
     step,
+    tuning_report,
 )
 from .settings import CourseSettings, load_settings, migrate_settings, set_setting
+from .tuning import advise, gather
 from .ui import RunDashboard
 from .window import RoundWindow
 
@@ -275,6 +277,20 @@ def check(
     settings = load_settings(paths)
     configure_logging(paths.log_file, verbose=True, console=console)
     run_async(_check(paths, settings))
+
+
+@app.command()
+def tune(
+    config_dir: ConfigDir = None,
+) -> None:
+    """Read the Round records and say what to change about the aim.
+
+    Never changes a setting itself: each finding names the `config` command
+    that would.
+    """
+    paths = CoursePaths.create(config_dir)
+    evidence = gather(paths.runs_dir)
+    console.print(tuning_report(evidence, advise(evidence, load_settings(paths))))
 
 
 @app.command()

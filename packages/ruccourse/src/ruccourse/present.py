@@ -3,7 +3,7 @@ from __future__ import annotations
 import sys
 
 import typer
-from rich.console import Console, RenderableType
+from rich.console import Console, Group, RenderableType
 from rich.panel import Panel
 from rich.text import Text
 
@@ -11,6 +11,7 @@ from . import theme
 from .paths import CoursePaths
 from .preflight import Finding, PreFlightReport, Severity
 from .simulation import SimulationReport
+from .tuning import Advice, Evidence
 
 
 def has_a_terminal() -> bool:
@@ -124,6 +125,30 @@ def print_simulation(console: Console, report: SimulationReport) -> None:
             f"[{theme.STYLE_DIM}]A seat was released mid-round and taken in the "
             f"same round -- the simulator's doing, not a promise.[/{theme.STYLE_DIM}]"
         )
+
+
+def tuning_report(evidence: Evidence, advice: list[Advice]) -> RenderableType:
+    """The evidence in one line, then each finding with its command."""
+    head = Text(
+        f"{evidence.runs} run(s), {evidence.rounds} Round(s), "
+        f"{sum(evidence.outcomes.values())} replies on record.",
+        style=theme.STYLE_DIM,
+    )
+    lines: list[RenderableType] = [head]
+    for item in advice:
+        lines.append(
+            Text.assemble((f"{theme.PENDING} ", theme.STYLE_NAME), item.finding)
+        )
+        if item.command:
+            lines.append(
+                Text.assemble(
+                    ("    → ", theme.STYLE_DIM), (item.command, theme.STYLE_NAME)
+                )
+            )
+    lines.append(
+        Text("Nothing is changed for you; each → is a command to run.", style="dim")
+    )
+    return theme.frame(Group(*lines), "Tune")
 
 
 def step(console: Console, number: int, total: int, title: str) -> None:

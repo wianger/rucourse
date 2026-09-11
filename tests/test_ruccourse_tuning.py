@@ -1,0 +1,74 @@
+"""tune: what the Round records say, and what to change because of it."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from ruccourse.settings import CourseSettings
+from ruccourse.tuning import advise, gather
+
+
+def _write(runs: Path, name: str, lines: list[dict[str, Any]]) -> None:
+    runs.mkdir(exist_ok=True)
+    (runs / name).write_text(
+        "".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8"
+    )
+
+
+def _round(
+    index: int, *, p50: float = 0.07, offset: float = 0.3, **outcomes: int
+) -> dict[str, Any]:
+    return {
+        "kind": "round",
+        "index": index,
+        "sent": sum(outcomes.values()),
+        "outcomes": {k.replace("_", " "): v for k, v in outcomes.items()},
+        "latency": {"p50": p50, "p90": p50 * 1.3, "max": p50 * 2},
+        "offset": offset,
+    }
+
+
+def test_too_few_rounds_says_so_and_nothing_else(tmp_path: Path) -> None:
+    _write(tmp_path / "runs", "2026-09-11T23-00-00.jsonl", [_round(1, no_seats=50)])
+    advice = advise(gather(tmp_path / "runs"), CourseSettings())
+    assert len(advice) == 1
+    assert "three or more" in advice[0].finding
+    assert advice[0].command is None
+
+
+def test_a_seat_seen_after_the_peak_asks_for_a_longer_one(tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    _write(
+        runs,
+        "2026-09-11T23-00-00.jsonl",
+        [
+            _round(1, no_seats=100),
+            {"kind": "reply", "outcome": "selected", "seconds_in": 6.4},
+            _round(2, no_seats=99, selected=1),
+            {"kind": "reply", "outcome": "already taken", "seconds_in": -15.0},
+            _round(3, no_seats=98, already_taken=2),
+        ],
+    )
+    evidence = gather(runs)
+    assert evidence.runs == 1
+    assert evidence.rounds == 3
+    assert evidence.sightings == [6.4]  # "already taken" is our own timetable
+    advice = advise(evidence, CourseSettings())
+    commands = [a.command for a in advice if a.command]
+    assert commands == ["config peak_seconds 10"]  # covers +6.4s with a margin
+    assert any("1 seat(s) sighted, at +6.4s" in a.finding for a in advice)
+    assert any("steady" in a.finding for a in advice)
+
+
+def test_refusals_ask_for_a_lower_rate(tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    _write(
+        runs,
+        "2026-09-11T23-00-00.jsonl",
+        [_round(i, no_seats=50, refused=50) for i in (1, 2, 3)],
+    )
+    advice = advise(gather(runs), CourseSettings(requests_per_second=4))
+    assert "config requests_per_second 2" in [a.command for a in advice]
+    assert any("No seat sighted" in a.finding for a in advice)

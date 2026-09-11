@@ -35,12 +35,14 @@ from ..present import (
     courses_table,
     paths_table,
     settings_table,
+    tuning_report,
     verdict,
 )
 from ..record import last_run
 from ..runner import CourseRunner
 from ..settings import CourseSettings, load_settings, set_setting
 from ..simulation import Rehearsal
+from ..tuning import advise, gather
 from ..view import RunView
 from ..window import RoundWindow
 from .dashboard import WidgetDashboard
@@ -397,6 +399,12 @@ class Shell:
             case _:
                 msg = "Usage: config [key [value]]"
                 raise ValueError(msg)
+
+    @command("tune", "What the Round records say about the aim", quick=True)
+    async def tune(self, _args: list[str]) -> None:
+        evidence = gather(self.paths.runs_dir)
+        advice = advise(evidence, load_settings(self.paths))
+        self.out.say(tuning_report(evidence, advice))
 
     @command("paths", "Where everything lives", quick=True)
     async def show_paths(self, _args: list[str]) -> None:

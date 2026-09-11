@@ -54,6 +54,7 @@ uv run playwright install chromium
 uv run ruccourse setup            # sign in, click each course you want, check the setup
 uv run ruccourse run --simulate   # rehearse a night in a few seconds
 uv run ruccourse run
+uv run ruccourse tune             # the morning after: what the records say
 ```
 
 `uv run ruccourse` on its own opens the app: one screen, a transcript and a
