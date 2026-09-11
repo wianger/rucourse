@@ -89,7 +89,7 @@ async def test_a_failed_relogin_ends_the_run(
             msg = "nobody signed in"
             raise TimeoutError(msg)
 
-    with pytest.raises(SessionLostError, match="ruclogin login"):
+    with pytest.raises(SessionLostError, match="ruccourse login"):
         await _keeper(RefusingSession({"SESSION": "s"})).check(
             cast(CourseClient, StubClient())
         )

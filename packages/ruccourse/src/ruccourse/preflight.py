@@ -209,7 +209,7 @@ class PreFlight:
                 ok=state.exists(),
                 severity=Severity.FATAL,
                 detail=str(state) if state.exists() else "no saved session",
-                remedy="ruclogin login",
+                remedy="ruccourse login",
             ),
             Finding(
                 name="headers",
@@ -303,7 +303,7 @@ class PreFlight:
                     ok=False,
                     severity=Severity.FATAL,
                     detail="not authenticated against the academic system",
-                    remedy="ruclogin login",
+                    remedy="ruccourse login",
                 )
             ], False
         check = await check_cookies_detailed(
@@ -330,7 +330,7 @@ class PreFlight:
                     ok=False,
                     severity=Severity.FATAL,
                     detail="the saved session has expired",
-                    remedy="ruclogin login",
+                    remedy="ruccourse login",
                 )
             ], True
         return [

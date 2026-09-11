@@ -176,7 +176,7 @@ one and signs in again there and then — automatically, captcha included, with
 nobody at the keyboard. Between rounds there is one check, at the start of the
 wait where there is the most room, and none at all when a sign-in could not fit
 before the window. A run that cannot sign itself back in stops, sounds the
-chime, and says to run `ruclogin login`. See ADR-0005.
+chime, and says to run `ruccourse login`. See ADR-0005.
 
 ### Closure
 

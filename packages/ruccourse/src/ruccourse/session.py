@@ -109,7 +109,7 @@ class SessionKeeper:
         except (TimeoutError, RuntimeError, OSError) as exc:
             msg = (
                 "The session expired and signing in again did not finish "
-                f"({exc}). Sign in with `ruclogin login` and start the run "
+                f"({exc}). Sign in with `ruccourse login` and start the run "
                 "again."
             )
             raise SessionLostError(msg) from exc
