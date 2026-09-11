@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any, cast
@@ -29,61 +29,41 @@ def _name(payload: Mapping[str, Any]) -> str:
 COURSE_CENTER_URL = "https://jw.ruc.edu.cn/Njw2017/index.html"
 SAVE_ENDPOINT = "saveStuXkByRmdx"
 
-# The way to the page where courses are selected: it is not a URL you can go
-# to. The academic system is a single-page application, so the route is through
-# its menu, and the last step opens the page in a tab of its own.
+# The academic system is a Vue single-page application, and the page where
+# courses are selected is one of its routes. So it can simply be opened.
 #
-# By label, not by position. The original tool clicks the first item of the
-# first section, which is only the right item on the menu it was written
-# against -- on another account that lands somewhere else entirely, which is
-# worse than not navigating at all.
-SELECTION_LABELS = ("选课中心", "自主选课", "网上选课", "选课")
-ENTER_LABELS = ("进入", "开始选课")
-STEP_TIMEOUT_MS = 8_000
+# The original tool clicks through the menu to reach it -- first section, first
+# item, then a button -- which is the right path only on the menu it was
+# written against. There is no need: the route is in the application's own
+# config, as `student-choice-center`, resource code XSMH0303, the same code the
+# selection request carries.
+SELECTION_ROUTE = "#/student/student-choice-center/"
+SELECTION_PAGE_URL = COURSE_CENTER_URL + SELECTION_ROUTE
+# Long enough for the route to render, and to bounce back if it will not.
+SETTLE_MS = 6_000
 
 
-async def _click_first_match(page: Page, labels: Sequence[str]) -> bool:
-    for label in labels:
-        try:
-            await page.get_by_text(label, exact=True).first.click(
-                timeout=STEP_TIMEOUT_MS
-            )
-        except PlaywrightError:
-            continue
-        return True
-    return False
+async def open_the_selection_page(page: Page, console: Console) -> None:
+    """Open the page where courses are selected.
 
-
-async def open_the_selection_page(page: Page, console: Console) -> Page:
-    """Click through to where courses are selected, and return the page to watch.
-
-    The page it lands on is a tab of its own, which is why this returns one.
-    That tab is also the only evidence the right thing was clicked, so it is
-    what success is judged by: anything else puts the browser back on the index
-    rather than leaving it somewhere the user never asked to be.
+    The route surviving in the address bar is what says it was accepted: a
+    single-page application sends an unknown route back to its default, taking
+    the address with it. If that happens, the browser is left on the index
+    rather than somewhere the user did not ask to be.
     """
-    selection: Page | None = None
     try:
-        if await _click_first_match(page, SELECTION_LABELS):
-            async with page.context.expect_page(timeout=STEP_TIMEOUT_MS) as opened:
-                await _click_first_match(page, ENTER_LABELS)
-            selection = await opened.value
+        await page.goto(SELECTION_PAGE_URL, wait_until="domcontentloaded")
+        await page.wait_for_timeout(SETTLE_MS)
+        if SELECTION_ROUTE in page.url:
+            return
     except PlaywrightError:
-        selection = None
-    if selection is not None:
-        with suppress(PlaywrightError):
-            await selection.bring_to_front()
-        return selection
-    # Nothing matched, or the click opened no tab and so was probably not the
-    # selection page. Put the browser back where it started.
+        pass
     with suppress(PlaywrightError):
         await page.goto(COURSE_CENTER_URL, wait_until="domcontentloaded")
     console.print(
-        "[dim]Could not find the way to the selection page, so you are back on "
-        "the index. Navigate to it yourself; everything else works the "
-        "same.[/dim]"
+        "[dim]The selection page would not open by itself, so you are on the "
+        "index. Navigate to it yourself; everything else works the same.[/dim]"
     )
-    return page
 
 
 def parse_selection_request(

@@ -6,17 +6,13 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Added
 
-- **`ruccourse collect` opens the selection page for you.** It is not a URL you
-  can go to -- the academic system is a single-page application, so the route
-  is through its menu, and the last step opens the page in a tab of its own.
-  The original tool did this and the rewrite had not.
-
-  By label rather than by position: the original clicks the first item of the
-  first section, which is the right item only on the menu it was written
-  against, and on another account lands somewhere else entirely. A new tab is
-  the only evidence the right thing was clicked, so anything else puts the
-  browser back on the index rather than leaving you on a page you did not ask
-  for.
+- **`ruccourse collect` opens the selection page directly.** The academic
+  system is a single-page application and the selection page is one of its
+  routes -- `student-choice-center`, resource code XSMH0303, the same code the
+  selection request carries -- so it can simply be opened. The original tool
+  clicks through the menu to reach it, which is the right path only on the menu
+  it was written against. If the route will not open, the browser is left on
+  the index rather than somewhere you did not ask to be.
 
 ### Fixed
 
