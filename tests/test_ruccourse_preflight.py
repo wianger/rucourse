@@ -132,17 +132,6 @@ def test_missing_headers_are_survivable(tmp_path: Path) -> None:
     assert finding.blocks_a_run is False
 
 
-def test_a_rate_above_the_hard_limit_blocks_a_run(tmp_path: Path) -> None:
-    """Finding out at `run` that the rate is illegal is the worst possible time."""
-    paths = _paths(tmp_path, [{"ktmc_name": "a", "jczy013id": CURRENT_SEMESTER}])
-
-    report = _preflight(
-        paths, requests_per_second=20, request_speed_hard_limit=10
-    ).offline()
-
-    assert _finding(report, "requests_per_second").blocks_a_run is True
-
-
 def test_a_rate_near_the_hard_limit_is_only_advised_against(tmp_path: Path) -> None:
     paths = _paths(tmp_path, [{"ktmc_name": "a", "jczy013id": CURRENT_SEMESTER}])
 

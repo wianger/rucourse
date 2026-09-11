@@ -3,7 +3,9 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Protocol
 
 from rich.console import Console
@@ -46,6 +48,27 @@ class ClientFactory(Protocol):
         server_clock: ServerClock,
         clock: Clock,
     ) -> CourseClient: ...
+
+
+@dataclass(frozen=True, slots=True)
+class RunOutcome:
+    """What a run has to say for itself when it is over.
+
+    The one thing `run()` hands back, so nothing has to reach into the runner
+    afterwards: the summary, the rehearsal's report and every test read this.
+    """
+
+    selected: list[str]
+    """Course names won, in the order the news arrived."""
+    pending: list[str]
+    """Course names still wanted when the run stopped."""
+    per_course: list[tuple[str, int, str]]
+    """(course, requests, what came back), in the academic system's terms."""
+    wins: list[str]
+    """Where in its Round each seat was won, one line each."""
+    requests: int
+    elapsed: float
+    record_file: Path | None
 
 
 class CourseRunner:
@@ -183,17 +206,7 @@ class CourseRunner:
             ),
         )
 
-    def validate_settings(self) -> None:
-        if self.settings.requests_per_second > self.settings.request_speed_hard_limit:
-            msg = (
-                f"requests_per_second={self.settings.requests_per_second} exceeds "
-                f"request_speed_hard_limit={self.settings.request_speed_hard_limit}; "
-                "refusing to start."
-            )
-            raise ValueError(msg)
-
-    async def run(self, *, burst: bool = False) -> None:
-        self.validate_settings()
+    async def run(self, *, burst: bool = False) -> RunOutcome:
         courses = load_courses(self.paths)
         headers = load_headers(self.paths)
         if not courses:
@@ -271,12 +284,24 @@ class CourseRunner:
             stop_signal.set()
             # In the finally block so an interrupted run still reports where it
             # got to -- that is exactly when the user most wants to know.
-            self.reporter.summary(
-                self.clock.monotonic() - start,
-                [course.name for course in self.pending],
-                wins=self.record.describe_wins(),
-            )
+            outcome = self.outcome(self.clock.monotonic() - start)
+            self.reporter.summary(outcome)
             self.record.close()
+        return outcome
+
+    def outcome(self, elapsed: float) -> RunOutcome:
+        return RunOutcome(
+            selected=list(self.reporter.selected),
+            pending=[course.name for course in self.pending],
+            per_course=[
+                (counter.name, counter.total, counter.summarise())
+                for counter in self.stats.totals.course_totals.values()
+            ],
+            wins=self.record.describe_wins(),
+            requests=self.stats.totals.total_requests,
+            elapsed=elapsed,
+            record_file=self.record.path,
+        )
 
     async def _request_loop(
         self,

@@ -7,13 +7,12 @@ from datetime import datetime, time, timedelta
 from typing import Any, cast
 
 import pytest
+from driving import drive  # type: ignore[import-untyped]
 from ruccourse.client import CourseClient
 from ruccourse.clock import ServerClock
 from ruccourse.closure import PROBE_INTERVAL_SECONDS, Closure
 from ruccourse.course import Course
 from ruccourse.outcome import SelectionResult, classify_result
-from ruccourse.paths import CoursePaths
-from ruccourse.runner import CourseRunner
 from ruccourse.settings import CourseSettings
 from ruccourse.simulation import FakeClock
 
@@ -128,46 +127,23 @@ async def test_a_round_of_not_found_puts_the_run_into_closure(
     """One whole round of "not found" is not noise, and rounds aimed at a
     closed system win nothing -- so the run waits for the morning instead."""
     clock = FakeClock(LATE.replace(minute=29, second=45))
-    settings = CourseSettings(silent=True, requests_per_second=2)
-
-    class QuietSession:
-        @property
-        def reauthentication_seconds(self) -> float:
-            return 60.0
-
-        async def cookies(self) -> dict[str, str]:
-            return {"SESSION": "s"}
-
-        async def check(self, _client: object) -> None:
-            return None
-
-        async def renew(self, _client: object) -> None:
-            return None
-
-    runner = CourseRunner.create(
-        paths=CoursePaths.create(tmp_path),
-        settings=settings,
-        clock=clock,
-        session=cast(Any, QuietSession()),
-        deadline=clock.now() + timedelta(hours=7),
-    )
     client = NightClient(clock, open_from=6.5 * 3600)
-    courses = [_course()]
 
-    await asyncio.wait_for(
+    outcome = await asyncio.wait_for(
         clock.run(
-            runner._request_loop(  # pyright: ignore[reportPrivateUsage]
-                cast(CourseClient, client),
-                courses,
-                burst=False,
-                started_at=clock.monotonic(),
-                stop_signal=asyncio.Event(),
+            drive(
+                tmp_path,
+                [_course()],
+                client,
+                settings=CourseSettings(silent=True, requests_per_second=2),
+                clock=clock,
+                deadline=clock.now() + timedelta(hours=7),
             )
         ),
         timeout=30,
     )
 
-    assert runner.closure.entries == 1
+    assert outcome.pending == ["wanted"]
     # One round, then only a probe every fifteen minutes until six -- not
     # seventy-eight more rounds of sixty requests aimed at nothing.
     overnight = [sent for sent in client.sent_at if 60 < sent < 6.5 * 3600 - 60]

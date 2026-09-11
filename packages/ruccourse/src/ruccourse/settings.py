@@ -128,6 +128,12 @@ class CourseSettings(BaseSettings):
 
     @model_validator(mode="after")
     def peak_fits_in_the_window(self) -> CourseSettings:
+        if self.requests_per_second > self.request_speed_hard_limit:
+            msg = (
+                f"requests_per_second={self.requests_per_second} exceeds "
+                f"request_speed_hard_limit={self.request_speed_hard_limit}"
+            )
+            raise ValueError(msg)
         if self.peak_requests_per_second > self.request_speed_hard_limit:
             msg = (
                 f"peak_requests_per_second={self.peak_requests_per_second} exceeds "

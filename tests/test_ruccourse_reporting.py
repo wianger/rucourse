@@ -9,6 +9,7 @@ from ruccourse.course import Course
 from ruccourse.outcome import REJECT_ERROR_CODES, classify_result
 from ruccourse.pacing import RateController, RateLimiter
 from ruccourse.reporting import RunReporter
+from ruccourse.runner import RunOutcome
 from ruccourse.settings import CourseSettings
 from ruccourse.stats import RunStats
 from ruccourse.ui import RunDashboard
@@ -151,9 +152,18 @@ def test_summary_lists_selected_and_remaining(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     reporter, _stats = _reporter()
-    reporter.selected.append("course-0")
     with caplog.at_level("INFO", logger="ruccourse"):
-        reporter.summary(75.0, ["course-1"])
+        reporter.summary(
+            RunOutcome(
+                selected=["course-0"],
+                pending=["course-1"],
+                per_course=[],
+                wins=[],
+                requests=1,
+                elapsed=75.0,
+                record_file=None,
+            )
+        )
     text = caplog.text
     assert "1m15s" in text
     assert "Selected: course-0" in text
@@ -234,7 +244,20 @@ def test_summary_says_what_the_academic_system_said(
     stats.record(courses[1], classify_result("course-1", {"errorCode": BUSY}))
 
     with caplog.at_level("INFO", logger="ruccourse"):
-        reporter.summary(10.0, ["course-0", "course-1"])
+        reporter.summary(
+            RunOutcome(
+                selected=[],
+                pending=["course-0", "course-1"],
+                per_course=[
+                    (c.name, c.total, c.summarise())
+                    for c in stats.totals.course_totals.values()
+                ],
+                wins=[],
+                requests=4,
+                elapsed=10.0,
+                record_file=None,
+            )
+        )
 
     assert "course-0: 3 requests -- 3 no seats" in caplog.text
     assert "course-1: 1 requests -- 1 refused" in caplog.text

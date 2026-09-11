@@ -5,7 +5,7 @@ import heapq
 import random
 from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from itertools import count
@@ -27,7 +27,7 @@ from .outcome import (
     classify_result,
 )
 from .paths import CoursePaths
-from .runner import CourseRunner
+from .runner import CourseRunner, RunOutcome
 from .session import SessionLostError
 from .settings import CourseSettings
 
@@ -418,10 +418,6 @@ class SimulatedSession:
         )
 
 
-def _no_lines() -> list[str]:
-    return []
-
-
 @dataclass(slots=True)
 class SimulationReport:
     """Everything a simulated run did, in the terms the invariants are in."""
@@ -429,20 +425,35 @@ class SimulationReport:
     settings: CourseSettings
     started_at: datetime
     """Local wall-clock time the run began."""
+    outcome: RunOutcome
+    """What the run itself reports -- the same object a real night ends with."""
     requests: list[RequestRecord]
+    """Every request as the academic system saw it, which the run cannot know."""
     warm_ups: list[tuple[float, float]]
     checks: list[tuple[float, float]]
     reauths: list[tuple[float, float]]
-    selected: list[str]
-    pending: list[str]
     elapsed: float
     skew_seconds: float
-    per_course: list[tuple[str, int, str]]
-    """(course, requests, what came back) -- the same breakdown a real run logs."""
-    wins: list[str] = field(default_factory=_no_lines)
-    """Where in its Round each seat was won, as the summary would say it."""
-    record_file: Path | None = None
-    """The Round record the rehearsal wrote, in the scratch directory."""
+
+    @property
+    def selected(self) -> list[str]:
+        return self.outcome.selected
+
+    @property
+    def pending(self) -> list[str]:
+        return self.outcome.pending
+
+    @property
+    def per_course(self) -> list[tuple[str, int, str]]:
+        return self.outcome.per_course
+
+    @property
+    def wins(self) -> list[str]:
+        return self.outcome.wins
+
+    @property
+    def record_file(self) -> Path | None:
+        return self.outcome.record_file
 
     def requests_for(self, course_name: str) -> list[RequestRecord]:
         return [record for record in self.requests if record.course_name == course_name]
@@ -488,13 +499,7 @@ async def run_simulation(
     session = session or SimulatedSession(clock)
     if system.is_signed_in is None:
         system.is_signed_in = session.alive
-    client = SimulatedClient(
-        system=system,
-        clock=clock,
-        server_clock=ServerClock(clock),
-        settings=settings,
-        handshake_seconds=handshake_seconds,
-    )
+    clients: list[SimulatedClient] = []
 
     def client_factory(
         *,
@@ -504,10 +509,18 @@ async def run_simulation(
         server_clock: ServerClock,
         clock: Clock,
     ) -> Any:
-        del cookies, headers, settings, clock
-        # The runner's own server clock, so the offset it aims by is the one
-        # learned from the `Date` headers this run actually received.
-        client.server_clock = server_clock
+        del cookies, headers
+        # Built here, like the real client, around the runner's own server
+        # clock -- so the offset it aims by is the one learned from the `Date`
+        # headers this run actually received.
+        client = SimulatedClient(
+            system=system,
+            clock=clock,
+            server_clock=server_clock,
+            settings=settings,
+            handshake_seconds=handshake_seconds,
+        )
+        clients.append(client)
         return client
 
     started_at = clock.now()
@@ -519,24 +532,17 @@ async def run_simulation(
         client_factory=client_factory,
         deadline=started_at + timedelta(seconds=for_seconds),
     )
-    await clock.run(runner.run(burst=burst))
+    outcome = await clock.run(runner.run(burst=burst))
     return SimulationReport(
         settings=settings,
         started_at=started_at,
+        outcome=outcome,
         requests=system.requests,
-        warm_ups=client.warm_ups,
+        warm_ups=[warm for client in clients for warm in client.warm_ups],
         checks=session.checks,
         reauths=session.reauths,
-        selected=list(runner.reporter.selected),
-        pending=[course.name for course in runner.pending],
         elapsed=clock.monotonic(),
         skew_seconds=system.skew_seconds,
-        per_course=[
-            (counter.name, counter.total, counter.summarise())
-            for counter in runner.stats.totals.course_totals.values()
-        ],
-        wins=runner.record.describe_wins(),
-        record_file=runner.record.path,
     )
 
 

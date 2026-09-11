@@ -227,14 +227,9 @@ class PreFlight:
     def _settings_findings(self) -> list[Finding]:
         limit = self.settings.request_speed_hard_limit
         rate = self.settings.requests_per_second
+        # A rate *above* the limit never gets this far: the settings refuse
+        # to load. Close to it is worth a word.
         return [
-            Finding(
-                name="requests_per_second",
-                ok=rate <= limit,
-                severity=Severity.FATAL,
-                detail=f"{rate} against a hard limit of {limit}",
-                remedy="lower requests_per_second",
-            ),
             Finding(
                 name="request rate",
                 ok=rate <= limit * 0.8,

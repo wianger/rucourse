@@ -5,10 +5,10 @@ import json
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
-from timeit import default_timer as timer
 from typing import Any, cast
 
 import pytest
+from driving import QuietSession, _factory_for, drive  # type: ignore[import-untyped]
 from rich.console import Console
 from ruccourse.client import CourseClient
 from ruccourse.clock import ServerClock, SystemClock
@@ -94,6 +94,17 @@ class StubLoginSession:
         return dict(self.cookies)
 
 
+def _fast(**overrides: Any) -> CourseSettings:
+    """Settings for a run that is over in a moment: a long burst, no pacing."""
+    return CourseSettings(
+        silent=True,
+        requests_per_second=500,
+        request_speed_hard_limit=500,
+        burst_seconds=3600,
+        **overrides,
+    )
+
+
 def _runner(tmp_path: Path, **overrides: Any) -> CourseRunner:
     settings = CourseSettings(silent=True, **overrides)
     return CourseRunner.create(paths=CoursePaths.create(tmp_path), settings=settings)
@@ -101,7 +112,9 @@ def _runner(tmp_path: Path, **overrides: Any) -> CourseRunner:
 
 def _courses(count: int) -> list[Course]:
     return [
-        Course.from_payload({"ktmc_name": f"course-{index}"}, index)
+        Course.from_payload(
+            {"ktmc_name": f"course-{index}", "jczy013id": "2026-2027-1"}, index
+        )
         for index in range(count)
     ]
 
@@ -113,47 +126,31 @@ def test_rate_limiter_never_divides_by_zero() -> None:
     assert limiter.rate > 0
 
 
-async def test_request_loop_finishes_when_all_courses_selected(tmp_path: Path) -> None:
-    runner = _runner(tmp_path, requests_per_second=500, burst_seconds=3600)
+async def test_a_run_finishes_when_all_courses_are_selected(tmp_path: Path) -> None:
     client = StubClient(succeed_after=3)
-    courses = _courses(3)
-    stop_signal = asyncio.Event()
 
-    await asyncio.wait_for(
-        runner._request_loop(  # pyright: ignore[reportPrivateUsage]
-            cast(CourseClient, client),
-            courses,
-            burst=True,
-            started_at=timer(),
-            stop_signal=stop_signal,
-        ),
+    outcome = await asyncio.wait_for(
+        drive(tmp_path, _courses(3), client, settings=_fast(), burst=True),
         timeout=10,
     )
 
-    assert courses == []
-    assert stop_signal.is_set()
+    assert outcome.pending == []
+    assert sorted(outcome.selected) == ["course-0", "course-1", "course-2"]
     assert set(client.attempts) == {"course-0", "course-1", "course-2"}
     assert all(count >= 3 for count in client.attempts.values())
 
 
-async def test_request_loop_overlaps_requests(tmp_path: Path) -> None:
+async def test_a_run_overlaps_requests(tmp_path: Path) -> None:
     """Requests must overlap, or throughput is capped at one round trip."""
-    runner = _runner(
-        tmp_path,
-        requests_per_second=500,
-        max_concurrent_requests=4,
-        burst_seconds=3600,
-    )
     client = StubClient(latency=0.05, succeed_after=6)
-    courses = _courses(4)
 
     await asyncio.wait_for(
-        runner._request_loop(  # pyright: ignore[reportPrivateUsage]
-            cast(CourseClient, client),
-            courses,
+        drive(
+            tmp_path,
+            _courses(4),
+            client,
+            settings=_fast(max_concurrent_requests=4),
             burst=True,
-            started_at=timer(),
-            stop_signal=asyncio.Event(),
         ),
         timeout=10,
     )
@@ -388,10 +385,10 @@ async def test_a_whole_run_selects_every_course_and_says_so(
     runner = _runner_with_client(paths, client, burst_seconds=3600)
 
     with caplog.at_level("INFO", logger="ruccourse"):
-        await asyncio.wait_for(runner.run(burst=True), timeout=10)
+        outcome = await asyncio.wait_for(runner.run(burst=True), timeout=10)
 
-    assert sorted(runner.reporter.selected) == sorted(["算法", "编译"])
-    assert runner.pending == []
+    assert sorted(outcome.selected) == sorted(["算法", "编译"])
+    assert outcome.pending == []
     text = caplog.text
     assert "Target course 1: 算法" in text
     assert "All courses resolved" in text
@@ -408,38 +405,12 @@ def _runner_with_client(
         request_speed_hard_limit=500,
         **overrides,
     )
-    runner = CourseRunner.create(paths=paths, settings=settings)
-    runner.session = cast(Any, _QuietSession())
-
-    def factory(**_kwargs: Any) -> _Reusable:
-        return _Reusable(client)
-
-    runner.client_factory = cast(Any, factory)
-    return runner
-
-
-class _QuietSession:
-    async def cookies(self) -> dict[str, str]:
-        return {"SESSION": "s"}
-
-    async def check(self, _client: object) -> None:
-        return None
-
-    async def renew(self, _client: object) -> None:
-        return None
-
-
-class _Reusable:
-    """Hands the same stub client to the `async with` in run()."""
-
-    def __init__(self, client: object) -> None:
-        self.client = client
-
-    async def __aenter__(self) -> object:
-        return self.client
-
-    async def __aexit__(self, *_exc: object) -> None:
-        return None
+    return CourseRunner.create(
+        paths=paths,
+        settings=settings,
+        session=cast(Any, QuietSession()),
+        client_factory=_factory_for(client),
+    )
 
 
 class _DyingClient:
@@ -486,21 +457,17 @@ async def test_a_lost_session_inside_a_round_is_renewed_at_once(
     """A 401 on a real request is proof, and every request after it would say
     the same -- so the round stops on the first one and the run signs in
     there and then, rather than finding out at the next check. See ADR-0005."""
-    runner = _runner(
-        tmp_path, requests_per_second=500, burst_seconds=3600, max_concurrent_requests=1
-    )
     session = _RenewingSession()
-    runner.session = cast(Any, session)
     client = _DyingClient()
-    courses = _courses(1)
 
-    await asyncio.wait_for(
-        runner._request_loop(  # pyright: ignore[reportPrivateUsage]
-            cast(CourseClient, client),
-            courses,
+    outcome = await asyncio.wait_for(
+        drive(
+            tmp_path,
+            _courses(1),
+            client,
+            settings=_fast(max_concurrent_requests=1),
+            session=session,
             burst=True,
-            started_at=timer(),
-            stop_signal=asyncio.Event(),
         ),
         timeout=10,
     )
@@ -508,4 +475,4 @@ async def test_a_lost_session_inside_a_round_is_renewed_at_once(
     assert session.renewals == 1
     # One reply proved it; nothing more was sent on the dead session.
     assert client.replies == ["session_lost:HTTP 401", "success"]
-    assert courses == []
+    assert outcome.pending == []

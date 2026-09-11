@@ -2,14 +2,13 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timedelta
-from typing import Any, cast
+from typing import Any
 
 import pytest
-from ruccourse.client import CourseClient
+from driving import drive  # type: ignore[import-untyped]
 from ruccourse.course import Course
 from ruccourse.outcome import classify_result
-from ruccourse.paths import CoursePaths
-from ruccourse.runner import CourseRunner
+from ruccourse.runner import RunOutcome
 from ruccourse.settings import CourseSettings
 from ruccourse.simulation import FakeClock
 
@@ -49,39 +48,33 @@ def clock() -> FakeClock:
     return FakeClock(BASE)
 
 
-class QuietSession:
-    """The session has its own tests; here it must not touch the network."""
-
-    @property
-    def reauthentication_seconds(self) -> float:
-        return 300.0
-
-    async def cookies(self) -> dict[str, str]:
-        return {"SESSION": "s"}
-
-    async def check(self, _client: object) -> None:
-        return None
-
-    async def renew(self, _client: object) -> None:
-        return None
+SETTINGS = CourseSettings(silent=True, requests_per_second=2, peak_seconds=0)
+"""No Peak: these tests are about the geometry of rounds and gaps, and want a
+round to take several windows to get through fifty requests."""
 
 
-def _runner(tmp_path: Any, clock: FakeClock, **overrides: Any) -> CourseRunner:
-    # No Peak: these tests are about the geometry of rounds and gaps, and
-    # want a round to take several windows to get through fifty requests.
-    settings = CourseSettings(
-        silent=True, requests_per_second=2, peak_seconds=0, **overrides
-    )
-    # Clock and session both handed in at the top. Nothing here reaches into a
-    # module to replace a time function, and nothing reassigns a collaborator
-    # after construction -- which stopped working the moment the Interlude was
-    # given its own reference to the session, and cost these tests a real
-    # network call each time round.
-    return CourseRunner.create(
-        paths=CoursePaths.create(tmp_path),
-        settings=settings,
-        clock=clock,
-        session=cast(Any, QuietSession()),
+async def _run(
+    tmp_path: Any,
+    clock: FakeClock,
+    client: RecordingClient,
+    courses: list[Course],
+    *,
+    deadline: datetime | None = None,
+) -> RunOutcome:
+    # Clock, session and client all handed in at the top, and the run driven
+    # through run() itself: nothing here reaches into the runner.
+    return await asyncio.wait_for(
+        clock.run(
+            drive(
+                tmp_path,
+                courses,
+                client,
+                settings=SETTINGS,
+                clock=clock,
+                deadline=deadline,
+            )
+        ),
+        timeout=30,
     )
 
 
@@ -115,67 +108,43 @@ async def test_requests_only_go_out_inside_the_window(
     code has had lived in the seam between the window, the drain and the idle,
     which the unit tests each pass individually.
     """
-    runner = _runner(tmp_path, clock)
     client = RecordingClient(clock, succeed_after=25)
-    courses = _courses("first", "second")
 
-    await asyncio.wait_for(
-        clock.run(
-            runner._request_loop(  # pyright: ignore[reportPrivateUsage]
-                cast(CourseClient, client),
-                courses,
-                burst=False,
-                started_at=clock.monotonic(),
-                stop_signal=asyncio.Event(),
-            )
-        ),
-        timeout=30,
-    )
+    outcome = await _run(tmp_path, clock, client, _courses("first", "second"))
 
-    assert courses == []
-    positions = [_position(sent, runner.settings) for sent in client.sent_at]
+    assert outcome.pending == []
+    positions = [_position(sent, SETTINGS) for sent in client.sent_at]
     assert positions, "the run sent nothing at all"
     # The clock is read inside the request coroutine, which the event loop only
     # gets to once the next pacing sleep has already moved it on -- hence one
     # pacing interval of slack. The failure this guards against is a request
     # landing in the ~270s quiet stretch between rounds, not a 0.5s tail.
-    slack = 1 / runner.settings.requests_per_second
-    assert max(positions) <= runner.settings.round_window_seconds + slack
+    slack = 1 / SETTINGS.requests_per_second
+    assert max(positions) <= SETTINGS.round_window_seconds + slack
     # It cannot have finished inside one round: 50 requests at 2/s need 25s,
     # and a round is 31s long but starts part-way through here.
-    assert clock.elapsed > runner.settings.round_window_seconds
+    assert clock.elapsed > SETTINGS.round_window_seconds
 
 
 async def test_the_run_crosses_the_gap_and_starts_the_next_round_on_time(
     tmp_path: Any,
     clock: FakeClock,
 ) -> None:
-    runner = _runner(tmp_path, clock)
     client = RecordingClient(clock, succeed_after=40)
-    courses = _courses("first", "second")
 
-    await asyncio.wait_for(
-        clock.run(
-            runner._request_loop(  # pyright: ignore[reportPrivateUsage]
-                cast(CourseClient, client),
-                courses,
-                burst=False,
-                started_at=clock.monotonic(),
-                stop_signal=asyncio.Event(),
-            )
-        ),
-        timeout=30,
-    )
+    await _run(tmp_path, clock, client, _courses("first", "second"))
 
     # An interval was crossed: some requests landed in a later round.
     rounds = {int((BASE + timedelta(seconds=s)).minute // 5) for s in client.sent_at}
     assert len(rounds) > 1
     # And the pool was warmed once per interval, before its own round.
     assert client.warmed_at
-    period = runner.settings.round_interval_minutes * 60
-    for warmed in client.warmed_at:
-        until_open = period - _position(warmed, runner.settings)
-        assert 0 < until_open <= runner.settings.connection_warmup_seconds
+    period = SETTINGS.round_interval_minutes * 60
+    # The first warm-up is at startup, before anything is timed; the rest
+    # are each just before their own round.
+    for warmed in client.warmed_at[1:]:
+        until_open = period - _position(warmed, SETTINGS)
+        assert 0 < until_open <= SETTINGS.connection_warmup_seconds
 
 
 async def test_a_deadline_stops_the_run_between_rounds(
@@ -183,23 +152,15 @@ async def test_a_deadline_stops_the_run_between_rounds(
     clock: FakeClock,
 ) -> None:
     """--until has to be honoured without waiting out one more interval."""
-    runner = _runner(tmp_path, clock)
     client = RecordingClient(clock, succeed_after=10_000)
-    runner.deadline = BASE + timedelta(seconds=45)
-    courses = _courses("first")
 
-    await asyncio.wait_for(
-        clock.run(
-            runner._request_loop(  # pyright: ignore[reportPrivateUsage]
-                cast(CourseClient, client),
-                courses,
-                burst=False,
-                started_at=clock.monotonic(),
-                stop_signal=asyncio.Event(),
-            )
-        ),
-        timeout=30,
+    outcome = await _run(
+        tmp_path,
+        clock,
+        client,
+        _courses("first"),
+        deadline=BASE + timedelta(seconds=45),
     )
 
-    assert courses, "the course was never selected, so it must still be pending"
+    assert outcome.pending, "the course was never selected, so it must be pending"
     assert clock.elapsed < 5 * 60

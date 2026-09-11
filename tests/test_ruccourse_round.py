@@ -46,7 +46,9 @@ def _round(
     def ignore(*_args: object) -> None:
         """Result handling belongs to the runner; a Round only sends."""
 
-    settings = CourseSettings(requests_per_second=1000, **overrides)
+    settings = CourseSettings(
+        requests_per_second=1000, request_speed_hard_limit=1000, **overrides
+    )
     return Round(
         client=cast(CourseClient, client),
         settings=settings,

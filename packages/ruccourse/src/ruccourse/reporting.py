@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 
 from .outcome import SERVER_ERROR_PREFIX, Outcome, SelectionResult
 from .pacing import RateController
@@ -8,6 +9,9 @@ from .player import Player
 from .settings import CourseSettings
 from .stats import RunStats
 from .ui import RunDashboard, format_duration
+
+if TYPE_CHECKING:
+    from .runner import RunOutcome
 
 LOGGER = logging.getLogger("ruccourse")
 
@@ -160,39 +164,27 @@ class RunReporter:
             worst_reqs,
         )
 
-    def summary(
-        self,
-        elapsed: float,
-        pending: list[str],
-        *,
-        wins: list[str] | None = None,
-    ) -> None:
+    def summary(self, outcome: RunOutcome) -> None:
         # The run is over, and a chime still ringing over the summary is the
         # last thing anyone needs at three in the morning.
         self.player.stop()
-        selected = self.selected
         LOGGER.info(
             "Stopped after %s requests in %s",
-            self.stats.totals.total_requests,
-            format_duration(elapsed),
+            outcome.requests,
+            format_duration(outcome.elapsed),
         )
         # What the academic system actually said, per course. Without it a run
         # reports only that nothing was won, and leaves the reader unable to
         # tell a full course from a refused one from a network that was never
         # carrying the requests at all -- three findings with three different
         # answers, and only one of them worth changing a setting over.
-        for counter in self.stats.totals.course_totals.values():
-            LOGGER.info(
-                "%s: %s requests -- %s",
-                counter.name,
-                counter.total,
-                counter.summarise(),
-            )
-        if selected:
-            LOGGER.info("Selected: %s", ", ".join(selected))
+        for name, requests, breakdown in outcome.per_course:
+            LOGGER.info("%s: %s requests -- %s", name, requests, breakdown)
+        if outcome.selected:
+            LOGGER.info("Selected: %s", ", ".join(outcome.selected))
         # Where in the Round each seat was won. Two real wins are the only
         # timing evidence this tool had ever left behind before this line.
-        for line in wins or []:
+        for line in outcome.wins:
             LOGGER.info(line)
-        if pending:
-            LOGGER.info("Still unselected: %s", ", ".join(pending))
+        if outcome.pending:
+            LOGGER.info("Still unselected: %s", ", ".join(outcome.pending))
