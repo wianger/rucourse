@@ -51,6 +51,9 @@ class Interlude:
         self.session = session
         self.idle_until: datetime | None = None
         """Local wall-clock time the next round opens, while waiting for it."""
+        self.activity: str | None = None
+        """Which of the Interlude's two jobs is running, while one is. The
+        answer to "is it stuck?", which is what a watcher asks of a wait."""
 
     @property
     def waiting(self) -> bool:
@@ -137,7 +140,11 @@ class Interlude:
             # sign-in -- would also fit. A check with no room to act on it
             # could only defer, and the Round will find out for itself.
             if wait_seconds > self._check_budget() + warmup_at:
-                await self.session.check(client)
+                self.activity = "checking session"
+                try:
+                    await self.session.check(client)
+                finally:
+                    self.activity = None
             while True:
                 remaining = (deadline - self.server_clock.now()).total_seconds()
                 if remaining <= 0:
@@ -146,7 +153,11 @@ class Interlude:
                     # Opening connections now costs seconds that the first
                     # requests of the round would otherwise spend themselves.
                     warmed = True
-                    await self.warm_up(client)
+                    self.activity = "warming connections"
+                    try:
+                        await self.warm_up(client)
+                    finally:
+                        self.activity = None
                     continue
                 # Sleep to the warm-up point, or to the end of the wait once
                 # that is behind us.

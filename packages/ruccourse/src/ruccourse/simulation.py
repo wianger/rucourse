@@ -30,6 +30,7 @@ from .paths import CoursePaths
 from .runner import CourseRunner, RunOutcome
 from .session import SessionLostError
 from .settings import CourseSettings
+from .ui import RunDashboard
 
 # An arbitrary but fixed wall-clock origin. Simulated runs must not drift with
 # the calendar: a round is placed by minute-of-hour, and a start time that
@@ -379,6 +380,8 @@ class SimulatedSession:
         self.checks: list[tuple[float, float]] = []
         self.reauths: list[tuple[float, float]] = []
         self._renewed = False
+        self.checked_at: datetime | None = None
+        self.renewing = False
 
     @property
     def reauthentication_seconds(self) -> float:
@@ -398,16 +401,22 @@ class SimulatedSession:
         if self._expired(started):
             await self.renew(client)
             return
+        self.checked_at = self.clock.now()
         client.update_cookies(await self.cookies())
 
     async def renew(self, client: Any) -> None:
         renewing = self.clock.monotonic()
-        await self.clock.sleep(self.reauth_seconds)
+        self.renewing = True
+        try:
+            await self.clock.sleep(self.reauth_seconds)
+        finally:
+            self.renewing = False
         self.reauths.append((renewing, self.clock.monotonic()))
         if not self.recovers:
             msg = "nobody finished the sign-in"
             raise SessionLostError(msg)
         self._renewed = True
+        self.checked_at = self.clock.now()
         client.update_cookies(await self.cookies())
 
     def _expired(self, at: float) -> bool:
@@ -483,6 +492,7 @@ async def run_simulation(
     session: SimulatedSession | None = None,
     burst: bool = False,
     handshake_seconds: float = 2.4,
+    dashboard: RunDashboard | None = None,
 ) -> SimulationReport:
     """Run the real runner, for real rounds, against a fake university.
 
@@ -531,6 +541,7 @@ async def run_simulation(
         session=cast(Any, session),
         client_factory=client_factory,
         deadline=started_at + timedelta(seconds=for_seconds),
+        dashboard=dashboard,
     )
     outcome = await clock.run(runner.run(burst=burst))
     return SimulationReport(

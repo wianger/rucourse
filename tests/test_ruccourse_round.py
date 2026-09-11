@@ -61,7 +61,7 @@ def _round(
 
 async def test_a_round_stops_when_the_window_closes() -> None:
     client = SlowClient()
-    phases = iter([Phase.SHOULDER] * 3 + [Phase.CLOSED] * 100)
+    phases = iter([Phase.SHOULDER] * 3 + [Phase.INTERLUDE] * 100)
     round_ = _round(client, phase=lambda: next(phases))
 
     await round_.run(_courses(2))
@@ -89,7 +89,7 @@ async def test_a_round_waits_for_what_it_launched_before_returning() -> None:
     client.gate.clear()
     # The phase is asked at the top of the loop, when sizing the in-flight
     # cap, and again after the pacer: three reads per launch.
-    phases = iter([Phase.SHOULDER] * 3 + [Phase.CLOSED] * 100)
+    phases = iter([Phase.SHOULDER] * 3 + [Phase.INTERLUDE] * 100)
     round_ = _round(client, phase=lambda: next(phases))
 
     task = asyncio.create_task(round_.run(_courses(1)))

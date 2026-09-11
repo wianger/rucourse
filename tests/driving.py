@@ -22,6 +22,9 @@ from ruccourse.settings import CourseSettings
 class QuietSession:
     """The session has its own tests; here it must not touch the network."""
 
+    checked_at: datetime | None = None
+    renewing = False
+
     @property
     def reauthentication_seconds(self) -> float:
         return 60.0

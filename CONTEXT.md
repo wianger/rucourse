@@ -43,6 +43,13 @@ so nothing is gained by asking between Rounds. What a Round is aimed at, and the
 only thing that makes winning one possible.
 _Avoid_: drop, opening, release time
 
+**Phase**:
+Where a run stands with respect to sending, the one question a Round asks.
+Exactly one of: Interlude, Shoulder, Peak, Closure, Finished — with a Burst
+being a Shoulder aimed at nothing. What the screen names first, because it is
+the answer to "what is it doing right now?"
+_Avoid_: state, mode, stage, idle, closed (that word belongs to Closure)
+
 **Window**:
 The stretch of time within a Round when requests may be sent. It opens a lead
 before the interval mark and stays open for a fixed duration.

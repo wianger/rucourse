@@ -4,7 +4,7 @@ import asyncio
 import logging
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Protocol
 
@@ -30,9 +30,14 @@ from .round import CourseSelector, Round
 from .session import SessionKeeper, SessionLostError
 from .settings import CourseSettings, load_settings
 from .ui import RunDashboard
+from .view import RunView
 from .window import Phase, RoundWindow
 
 LOGGER = logging.getLogger("ruccourse")
+
+RECENT_ROUNDS = 5
+"""How many finished Rounds the screen keeps: at the default interval, the
+last twenty-five minutes -- enough to see a trend, few enough to fit."""
 
 
 class ClientFactory(Protocol):
@@ -120,6 +125,12 @@ class CourseRunner:
         self.client_factory = client_factory
         self.deadline = deadline
         self.pending: list[Course] = []
+        self._burst_until: float | None = None
+        """Monotonic time a Burst ends, while one is in progress."""
+        self._round: Round | None = None
+        """The Round object, for the screen's in-flight and sent counts."""
+        self._finished = False
+        """The run is over; the last frame says so whatever the Window says."""
         self.closure = closure or Closure(
             settings=settings, clock=clock, server_clock=server_clock
         )
@@ -268,6 +279,10 @@ class CourseRunner:
                         raise
                     finally:
                         stop_signal.set()
+                # The log loop has stopped; one last frame, so the screen
+                # ends on FINISHED rather than on whatever the last tick saw.
+                self._finished = True
+                self.dashboard.update(self.view(elapsed=self.clock.monotonic() - start))
         finally:
             stop_signal.set()
             # In the finally block so an interrupted run still reports where it
@@ -298,34 +313,23 @@ class CourseRunner:
         stop_signal: asyncio.Event,
     ) -> None:
         """Run rounds until the courses, or the time, run out."""
-
-        def bursting() -> bool:
-            elapsed = self.clock.monotonic() - started_at
-            return burst and elapsed < self.settings.burst_seconds
-
-        def phase() -> Phase:
-            # The run's own reasons to stop come first; then a Burst, which is
-            # aimed at nothing and so has no Peak; then the Window's geometry.
-            if self.ledger.session_lost or self._past_deadline():
-                return Phase.FINISHED
-            if bursting():
-                return Phase.SHOULDER
-            return self.window.phase()
-
+        if burst:
+            self._burst_until = started_at + self.settings.burst_seconds
         round_ = Round(
             client=client,
             settings=self.settings,
             limiter=self.limiter,
             selector=self.selector,
-            phase=phase,
+            phase=self.phase,
             on_result=self._handle_result,
             clock=self.clock,
         )
+        self._round = round_
         while courses:
             if self._past_deadline():
                 LOGGER.info("Reached the configured stop time.")
                 break
-            aimed = not bursting()
+            aimed = not self.bursting()
             if aimed:
                 # The Interlude reads the wait itself, after the round has
                 # drained: an in-flight request can take as long as the
@@ -344,6 +348,7 @@ class CourseRunner:
                 peak_sent=round_.peak_sent,
                 peak_inflight=round_.peak_inflight,
             )
+            self.reporter.end_round()
             if self.ledger.session_lost:
                 # Every further request would say the same, so the rest of
                 # this round is already lost; the sooner the sign-in starts,
@@ -356,6 +361,59 @@ class CourseRunner:
         if not courses:
             LOGGER.info("All courses resolved")
         stop_signal.set()
+
+    def bursting(self) -> bool:
+        return (
+            self._burst_until is not None and self.clock.monotonic() < self._burst_until
+        )
+
+    def phase(self) -> Phase:
+        # The run's own reasons to stop come first; then a Burst, which is
+        # aimed at nothing and so has no Peak; then the Window's geometry.
+        if self._finished or self.ledger.session_lost or self._past_deadline():
+            return Phase.FINISHED
+        if self.bursting():
+            return Phase.SHOULDER
+        return self.window.phase()
+
+    def view(self, *, elapsed: float, rehearsal: bool = False) -> RunView:
+        """Everything the screen shows, taken now."""
+        bursting = self.bursting()
+        phase = self.phase()
+        if bursting or phase is Phase.FINISHED:
+            release_at = None
+        else:
+            # The mark is on the Server clock; the screen is on ours.
+            release_at = self.window.mark() - timedelta(
+                seconds=self.server_clock.offset
+            )
+        sent_rate, accepted_rate, _ratio, _worst = self.ledger.rates()
+        round_ = self._round
+        return RunView(
+            now=self.clock.now(),
+            phase=phase,
+            bursting=bursting,
+            release_at=release_at,
+            resume_at=self.closure.resume_at,
+            activity=self.interlude.activity,
+            session_checked_at=self.session.checked_at,
+            session_renewing=self.session.renewing,
+            session_lost=self.ledger.session_lost,
+            offset=self.server_clock.offset,
+            elapsed=elapsed,
+            stop_at=self.deadline,
+            total_requests=self.ledger.total_requests,
+            round_index=len(self.ledger.record.entries),
+            round_sent=round_.sent_this_round if round_ else 0,
+            inflight=round_.active if round_ else 0,
+            sent_rate=sent_rate,
+            accepted_rate=accepted_rate,
+            target_rate=self.limiter.rate,
+            courses=tuple(self.ledger.course_rows()),
+            rounds=tuple(self.ledger.round_rows(RECENT_ROUNDS)),
+            wins=tuple(self.ledger.selected),
+            rehearsal=rehearsal,
+        )
 
     async def _closure(self, client: CourseClient, courses: list[Course]) -> None:
         self.ledger.closure(entered=True, resume_at=self.closure.reopens_at())
@@ -418,13 +476,7 @@ class CourseRunner:
                 return
             course_list = list(courses)
             self.dashboard.update(
-                stats=self.ledger.stats,
-                courses=course_list,
-                elapsed=self.clock.monotonic() - started_at,
-                rate=self.limiter.rate,
-                idle_until=self.closure.resume_at or self.interlude.idle_until,
-                clock_offset=self.server_clock.offset,
-                idle_label="Closed" if self.closure.closed else "Idle",
+                self.view(elapsed=self.clock.monotonic() - started_at)
             )
             since_report += tick
             if (

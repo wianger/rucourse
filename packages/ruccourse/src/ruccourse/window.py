@@ -12,11 +12,12 @@ LOGGER = logging.getLogger("ruccourse")
 
 class Phase(Enum):
     """Where a run stands with respect to sending, the one question a Round
-    asks. CLOSED and FINISHED both stop it; the difference is whether there
-    is a next Round to wait for."""
+    asks. INTERLUDE and FINISHED both stop it; the difference is whether
+    there is a next Round to wait for."""
 
-    CLOSED = "closed"
-    """Between Windows: nothing may be sent."""
+    INTERLUDE = "interlude"
+    """Between Windows: nothing may be sent. Not "closed" -- that word
+    belongs to the Closure, when the academic system itself has gone."""
     SHOULDER = "shoulder"
     """Inside the Window, at the ordinary pace."""
     PEAK = "peak"
@@ -85,10 +86,10 @@ class RoundWindow:
         return start <= past_mark < start + self.settings.peak_seconds
 
     def phase(self) -> Phase:
-        """The Window's own answer: closed, shoulder or peak. Never finished --
-        that is the run's to say."""
+        """The Window's own answer: interlude, shoulder or peak. Never
+        finished -- that is the run's to say."""
         if not self.is_open():
-            return Phase.CLOSED
+            return Phase.INTERLUDE
         return Phase.PEAK if self.in_peak() else Phase.SHOULDER
 
     def mark(self) -> datetime:

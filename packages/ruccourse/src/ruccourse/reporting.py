@@ -3,12 +3,15 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from rich.text import Text
+
+from . import theme
 from .ledger import ENOUGH_TO_JUDGE, Ledger
 from .outcome import SERVER_ERROR_PREFIX, Outcome, SelectionResult
 from .pacing import RateController
 from .player import Player
 from .settings import CourseSettings
-from .ui import RunDashboard, format_duration
+from .ui import RunDashboard, format_duration, timeline_line
 
 if TYPE_CHECKING:
     from .runner import RunOutcome
@@ -48,6 +51,17 @@ class RunReporter:
     def start_round(self) -> None:
         self._warned_this_round = False
 
+    def end_round(self) -> None:
+        """Leave one line in scrollback per Round, so the morning terminal
+        reads as a timeline. The log has the same facts, at INFO."""
+        row = self.ledger.last_round()
+        if row is None:
+            return
+        line = timeline_line(row)
+        self.dashboard.say(line)
+        if not self.dashboard.enabled:
+            LOGGER.info(line.plain)
+
     def note(self, result: SelectionResult) -> None:
         """Say something the first time an outcome we do not recognise shows up."""
         if not result.unproductive or result.error_code in self.warned_error_codes:
@@ -80,6 +94,9 @@ class RunReporter:
         if removed or won:
             LOGGER.info(result.message)
         if won:
+            self.dashboard.say(
+                Text(f"{theme.OK} {result.message}", style=theme.STYLE_OK)
+            )
             self.player.play()
 
     def alarm(self, message: str) -> None:

@@ -42,6 +42,12 @@ class RoundEntry:
     offset: float = 0.0
     outcomes: Counter[str] = field(default_factory=_no_outcomes)
     latencies: list[float] = field(default_factory=_no_latencies)
+    first_notable: float | None = None
+    """Seconds past the mark when the first reply other than "no seats"
+    landed. The one number that says whether the Peak was aimed right --
+    so an undelivered request, which never reached the system, is not one."""
+    won: int = 0
+    """Seats won in this Round."""
 
     @property
     def replies(self) -> int:
@@ -134,8 +140,11 @@ class RunRecord:
         if result.selected and course.position not in self._won:
             self._won.add(course.position)
             self.wins.append(Win(course.name, entry, seconds_in))
+            entry.won += 1
         if result.outcome is Outcome.NO_SEATS:
             return
+        if entry.first_notable is None and result.outcome is not Outcome.UNDELIVERED:
+            entry.first_notable = seconds_in
         self._write(
             {
                 "kind": "reply",

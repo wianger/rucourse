@@ -8,9 +8,10 @@ from pathlib import Path
 from .clock import Clock, ServerClock, SystemClock
 from .closure import is_not_found
 from .course import Course
-from .outcome import SelectionResult
-from .record import RunRecord
+from .outcome import Outcome, SelectionResult
+from .record import RoundEntry, RunRecord
 from .stats import RunStats
+from .view import CourseRow, RoundRow
 
 # Below this many replies in a round, a pattern is noise. One "not found" is
 # not a closed system; one refusal is not a loss rate. The reporter and the
@@ -128,6 +129,54 @@ class Ledger:
 
     def wins(self) -> list[str]:
         return self.record.describe_wins()
+
+    def course_rows(self) -> list[CourseRow]:
+        """Every Course the run has asked about, as the screen shows it."""
+        totals = self.stats.totals
+        return [
+            CourseRow(
+                # Counted from 1 on screen, as `courses list` counts it.
+                position=position + 1,
+                name=counter.name,
+                sent=counter.total,
+                no_seats=counter.outcomes[Outcome.NO_SEATS],
+                refused=counter.outcomes[Outcome.REFUSED],
+                undelivered=counter.outcomes[Outcome.UNDELIVERED],
+                last_reply=totals.last_status.get(position, ""),
+                resolved=position in totals.resolved,
+                selected=counter.outcomes[Outcome.SELECTED] > 0,
+            )
+            for position, counter in totals.course_totals.items()
+        ]
+
+    def round_rows(self, recent: int) -> list[RoundRow]:
+        """The last *recent* finished Rounds, newest first."""
+        finished = [entry for entry in self.record.entries if entry.closed_local]
+        return [self.round_row(entry) for entry in reversed(finished[-recent:])]
+
+    @staticmethod
+    def round_row(entry: RoundEntry) -> RoundRow:
+        return RoundRow(
+            index=entry.index,
+            opened_at=entry.opened_local,
+            mark=entry.mark,
+            sent=entry.sent,
+            peak_sent=entry.peak_sent,
+            best_latency=min(entry.latencies) if entry.latencies else None,
+            first_notable=entry.first_notable,
+            won=entry.won,
+            breakdown=", ".join(
+                f"{count} {outcome}" for outcome, count in entry.outcomes.most_common()
+            )
+            or "no replies",
+        )
+
+    def last_round(self) -> RoundRow | None:
+        """The Round that just ended, for the line it leaves behind."""
+        for entry in reversed(self.record.entries):
+            if entry.closed_local is not None:
+                return self.round_row(entry)
+        return None
 
     def close(self) -> None:
         self.record.close()

@@ -7,14 +7,18 @@ from types import TracebackType
 
 from rich.console import Console, Group, RenderableType
 from rich.live import Live
+from rich.panel import Panel
+from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 
+from . import theme
 from .clock import Clock, SystemClock
-from .course import Course
-from .stats import RunStats
+from .view import RoundRow, RunView
+from .window import Phase
 
-SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+NARROW_COLUMNS = 70
+"""Below this width the Rounds panel goes and the headers shorten."""
 
 
 def format_duration(seconds: float) -> str:
@@ -27,13 +31,87 @@ def format_duration(seconds: float) -> str:
     return f"{secs}s"
 
 
-class RunDashboard:
-    """A live table of per-course progress, shown in place of a log stream.
+def format_countdown(seconds: float) -> str:
+    """A wait as a person reads it: `2m 19s`, `12s`, `5h 12m`."""
+    whole = int(seconds)
+    if whole < 60:
+        return f"{whole}s"
+    minutes, secs = divmod(whole, 60)
+    if minutes < 60:
+        return f"{minutes}m {secs:02d}s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h {minutes:02d}m"
 
-    Shares its ``Console`` with the logging handler, so warnings and the
-    "selected X" lines still scroll above the table instead of tearing it.
-    Disabled (and reduced to a no-op) when the output is not a terminal or the
-    user asked for raw logs with --verbose/--debug.
+
+def _hms(moment: datetime) -> str:
+    return moment.strftime("%H:%M:%S")
+
+
+def phase_label(view: RunView) -> str:
+    if view.phase is Phase.FINISHED:
+        return "FINISHED"
+    if view.closed:
+        return "CLOSURE"
+    if view.bursting:
+        return "BURST"
+    return view.phase.name
+
+
+def _phase_style(view: RunView) -> str:
+    label = phase_label(view)
+    if label == "PEAK":
+        return theme.STYLE_PEAK
+    if label in ("SHOULDER", "BURST"):
+        return theme.STYLE_SENDING
+    if label == "FINISHED":
+        return theme.STYLE_DIM
+    return theme.STYLE_WAITING
+
+
+def window_title(view: RunView) -> str:
+    """What the terminal tab says, for the glance that never reaches the screen."""
+    parts = ["ruccourse"]
+    if view.wins:
+        parts.append(f"{len(view.wins)} won")
+    label = phase_label(view)
+    if label == "PEAK":
+        parts.append("Peak now")
+    elif label == "CLOSURE" and view.resume_at is not None:
+        parts.append(f"closed until {view.resume_at:%H:%M}")
+    elif label == "FINISHED":
+        parts.append("finished")
+    elif view.release_at is not None:
+        left = (view.release_at - view.now).total_seconds()
+        parts.append(f"release in {format_countdown(max(left, 0))}")
+    return " · ".join(parts)
+
+
+def timeline_line(row: RoundRow) -> Text:
+    """The line a Round leaves in scrollback: the Round record, in one breath."""
+    text = Text()
+    text.append(_hms(row.opened_at), style=theme.STYLE_DIM)
+    text.append(f"  Round {row.index}", style=theme.STYLE_TITLE)
+    text.append(f" · {row.sent} sent")
+    if row.peak_sent:
+        text.append(f" ({row.peak_sent} in peak)")
+    if row.best_latency is not None:
+        text.append(f" · best {row.best_latency * 1000:.0f}ms")
+    text.append(f" · {row.breakdown}")
+    if row.first_notable is not None:
+        text.append(f' · first non-"no seats" {row.first_notable:+.1f}s')
+    if row.won:
+        text.append(f" · {theme.OK} {row.won} won", style=theme.STYLE_OK)
+    return text
+
+
+class RunDashboard:
+    """The live frame a run is watched through, in place of a log stream.
+
+    Renders a `RunView` and nothing else. Shares its ``Console`` with the
+    logging handler, so warnings scroll above the frame instead of tearing
+    it; the timeline lines a Round leaves behind go the same way through
+    `say`. Disabled (and reduced to a no-op) when the output is not a
+    terminal or the user asked for raw logs with --verbose/--debug.
     """
 
     def __init__(
@@ -81,72 +159,164 @@ class RunDashboard:
             self._live.__exit__(exc_type, exc, traceback)
             self._live = None
 
-    def update(
-        self,
-        *,
-        stats: RunStats,
-        courses: list[Course],
-        elapsed: float,
-        rate: float,
-        idle_until: datetime | None,
-        clock_offset: float = 0.0,
-        idle_label: str = "Idle",
-    ) -> None:
+    def say(self, line: RenderableType) -> None:
+        """Leave a line in scrollback above the frame. Nothing when disabled:
+        the log stream is saying it already."""
+        if self._live is not None:
+            self.console.print(line)
+
+    def update(self, view: RunView) -> None:
         if self._live is None:
             return
-        self._frame = (self._frame + 1) % len(SPINNER_FRAMES)
-        self._live.update(
-            Group(
-                self._header(
-                    stats, elapsed, rate, idle_until, clock_offset, idle_label
-                ),
-                self._table(stats, courses),
-            )
-        )
+        self._frame = (self._frame + 1) % len(theme.SPINNER_FRAMES)
+        self._live.update(self.render(view))
+        self.console.set_window_title(window_title(view))
 
-    def _header(
-        self,
-        stats: RunStats,
-        elapsed: float,
-        rate: float,
-        idle_until: datetime | None,
-        clock_offset: float,
-        idle_label: str = "Idle",
-    ) -> RenderableType:
-        # Only worth the width once it is big enough to move the window.
-        skew = f" · clock {clock_offset:+.1f}s" if abs(clock_offset) >= 0.5 else ""
-        if idle_until is not None:
-            remaining = max(0, int((idle_until - self.clock.now()).total_seconds()))
-            return Text.assemble(
-                (f"{SPINNER_FRAMES[self._frame]} ", "cyan"),
-                (idle_label, "yellow"),
-                f" until {idle_until.strftime('%H:%M:%S')} ({remaining}s) · ",
-                f"{stats.totals.total_requests} requests in {format_duration(elapsed)}",
-                skew,
-            )
-        sent, accepted, _unproductive_ratio, _worst = stats.rates()
+    def render(self, view: RunView) -> RenderableType:
+        narrow = self.console.width < NARROW_COLUMNS
+        body: list[RenderableType] = [
+            self._status(view),
+            self._second_line(view),
+        ]
+        if view.sending or view.bursting:
+            body.append(self._rates(view))
+        body += [
+            Rule("Courses", style=theme.STYLE_FRAME, align="left"),
+            self._courses(view, narrow=narrow),
+        ]
+        if view.rounds and not narrow:
+            body.append(Rule("Rounds", style=theme.STYLE_FRAME, align="left"))
+            body.append(self._rounds(view))
+        frame = Panel(
+            Group(*body),
+            title=self._title(view),
+            title_align="left",
+            border_style=theme.STYLE_FRAME,
+            padding=(0, 1),
+        )
+        if not view.wins:
+            return frame
+        banner = Text.assemble(
+            (f" {theme.OK} WON  ", theme.STYLE_OK),
+            (", ".join(view.wins), theme.STYLE_OK),
+        )
+        return Group(banner, frame)
+
+    def _title(self, view: RunView) -> Text:
         return Text.assemble(
-            (f"{SPINNER_FRAMES[self._frame]} ", "cyan"),
-            (f"{sent:.1f} req/s", "bold"),
-            f" sent · {accepted:.1f} accepted · target {rate:.1f} · ",
-            f"{stats.totals.total_requests} requests in {format_duration(elapsed)}",
-            skew,
+            (" ruccourse ", theme.STYLE_TITLE),
+            ("rehearsal " if view.rehearsal else "", theme.STYLE_WARNING),
+            (f"· {_hms(view.now)} local · server {view.offset:+.1f}s", ""),
         )
 
-    def _table(self, stats: RunStats, courses: list[Course]) -> Table:
-        table = Table(box=None, pad_edge=False, expand=False)
+    def _glyph(self, view: RunView) -> str:
+        label = phase_label(view)
+        if label in ("PEAK", "SHOULDER", "BURST"):
+            return theme.SENDING
+        if label == "FINISHED":
+            return theme.STOPPED
+        return theme.SPINNER_FRAMES[self._frame]
+
+    def _status(self, view: RunView) -> Text:
+        """The line to read at two in the morning: what is it doing, and when
+        does the next thing happen."""
+        label = phase_label(view)
+        style = _phase_style(view)
+        text = Text.assemble((f"{self._glyph(view)} ", style), (f"{label:<9}", style))
+        if label == "FINISHED":
+            return text
+        if label == "CLOSURE" and view.resume_at is not None:
+            left = (view.resume_at - view.now).total_seconds()
+            text.append(
+                f" reopens {view.resume_at:%H:%M} in {format_countdown(max(left, 0))}"
+                " · probing now and then"
+            )
+            return text
+        if label == "BURST":
+            text.append(" sending at startup, aimed at nothing")
+        elif view.release_at is not None:
+            left = (view.release_at - view.now).total_seconds()
+            if left >= 0:
+                text.append(f" release {_hms(view.release_at)} in ")
+                text.append(format_countdown(left), style=theme.STYLE_NUMBER)
+            else:
+                text.append(f" release {_hms(view.release_at)}, ")
+                text.append(f"{format_countdown(-left)} ago", style=theme.STYLE_NUMBER)
+        if view.activity:
+            text.append(f" · {view.activity}…", style=theme.STYLE_WAITING)
+        if view.sending or view.bursting:
+            text.append(f"   Round {view.round_index}", style=theme.STYLE_DIM)
+            text.append(f" · {view.round_sent} sent · {view.inflight} in flight")
+        return text
+
+    def _second_line(self, view: RunView) -> Text:
+        text = Text()
+        if view.session_lost:
+            text.append("Session lost", style=theme.STYLE_BLOCKED)
+        elif view.session_renewing:
+            text.append("Session signing in…", style=theme.STYLE_WARNING)
+        elif view.session_checked_at is not None:
+            text.append("Session ok", style=theme.STYLE_OK)
+            text.append(f", checked {view.session_checked_at:%H:%M}")
+        else:
+            text.append("Session unchecked", style=theme.STYLE_DIM)
+        if view.stop_at is not None:
+            text.append(f" · stop {view.stop_at:%H:%M}")
+        text.append(
+            f" · {view.total_requests} requests in {format_duration(view.elapsed)}"
+        )
+        return text
+
+    def _rates(self, view: RunView) -> Text:
+        return Text.assemble(
+            (f"{view.sent_rate:.1f} req/s", theme.STYLE_NUMBER),
+            f" sent · {view.accepted_rate:.1f} accepted",
+            f" · target {view.target_rate:.1f}",
+        )
+
+    def _courses(self, view: RunView, *, narrow: bool) -> Table:
+        table = Table(box=None, pad_edge=False, expand=False, show_edge=False)
+        table.add_column("#", justify="right", style=theme.STYLE_DIM)
         table.add_column("Course", overflow="fold")
-        table.add_column("Requests", justify="right")
-        table.add_column("Unproductive", justify="right")
-        table.add_column("Status")
-        pending = {course.position for course in courses}
-        for position, counter in stats.totals.course_totals.items():
-            share = counter.unproductive / counter.total if counter.total else 0.0
-            status = stats.totals.last_status.get(position, "")
+        table.add_column("Sent", justify="right")
+        table.add_column("No seats", justify="right")
+        table.add_column("Refused", justify="right")
+        table.add_column("Undeliv." if narrow else "Undelivered", justify="right")
+        table.add_column("Reply" if narrow else "Last reply")
+        for row in view.courses:
+            # Resolved is not won: a spent quota and a seat both end the
+            # asking, and the two used to be painted the same green.
+            if row.selected:
+                reply = Text(f"{theme.OK} {row.last_reply}", style=theme.STYLE_OK)
+            else:
+                reply = Text(row.last_reply)
             table.add_row(
-                counter.name,
-                str(counter.total),
-                f"{share:.0%}",
-                Text(status, style="cyan" if position in pending else "bold green"),
+                str(row.position),
+                row.name,
+                str(row.sent),
+                str(row.no_seats),
+                str(row.refused),
+                str(row.undelivered),
+                reply,
+                style=theme.STYLE_DIM if row.resolved and not row.selected else "",
+            )
+        return table
+
+    def _rounds(self, view: RunView) -> Table:
+        table = Table(box=None, pad_edge=False, expand=False, show_edge=False)
+        table.add_column("Opened", style=theme.STYLE_DIM)
+        table.add_column("Sent", justify="right")
+        table.add_column("Peak", justify="right")
+        table.add_column("Best", justify="right")
+        table.add_column('First non-"no seats"', justify="right")
+        table.add_column("Won", justify="right")
+        for row in view.rounds:
+            table.add_row(
+                row.opened_at.strftime("%H:%M"),
+                str(row.sent),
+                str(row.peak_sent) if row.peak_sent else "—",
+                f"{row.best_latency * 1000:.0f}ms" if row.best_latency else "—",
+                f"{row.first_notable:+.1f}s" if row.first_notable is not None else "—",
+                Text(f"{theme.OK} {row.won}", style=theme.STYLE_OK) if row.won else "—",
             )
         return table

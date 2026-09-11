@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 
 from ruclogin import LoginSession, SessionState, check_cookies_detailed
 
@@ -50,6 +51,13 @@ class SessionKeeper:
         self.login_session = login_session
         self.settings = settings
         self.dashboard = dashboard
+        # The dashboard's clock, not a fourth parameter: the time a check
+        # happened is shown on the same screen, so it is read on that clock.
+        self.clock = dashboard.clock
+        self.checked_at: datetime | None = None
+        """Local time the Session was last confirmed usable, if ever."""
+        self.renewing = False
+        """A sign-in is in progress right now."""
 
     @property
     def reauthentication_seconds(self) -> float:
@@ -86,6 +94,8 @@ class SessionKeeper:
         elif check.state is SessionState.EXPIRED:
             await self.renew(client)
             return
+        else:
+            self.checked_at = self.clock.now()
         client.update_cookies(cookies)
 
     async def renew(self, client: CourseClient) -> None:
@@ -99,6 +109,7 @@ class SessionKeeper:
         of them silent, while the run looked perfectly healthy.
         """
         LOGGER.warning("Session expired; signing in again.")
+        self.renewing = True
         try:
             # The sign-in prompt and the live table fight over the terminal,
             # and the instructions are what the user needs to read right then.
@@ -113,6 +124,9 @@ class SessionKeeper:
                 "again."
             )
             raise SessionLostError(msg) from exc
+        finally:
+            self.renewing = False
+        self.checked_at = self.clock.now()
         # The client must be handed the fresh cookies, or re-authenticating is
         # a no-op.
         client.update_cookies(cookies)

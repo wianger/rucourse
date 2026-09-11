@@ -107,6 +107,11 @@ class Round:
         """Requests launched and not yet answered."""
         self._slot_freed = asyncio.Condition()
 
+    @property
+    def active(self) -> int:
+        """Requests launched and not yet answered, for the screen."""
+        return self._active
+
     def _cap(self) -> int:
         if self.phase() is Phase.PEAK:
             return self.settings.peak_inflight_cap
