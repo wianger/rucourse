@@ -4,6 +4,24 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ## Unreleased
 
+### Fixed
+
+- **A lost session is learned from the round, not from a check.** An HTTP
+  401 on a selection request was classified as *refused* -- "the university
+  declined" -- so a dead session inside a window read as a busy server, and
+  the 401s in the log of 8 September were recorded that way. It is now its
+  own outcome, *session lost*, proven by a 401 or a redirect to the sign-on;
+  the round stops on the first one and the run signs in again at once, with
+  nobody at the keyboard, and carries on with what is left of the window.
+  Between rounds the every-ten-seconds check -- 322 "did not complete"
+  warnings across twenty real runs, one line in seven of the whole log,
+  some of them racing the window they were meant to protect -- becomes one
+  check, at the start of the wait, with thirty seconds to answer, and none
+  when a sign-in could not fit anyway. `cookies_check_interval_seconds` is
+  gone and `cookies_check_timeout_seconds` is now
+  `session_check_timeout_seconds`; a config file naming the old keys is
+  refused, as any unknown key is. See ADR-0005 and #8.
+
 ### Added
 
 - **Every run leaves a round record.** Twenty real runs had produced a log

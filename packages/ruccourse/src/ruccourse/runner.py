@@ -100,6 +100,8 @@ class CourseRunner:
         # and a test driving one Round has no later.
         self.record = record or RunRecord(clock=clock, server_clock=server_clock)
         self.pending: list[Course] = []
+        self._session_lost = False
+        """Set by a reply that proves it, mid-round; the round stops on it."""
 
     @classmethod
     def create(
@@ -283,8 +285,11 @@ class CourseRunner:
             limiter=self.limiter,
             selector=self.selector,
             is_open=lambda: (
-                not self._window_applies(burst=burst, started_at=started_at)
-                or self.window.is_open()
+                not self._session_lost
+                and (
+                    not self._window_applies(burst=burst, started_at=started_at)
+                    or self.window.is_open()
+                )
             ),
             is_finished=self._past_deadline,
             on_result=self._handle_result,
@@ -311,6 +316,13 @@ class CourseRunner:
                 sent=round_.sent_this_round,
                 peak_inflight=round_.peak_inflight,
             )
+            if self._session_lost:
+                # Every further request would say the same, so the rest of
+                # this round is already lost; the sooner the sign-in starts,
+                # the better the chance of being back for the next one -- or
+                # for what is left of this one. See ADR-0005.
+                self._session_lost = False
+                await self.session.renew(client)
         if not courses:
             LOGGER.info("All courses resolved")
         stop_signal.set()
@@ -340,6 +352,9 @@ class CourseRunner:
         self.stats.record(course, result)
         self.record.record(course, result)
         self.reporter.note(result)
+        if result.session_lost and not self._session_lost:
+            self._session_lost = True
+            LOGGER.warning("%s; stopping the round to sign in.", result.message)
         if not result.resolved:
             return
         self.reporter.announce(result, removed=self._remove(course, courses))

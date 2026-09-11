@@ -17,6 +17,7 @@ REJECT_ERROR_CODES = set(REFUSAL_LABELS)
 FULL_ERROR_CODE = "eywxt.save.stuLimit.error"
 TRANSPORT_ERROR_PREFIX = "transport_error:"
 SERVER_ERROR_PREFIX = "server_error:"
+SESSION_LOST_PREFIX = "session_lost:"
 
 
 class Outcome(Enum):
@@ -41,6 +42,10 @@ class Outcome(Enum):
     """The academic system received the request and declined it."""
     UNDELIVERED = "undelivered"
     """The request never reached the academic system."""
+    SESSION_LOST = "session lost"
+    """The academic system no longer knows who is asking. Not a refusal: the
+    request was fine, the Session behind it is gone, and every request until
+    a fresh sign-in will say the same. See ADR-0005."""
     UNRECOGNISED = "unrecognised"
     """A reply we have no rule for. Counted as unproductive, and warned about."""
 
@@ -52,7 +57,12 @@ _RESOLVING = frozenset(
 # Outcomes that moved nothing forward. The rate maths counts these against the
 # accepted rate; NO_SEATS is a real answer to a real question and is not one.
 _UNPRODUCTIVE = frozenset(
-    {Outcome.REFUSED, Outcome.UNDELIVERED, Outcome.UNRECOGNISED},
+    {
+        Outcome.REFUSED,
+        Outcome.UNDELIVERED,
+        Outcome.UNRECOGNISED,
+        Outcome.SESSION_LOST,
+    },
 )
 
 
@@ -88,6 +98,24 @@ class SelectionResult:
     def undelivered(self) -> bool:
         """It never reached the server, so nobody refused anything."""
         return self.outcome is Outcome.UNDELIVERED
+
+    @property
+    def session_lost(self) -> bool:
+        return self.outcome is Outcome.SESSION_LOST
+
+
+def _session_lost(
+    name: str, error_code: str, result: dict[str, Any]
+) -> SelectionResult:
+    detail = error_code.removeprefix(SESSION_LOST_PREFIX)
+    return SelectionResult(
+        course_name=name,
+        outcome=Outcome.SESSION_LOST,
+        error_code=error_code,
+        response=result,
+        message=f"{name}: the session is gone ({detail})",
+        status="session lost",
+    )
 
 
 def _undelivered(name: str, error_code: str, result: dict[str, Any]) -> SelectionResult:
@@ -132,6 +160,8 @@ def classify_result(
         return _undelivered(name, error_code, result)
     if error_code.startswith(SERVER_ERROR_PREFIX):
         return _refused_with_status(name, error_code, result)
+    if error_code.startswith(SESSION_LOST_PREFIX):
+        return _session_lost(name, error_code, result)
 
     known = _KNOWN_CODES.get(error_code)
     if known is not None:

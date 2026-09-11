@@ -10,6 +10,7 @@ import httpx
 from .clock import Clock, ServerClock, SystemClock
 from .outcome import (
     SERVER_ERROR_PREFIX,
+    SESSION_LOST_PREFIX,
     TRANSPORT_ERROR_PREFIX,
     SelectionResult,
     classify_result,
@@ -60,6 +61,8 @@ SELECTION_PARAMS = {
     ),
 }
 WARMUP_URL = "https://jw.ruc.edu.cn/"
+# Where the academic system sends a request whose session it no longer knows.
+SSO_HOST = "v.ruc.edu.cn"
 # Long enough that connections opened just before a round survive to the start
 # of it and last through it. httpx's 5s default drops them while we wait.
 KEEPALIVE_EXPIRY_SECONDS = 120.0
@@ -205,6 +208,14 @@ class CourseClient:
                     json=payload,
                     headers=headers,
                 )
+                lost = _session_lost_reason(response)
+                if lost is not None:
+                    # Proof, not a hunch: every request after this one says the
+                    # same until there is a fresh sign-in, so retrying is
+                    # spending the slot on a known answer. See ADR-0005.
+                    return classify_result(
+                        name, {"errorCode": f"{SESSION_LOST_PREFIX}{lost}"}
+                    )
                 response.raise_for_status()
                 raw_data = cast(object, response.json())
                 data: dict[str, Any]
@@ -227,6 +238,20 @@ class CourseClient:
                 if attempt < attempts - 1:
                     await self.clock.sleep(0.2 * 2**attempt)
         return classify_result(name, {"errorCode": _failure_code(last_error)})
+
+
+def _session_lost_reason(response: httpx.Response) -> str | None:
+    """Why this reply proves the session is gone, or None if it does not.
+
+    An unauthorised status is the plain case. The other is a redirect to the
+    single sign-on: the selection endpoint never legitimately redirects, and
+    that host is where the academic system sends a stranger.
+    """
+    if response.status_code == 401:
+        return "HTTP 401"
+    if response.is_redirect and SSO_HOST in response.headers.get("location", ""):
+        return "redirected to sign-on"
+    return None
 
 
 def _failure_code(error: Exception | None) -> str:

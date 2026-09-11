@@ -43,18 +43,14 @@ class CountingSession:
     def __init__(self, clock: FakeClock, *, seconds: float = 0.0) -> None:
         self.clock = clock
         self.seconds = seconds
-        self.refreshes = 0
-        self.allowed_to_sign_in: list[bool] = []
+        self.checked_at: list[float] = []
 
     @property
     def reauthentication_seconds(self) -> float:
-        return 300.0
+        return 60.0
 
-    async def refresh(
-        self, _client: object, *, may_reauthenticate: bool = True
-    ) -> None:
-        self.refreshes += 1
-        self.allowed_to_sign_in.append(may_reauthenticate)
+    async def check(self, _client: object) -> None:
+        self.checked_at.append(self.clock.elapsed)
         self.clock.advance(self.seconds)
 
 
@@ -108,13 +104,12 @@ async def test_it_ends_on_time_when_session_checks_are_slow() -> None:
     """
     interlude, clock, client, session = _interlude(
         check_seconds=3.5,
-        cookies_check_interval_seconds=10,
-        cookies_check_timeout_seconds=10,
+        session_check_timeout_seconds=10,
     )
 
     await _count_down(interlude, clock, client, 223)
 
-    assert session.refreshes > 0
+    assert session.checked_at == [0.0]
     assert 223 <= clock.elapsed <= 224
     assert interlude.idle_until is None
     assert interlude.waiting is False
@@ -124,8 +119,7 @@ async def test_no_check_is_started_that_cannot_finish() -> None:
     """A check runs until its own timeout, so the tail of the wait is reserved."""
     interlude, clock, client, _session = _interlude(
         check_seconds=10.0,
-        cookies_check_interval_seconds=10,
-        cookies_check_timeout_seconds=10,
+        session_check_timeout_seconds=10,
         connection_warmup_seconds=0,
     )
 
@@ -134,13 +128,38 @@ async def test_no_check_is_started_that_cannot_finish() -> None:
     assert 223 <= clock.elapsed <= 224
 
 
+async def test_the_one_check_comes_first_where_there_is_the_most_room() -> None:
+    """One check per Interlude, at its start, and never one that could not be
+    acted on: a check is only worth making where the sign-in it might call
+    for would also fit before the Window. See ADR-0005."""
+    interlude, clock, client, session = _interlude(
+        session_check_timeout_seconds=30,
+        connection_warmup_seconds=8,
+    )
+
+    await _count_down(interlude, clock, client, 268)
+
+    assert session.checked_at == [0.0]
+
+    # 30s timeout + 60s sign-in + 8s warm-up: a wait of 90s has no room.
+    interlude, clock, client, session = _interlude(
+        session_check_timeout_seconds=30,
+        connection_warmup_seconds=8,
+        start=BETWEEN_ROUNDS,
+    )
+
+    await _count_down(interlude, clock, client, 90)
+
+    assert session.checked_at == []
+    assert 90 <= clock.elapsed <= 91
+
+
 async def test_the_pool_is_warmed_just_before_the_window_opens() -> None:
     """A cold pool costs a full handshake on the first requests of the round."""
     interlude, clock, client, _session = _interlude(
         check_seconds=1.0,
         warm_seconds=3.0,
-        cookies_check_interval_seconds=10,
-        cookies_check_timeout_seconds=10,
+        session_check_timeout_seconds=10,
         connection_warmup_seconds=5,
     )
 
@@ -215,20 +234,3 @@ async def test_a_wait_too_short_for_a_warm_up_does_not_start_one() -> None:
 
     assert client.warmed_at == []
     assert 3 <= clock.elapsed <= 4
-
-
-async def test_the_tail_of_the_wait_forbids_a_sign_in() -> None:
-    """Right before the window there is no longer room for one, and it is the
-    Interlude that knows that -- the session only knows whether one is needed."""
-    interlude, clock, client, session = _interlude(
-        cookies_check_interval_seconds=10,
-        cookies_check_timeout_seconds=10,
-        connection_warmup_seconds=0,
-    )
-
-    await _count_down(interlude, clock, client, 600)
-
-    assert session.refreshes > 1
-    # Early on there is room for a five-minute sign-in; by the end there is not.
-    assert session.allowed_to_sign_in[0] is True
-    assert session.allowed_to_sign_in[-1] is False

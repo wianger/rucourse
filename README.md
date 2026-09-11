@@ -145,10 +145,21 @@ and counts what you send.
 
 Requests do not go out continuously. The window opens `round_lead_seconds` before
 every round mark and stays open for `round_window_seconds` — 31 seconds out
-of every 5 minutes by default. Between rounds the session is re-checked and the
-connection pool is opened just before the window, so the first requests of a round
-do not pay for a TLS handshake. The window is aligned to the server's clock, read
-from the `Date` header of the responses.
+of every 5 minutes by default. Between rounds the session is checked once, right
+after the round, and the connection pool is opened just before the window, so the
+first requests of a round do not pay for a TLS handshake. The window is aligned to
+the server's clock, read from the `Date` header of the responses.
+
+### Session loss
+
+The academic system expires a session in well under two hours. A run learns of
+it from the round itself: a selection request answered with HTTP 401, or sent
+back to the sign-on page, is proof, and the run stops the round on the first
+one and signs in again there and then — automatically, captcha included, with
+nobody at the keyboard. Between rounds there is one check, at the start of the
+wait where there is the most room, and none at all when a sign-in could not fit
+before the window. A run that cannot sign itself back in stops, sounds the
+chime, and says to run `ruclogin login`. See ADR-0005.
 
 ### Preference order
 
@@ -191,8 +202,7 @@ uv run ruccourse config set requests_per_second 3
 | `connect_timeout_seconds` | `15.0` | Budget for opening a connection. DNS + TCP + TLS to `jw.ruc.edu.cn` measures 2-3s when idle and longer under load, which is why it is not shared with the read timeout. |
 | `pool_timeout_seconds` | `15.0` | How long a request waits for a free connection. The pool is sized above the in-flight cap, so reaching this means something is stuck. |
 | `max_request_retries` | `1` | Retries per request on transport errors. Connect and pool timeouts are never retried: the connection layer is already saturated, and retrying from inside the slot only lengthens the queue. |
-| `cookies_check_interval_seconds` | `10` | How often the session is re-checked while idle between rounds. |
-| `cookies_check_timeout_seconds` | `10.0` | Timeout for that check. The idle window reserves this much at the end so a hanging check cannot run past the start of a round. |
+| `session_check_timeout_seconds` | `30.0` | Timeout for the one session check between rounds. It runs at the start of the wait, and only when it and a sign-in would both fit before the window. |
 | `silent` | `false` | Set to `true` to mute the chime played when a course is won. |
 | `log_interval_seconds` | `2.0` | How often progress is logged while requests are going out. |
 

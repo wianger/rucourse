@@ -220,3 +220,42 @@ def test_filter_headers_removes_sensitive_values() -> None:
         "User-Agent": "ua",
         "X-Requested-With": "XMLHttpRequest",
     }
+
+
+async def test_an_unauthorised_reply_is_a_lost_session_not_a_refusal(
+    httpx_mock: HTTPXMock,
+) -> None:
+    """HTTP 401 used to read as "the university declined", which is the one
+    reading that sends the user tuning the wrong setting. See ADR-0005."""
+    httpx_mock.add_response(method="POST", status_code=401, is_reusable=True)
+    async with CourseClient(
+        cookies={"SESSION": "s", "token": "t"},
+        headers={"User-Agent": "ua"},
+        settings=CourseSettings(max_request_retries=2),
+    ) as client:
+        result = await client.select("Test Course", {"ktmc_name": "Test Course"})
+
+    assert result.session_lost is True
+    assert result.unproductive is True
+    assert result.resolved is False
+    # Proof is not retried: every attempt would say the same.
+    assert len(httpx_mock.get_requests()) == 1
+
+
+async def test_a_redirect_to_the_sign_on_is_a_lost_session(
+    httpx_mock: HTTPXMock,
+) -> None:
+    httpx_mock.add_response(
+        method="POST",
+        status_code=302,
+        headers={"Location": "https://v.ruc.edu.cn/auth/login?next=jw"},
+    )
+    async with CourseClient(
+        cookies={"SESSION": "s", "token": "t"},
+        headers={"User-Agent": "ua"},
+        settings=CourseSettings(),
+    ) as client:
+        result = await client.select("Test Course", {"ktmc_name": "Test Course"})
+
+    assert result.session_lost is True
+    assert "sign-on" in result.message

@@ -59,10 +59,11 @@ class QuietSession:
     async def cookies(self) -> dict[str, str]:
         return {"SESSION": "s"}
 
-    async def refresh(
-        self, _client: object, *, may_reauthenticate: bool = True
-    ) -> None:
-        del may_reauthenticate
+    async def check(self, _client: object) -> None:
+        return None
+
+    async def renew(self, _client: object) -> None:
+        return None
 
 
 def _runner(tmp_path: Any, clock: FakeClock, **overrides: Any) -> CourseRunner:

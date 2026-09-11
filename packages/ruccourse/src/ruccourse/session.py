@@ -19,13 +19,6 @@ DOMAIN = "jw"
 # the only kind of sign-in that means anything at three in the morning.
 MID_RUN_SIGN_IN_SECONDS = 60.0
 
-# How many checks may pass with an expired session and no room to sign in
-# before the run gives up. A wait always begins with room, so a deferral is
-# normally resolved by the next one; this is only here so that a run cannot
-# defer forever and go quiet, which is the failure the whole of this was
-# written to prevent.
-MAX_DEFERRALS = 30
-
 
 class SessionLostError(RuntimeError):
     """The session is gone and cannot be restored from where the run stands.
@@ -40,9 +33,11 @@ class SessionKeeper:
     """Keeps a usable session in the client's hands for the length of a run.
 
     A run is meant to be left alone for hours, and the academic system expires
-    a session inside that. So the session is re-checked between rounds and,
-    when it has genuinely expired, signed in again -- carefully, because every
-    failure mode here is worse than the problem it would be fixing.
+    a session inside that. The Round itself is the surest check -- a reply the
+    system will not honour is proof -- and between Rounds there is one check,
+    placed where there is the most slack. Either way, an expired session is
+    signed in again at once, carefully: every failure mode here is worse than
+    the problem it would be fixing. See ADR-0005.
     """
 
     def __init__(
@@ -55,7 +50,6 @@ class SessionKeeper:
         self.login_session = login_session
         self.settings = settings
         self.dashboard = dashboard
-        self._deferrals = 0
 
     @property
     def reauthentication_seconds(self) -> float:
@@ -72,74 +66,53 @@ class SessionKeeper:
         """The session to start the run with, signing in if there is none."""
         return await self.login_session.get_cookies(cache=True, domain=DOMAIN)
 
-    async def refresh(
-        self,
-        client: CourseClient,
-        *,
-        may_reauthenticate: bool = True,
-    ) -> None:
-        """Re-check the session between rounds, and renew it if it has expired.
+    async def check(self, client: CourseClient) -> None:
+        """One check between Rounds, and a sign-in if it says the session is gone.
 
-        Pass ``may_reauthenticate=False`` when there is no longer room before
-        the window for a sign-in. It is not a thing that can be squeezed in:
-        it needs a person, and it blocks for as long as it takes them.
+        Only ever called where a sign-in would still fit before the Window:
+        the Interlude knows that, and skips the check when it would not.
         """
         cookies = await self.login_session.get_cookies(cache=True, domain=DOMAIN)
         check = await check_cookies_detailed(
             cookies,
             DOMAIN,
-            timeout=self.settings.cookies_check_timeout_seconds,
+            timeout=self.settings.session_check_timeout_seconds,
         )
-        if check.state is not SessionState.EXPIRED:
-            self._deferrals = 0
         if check.state is SessionState.UNREACHABLE:
             # A timed-out check is not an expired session. Re-authenticating on
-            # one would open a browser mid-run and stall the round; the next
-            # check is only seconds away, so keep the cookies and carry on.
+            # one would spend a sign-in on nothing; the Round will say for
+            # certain, so keep the cookies and carry on.
             LOGGER.warning("Session check did not complete; keeping the session.")
         elif check.state is SessionState.EXPIRED:
-            if not may_reauthenticate:
-                # No room before the window. Stopping here would cost the whole
-                # night to save one round, and a wait always begins with room,
-                # so the next one signs in. The round in between runs with a
-                # dead session and wins nothing, which is the price.
-                self._deferrals += 1
-                if self._deferrals > MAX_DEFERRALS:
-                    msg = (
-                        "The session expired and there was never room to sign "
-                        "in again before a round. Sign in with `ruclogin "
-                        "login` and start the run again."
-                    )
-                    raise SessionLostError(msg)
-                LOGGER.warning(
-                    "Session expired with no room to sign in before the round; "
-                    "will sign in during the next wait."
+            await self.renew(client)
+            return
+        client.update_cookies(cookies)
+
+    async def renew(self, client: CourseClient) -> None:
+        """Sign in again, now, without a person.
+
+        Waiting for somebody to appear is five minutes of not sending requests
+        followed by the same failure, and the round it costs is the round that
+        mattered. A sign-in that does not finish ends the run: this used to be
+        logged and stepped over, which meant retrying every ten seconds for
+        the rest of the night -- eighteen rounds of a two-hour run, every one
+        of them silent, while the run looked perfectly healthy.
+        """
+        LOGGER.warning("Session expired; signing in again.")
+        try:
+            # The sign-in prompt and the live table fight over the terminal,
+            # and the instructions are what the user needs to read right then.
+            with self.dashboard.paused():
+                cookies = await self.login_session.interactive_login(
+                    domain=DOMAIN, wait_for_human=False
                 )
-                return
-            self._deferrals = 0
-            LOGGER.warning("Cookies expired; re-authenticating.")
-            try:
-                # The sign-in prompt and the live table fight over the terminal,
-                # and the instructions are what the user needs to read right then.
-                with self.dashboard.paused():
-                    # Automatic only. Waiting for somebody to appear is five
-                    # minutes of not sending requests followed by the same
-                    # failure, and the round it costs is the round that
-                    # mattered.
-                    cookies = await self.login_session.interactive_login(
-                        domain=DOMAIN, wait_for_human=False
-                    )
-            except (TimeoutError, RuntimeError, OSError) as exc:
-                # Nobody was at the keyboard. This used to be logged and
-                # stepped over, which meant retrying every ten seconds for the
-                # rest of the night -- eighteen rounds of a two-hour run, every
-                # one of them silent, while the run looked perfectly healthy.
-                msg = (
-                    "The session expired and signing in again did not finish "
-                    f"({exc}). Sign in with `ruclogin login` and start the run "
-                    "again."
-                )
-                raise SessionLostError(msg) from exc
+        except (TimeoutError, RuntimeError, OSError) as exc:
+            msg = (
+                "The session expired and signing in again did not finish "
+                f"({exc}). Sign in with `ruclogin login` and start the run "
+                "again."
+            )
+            raise SessionLostError(msg) from exc
         # The client must be handed the fresh cookies, or re-authenticating is
         # a no-op.
         client.update_cookies(cookies)

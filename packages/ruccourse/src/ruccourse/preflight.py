@@ -309,7 +309,7 @@ class PreFlight:
         check = await check_cookies_detailed(
             cookies,
             DOMAIN,
-            timeout=self.settings.cookies_check_timeout_seconds,
+            timeout=self.settings.session_check_timeout_seconds,
         )
         if check.state is SessionState.UNREACHABLE:
             # Sending the user off to sign in again would be the wrong advice:

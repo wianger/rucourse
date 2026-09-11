@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import heapq
 import random
-from collections.abc import AsyncGenerator, Coroutine, Mapping, Sequence
+from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -20,6 +20,7 @@ from .courses import save_courses, save_headers
 from .outcome import (
     FULL_ERROR_CODE,
     REJECT_ERROR_CODES,
+    SESSION_LOST_PREFIX,
     TRANSPORT_ERROR_PREFIX,
     Outcome,
     SelectionResult,
@@ -203,8 +204,12 @@ class AcademicSystem:
         undelivered_ratio: float = 0.0,
         quota: int | None = None,
         seed: int = 0,
+        is_signed_in: Callable[[], bool] | None = None,
     ) -> None:
         self.clock = clock
+        # Who is asking, as far as the academic system knows. None means a
+        # session that never expires; a run wires its session's own answer.
+        self.is_signed_in = is_signed_in
         self.skew_seconds = skew_seconds
         self.latency = latency
         self.busy_ratio = busy_ratio
@@ -235,7 +240,12 @@ class AcademicSystem:
             # nothing for the server clock to learn from.
             return {"errorCode": f"{TRANSPORT_ERROR_PREFIX}ConnectTimeout"}, None
         arrived_at = self.server_now()
-        body = self._answer(name, arrived_at)
+        if self.is_signed_in is not None and not self.is_signed_in():
+            # Whatever the request asked, the answer is "who are you": the
+            # real system says it with an HTTP 401.
+            body: dict[str, Any] = {"errorCode": f"{SESSION_LOST_PREFIX}HTTP 401"}
+        else:
+            body = self._answer(name, arrived_at)
         await self.clock.sleep(half)
         self.requests.append(
             RequestRecord(
@@ -368,7 +378,6 @@ class SimulatedSession:
         self.recovers = recovers
         self.checks: list[tuple[float, float]] = []
         self.reauths: list[tuple[float, float]] = []
-        self.deferrals = 0
         self._renewed = False
 
     @property
@@ -378,24 +387,27 @@ class SimulatedSession:
     async def cookies(self) -> dict[str, str]:
         return {"SESSION": "simulated"}
 
-    async def refresh(self, client: Any, *, may_reauthenticate: bool = True) -> None:
+    def alive(self) -> bool:
+        """Whether the academic system would still honour the session now."""
+        return not self._expired(self.clock.monotonic())
+
+    async def check(self, client: Any) -> None:
         started = self.clock.monotonic()
         await self.clock.sleep(self.check_seconds)
         self.checks.append((started, self.clock.monotonic()))
         if self._expired(started):
-            if not may_reauthenticate:
-                # Deferred, as the real keeper defers: a wait always begins
-                # with room, so the next one signs in, and the round in between
-                # is the price of not throwing away the night.
-                self.deferrals += 1
-                return
-            renewing = self.clock.monotonic()
-            await self.clock.sleep(self.reauth_seconds)
-            self.reauths.append((renewing, self.clock.monotonic()))
-            if not self.recovers:
-                msg = "nobody finished the sign-in"
-                raise SessionLostError(msg)
-            self._renewed = True
+            await self.renew(client)
+            return
+        client.update_cookies(await self.cookies())
+
+    async def renew(self, client: Any) -> None:
+        renewing = self.clock.monotonic()
+        await self.clock.sleep(self.reauth_seconds)
+        self.reauths.append((renewing, self.clock.monotonic()))
+        if not self.recovers:
+            msg = "nobody finished the sign-in"
+            raise SessionLostError(msg)
+        self._renewed = True
         client.update_cookies(await self.cookies())
 
     def _expired(self, at: float) -> bool:
@@ -474,6 +486,8 @@ async def run_simulation(
     if headers is not None:
         save_headers(paths, headers)
     session = session or SimulatedSession(clock)
+    if system.is_signed_in is None:
+        system.is_signed_in = session.alive
     client = SimulatedClient(
         system=system,
         clock=clock,

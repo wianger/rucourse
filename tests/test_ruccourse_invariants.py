@@ -289,7 +289,7 @@ async def test_a_session_check_is_never_started_unless_it_can_finish(
     The last check of a round used to outlast the window it was protecting.
     """
     report = await _run(scenario, tmp_path)
-    budget = report.settings.cookies_check_timeout_seconds
+    budget = report.settings.session_check_timeout_seconds
 
     for started, _ended in report.checks:
         at = _server_time(report, started)

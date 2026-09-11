@@ -47,8 +47,10 @@ class CourseSettings(BaseSettings):
     max_request_retries: int = Field(default=1, ge=0)
     burst_seconds: int = Field(default=20, ge=0)
     request_speed_hard_limit: float = Field(default=10.0, gt=0)
-    cookies_check_interval_seconds: int = Field(default=10, gt=0)
-    cookies_check_timeout_seconds: float = Field(default=10.0, gt=0)
+    # One check per Interlude, right after the round, where there is the most
+    # slack. Ten seconds produced 322 "did not complete" warnings across
+    # twenty real runs; with a single check there is room to be patient.
+    session_check_timeout_seconds: float = Field(default=30.0, gt=0)
     # Opening eight connections to jw.ruc.edu.cn measured 3.2s idle and 5.2s
     # under load, so five seconds of lead was not enough for the warm-up to
     # finish before the window it was meant to prepare.

@@ -422,7 +422,10 @@ class _QuietSession:
     async def cookies(self) -> dict[str, str]:
         return {"SESSION": "s"}
 
-    async def refresh(self, _client: object) -> None:
+    async def check(self, _client: object) -> None:
+        return None
+
+    async def renew(self, _client: object) -> None:
         return None
 
 
@@ -437,3 +440,72 @@ class _Reusable:
 
     async def __aexit__(self, *_exc: object) -> None:
         return None
+
+
+class _DyingClient:
+    """Answers 401 until it is handed fresh cookies, then succeeds."""
+
+    def __init__(self) -> None:
+        self.cookies: dict[str, str] = {"SESSION": "old"}
+        self.replies: list[str] = []
+
+    async def select(self, name: str, _payload: dict[str, Any]) -> Any:
+        await asyncio.sleep(0)
+        if self.cookies["SESSION"] == "old":
+            code = "session_lost:HTTP 401"
+        else:
+            code = "success"
+        self.replies.append(code)
+        return classify_result(name, {"errorCode": code})
+
+    def update_cookies(self, cookies: Mapping[str, str]) -> None:
+        self.cookies = dict(cookies)
+
+    async def warm_up(self) -> int:
+        return 1
+
+
+class _RenewingSession:
+    def __init__(self) -> None:
+        self.renewals = 0
+
+    async def cookies(self) -> dict[str, str]:
+        return {"SESSION": "old"}
+
+    async def check(self, _client: object) -> None:
+        return None
+
+    async def renew(self, client: Any) -> None:
+        self.renewals += 1
+        client.update_cookies({"SESSION": "fresh"})
+
+
+async def test_a_lost_session_inside_a_round_is_renewed_at_once(
+    tmp_path: Path,
+) -> None:
+    """A 401 on a real request is proof, and every request after it would say
+    the same -- so the round stops on the first one and the run signs in
+    there and then, rather than finding out at the next check. See ADR-0005."""
+    runner = _runner(
+        tmp_path, requests_per_second=500, burst_seconds=3600, max_concurrent_requests=1
+    )
+    session = _RenewingSession()
+    runner.session = cast(Any, session)
+    client = _DyingClient()
+    courses = _courses(1)
+
+    await asyncio.wait_for(
+        runner._request_loop(  # pyright: ignore[reportPrivateUsage]
+            cast(CourseClient, client),
+            courses,
+            burst=True,
+            started_at=timer(),
+            stop_signal=asyncio.Event(),
+        ),
+        timeout=10,
+    )
+
+    assert session.renewals == 1
+    # One reply proved it; nothing more was sent on the dead session.
+    assert client.replies == ["session_lost:HTTP 401", "success"]
+    assert courses == []

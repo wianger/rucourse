@@ -59,7 +59,7 @@ class RunReporter:
         # An undelivered request carries our own synthesised code and already
         # reads as "network: ..." in the table; warning about it as an
         # unrecognised server reply points the finger in the wrong direction.
-        if result.outcome is Outcome.UNDELIVERED:
+        if result.outcome in (Outcome.UNDELIVERED, Outcome.SESSION_LOST):
             return
         self.warned_error_codes.add(result.error_code)
         if result.error_code.startswith(SERVER_ERROR_PREFIX):
