@@ -163,6 +163,16 @@ class RunRecord:
             return
         self._write(entry.as_json())
 
+    def closure(self, *, entered: bool, resume_at: datetime | None = None) -> None:
+        """Note going into, or coming out of, a Closure."""
+        self._write(
+            {
+                "kind": "closure",
+                "entered" if entered else "left": _iso(self.clock.now()),
+                "resume_at": _iso(resume_at),
+            }
+        )
+
     def describe_wins(self) -> list[str]:
         """One line per seat won, in the terms a morning reader wants."""
         total = len(self.entries)

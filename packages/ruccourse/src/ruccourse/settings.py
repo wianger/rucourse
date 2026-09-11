@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import tomllib
 from collections.abc import Mapping
+from datetime import time
 from pathlib import Path
 from typing import Any, cast
 
@@ -30,6 +31,10 @@ class CourseSettings(BaseSettings):
     # A run is meant to be left alone; the chime is the only thing that says a
     # seat was won while you were doing something else. Set true to mute it.
     silent: bool = False
+    # When the academic system comes back after answering "not found" all
+    # night. A run in Closure resumes rounds here on the server's clock. The
+    # default is the observed fact; it is a setting because facts change.
+    reopens_at: time = time(6, 0)
     # Read/write only. A selection request that has not answered in a few
     # seconds is not going to, and waiting on it pins a concurrency slot that
     # could have been carrying live requests through the round -- but the

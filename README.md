@@ -161,6 +161,17 @@ wait where there is the most room, and none at all when a sign-in could not fit
 before the window. A run that cannot sign itself back in stops, sounds the
 chime, and says to run `ruclogin login`. See ADR-0005.
 
+### Closure
+
+Some nights, around 23:00, the academic system starts answering every request
+with HTTP 404 and stays that way until 06:00. A round that comes back all "not
+found" puts the run into **closure**: no more rounds, one probe request every
+fifteen minutes in case the night was shorter than usual, and rounds resume at
+`reopens_at` (default `06:00`, on the server's clock) or at the first probe
+that is answered — whichever comes first. `--until` still ends the run on time.
+The session will be long dead by morning; the first check or the first reply
+finds that out and signs in again.
+
 ### Preference order
 
 Courses are tried in the order `ruccourse courses list` shows, first at the top.
@@ -204,6 +215,7 @@ uv run ruccourse config set requests_per_second 3
 | `max_request_retries` | `1` | Retries per request on transport errors. Connect and pool timeouts are never retried: the connection layer is already saturated, and retrying from inside the slot only lengthens the queue. |
 | `session_check_timeout_seconds` | `30.0` | Timeout for the one session check between rounds. It runs at the start of the wait, and only when it and a sign-in would both fit before the window. |
 | `silent` | `false` | Set to `true` to mute the chime played when a course is won. |
+| `reopens_at` | `06:00` | When the academic system comes back after a night of "not found". A run in closure resumes rounds here, on the server's clock. |
 | `log_interval_seconds` | `2.0` | How often progress is logged while requests are going out. |
 
 `ruclogin` has its own `config.toml` with `username`, `browser`

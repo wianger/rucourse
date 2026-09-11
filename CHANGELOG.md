@@ -24,6 +24,15 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Added
 
+- **A run waits out the night when the academic system closes.** Some
+  nights around 23:00 every request starts coming back HTTP 404, until
+  06:00; the run reported "100% rejected" and kept aiming rounds at it, or
+  was stopped by hand and lost the morning. A round that comes back all
+  "not found" now puts the run into *closure*: no rounds, one probe every
+  fifteen minutes, and rounds resume at `reopens_at` (new setting, default
+  `06:00`, server clock) or at the first probe that is answered. The
+  dashboard says "Closed until 06:00", the round record notes the entry
+  and exit, and `--until` still ends the run on time. See #9.
 - **Every run leaves a round record.** Twenty real runs had produced a log
   that was half "Idle for 268s" and said nothing about any round: not how
   many requests it sent, not how long replies took, not the second past the

@@ -90,13 +90,16 @@ class RunDashboard:
         rate: float,
         idle_until: datetime | None,
         clock_offset: float = 0.0,
+        idle_label: str = "Idle",
     ) -> None:
         if self._live is None:
             return
         self._frame = (self._frame + 1) % len(SPINNER_FRAMES)
         self._live.update(
             Group(
-                self._header(stats, elapsed, rate, idle_until, clock_offset),
+                self._header(
+                    stats, elapsed, rate, idle_until, clock_offset, idle_label
+                ),
                 self._table(stats, courses),
             )
         )
@@ -108,6 +111,7 @@ class RunDashboard:
         rate: float,
         idle_until: datetime | None,
         clock_offset: float,
+        idle_label: str = "Idle",
     ) -> RenderableType:
         # Only worth the width once it is big enough to move the window.
         skew = f" · clock {clock_offset:+.1f}s" if abs(clock_offset) >= 0.5 else ""
@@ -115,7 +119,7 @@ class RunDashboard:
             remaining = max(0, int((idle_until - self.clock.now()).total_seconds()))
             return Text.assemble(
                 (f"{SPINNER_FRAMES[self._frame]} ", "cyan"),
-                ("Idle", "yellow"),
+                (idle_label, "yellow"),
                 f" until {idle_until.strftime('%H:%M:%S')} ({remaining}s) · ",
                 f"{stats.totals.total_requests} requests in {format_duration(elapsed)}",
                 skew,

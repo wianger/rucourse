@@ -11,6 +11,7 @@ from ruclogin import LoginSession
 
 from .client import CourseClient
 from .clock import Clock, ServerClock, SystemClock
+from .closure import Closure, is_not_found
 from .course import Course, validate_courses, warn_if_not_current
 from .courses import load_courses, load_headers
 from .interlude import Interlude
@@ -22,7 +23,7 @@ from .pacing import RateController, RateLimiter
 from .paths import CoursePaths
 from .player import Player
 from .record import RunRecord
-from .reporting import RunReporter
+from .reporting import ENOUGH_TO_JUDGE, RunReporter
 from .round import CourseSelector, Round
 from .session import SessionKeeper, SessionLostError
 from .settings import CourseSettings, load_settings
@@ -75,6 +76,7 @@ class CourseRunner:
         client_factory: ClientFactory = CourseClient,
         deadline: datetime | None = None,
         record: RunRecord | None = None,
+        closure: Closure | None = None,
     ) -> None:
         self.paths = paths
         self.settings = settings
@@ -100,8 +102,13 @@ class CourseRunner:
         # and a test driving one Round has no later.
         self.record = record or RunRecord(clock=clock, server_clock=server_clock)
         self.pending: list[Course] = []
+        self.closure = closure or Closure(
+            settings=settings, clock=clock, server_clock=server_clock
+        )
         self._session_lost = False
         """Set by a reply that proves it, mid-round; the round stops on it."""
+        self._round_replies = 0
+        self._round_not_found = 0
 
     @classmethod
     def create(
@@ -323,9 +330,32 @@ class CourseRunner:
                 # for what is left of this one. See ADR-0005.
                 self._session_lost = False
                 await self.session.renew(client)
+            elif self._closed_for_the_night() and courses:
+                await self._closure(client, courses)
         if not courses:
             LOGGER.info("All courses resolved")
         stop_signal.set()
+
+    def _closed_for_the_night(self) -> bool:
+        """A whole Round of "not found" -- enough of one to be sure."""
+        return (
+            self._round_replies >= ENOUGH_TO_JUDGE
+            and self._round_not_found == self._round_replies
+        )
+
+    async def _closure(self, client: CourseClient, courses: list[Course]) -> None:
+        self.record.closure(entered=True, resume_at=self.closure.reopens_at())
+        try:
+            await self.closure.wait(
+                client,
+                courses[0],
+                on_result=lambda result: self._handle_result(
+                    result, courses[0], courses
+                ),
+                stop_time=self.deadline,
+            )
+        finally:
+            self.record.closure(entered=False)
 
     def _past_deadline(self) -> bool:
         return self.deadline is not None and self.clock.now() >= self.deadline
@@ -342,6 +372,8 @@ class CourseRunner:
         await self.interlude.wait(client, stop_time=self.deadline)
         self.stats.start_round(courses)
         self.reporter.start_round()
+        self._round_replies = 0
+        self._round_not_found = 0
 
     def _handle_result(
         self,
@@ -352,6 +384,9 @@ class CourseRunner:
         self.stats.record(course, result)
         self.record.record(course, result)
         self.reporter.note(result)
+        self._round_replies += 1
+        if is_not_found(result):
+            self._round_not_found += 1
         if result.session_lost and not self._session_lost:
             self._session_lost = True
             LOGGER.warning("%s; stopping the round to sign in.", result.message)
@@ -391,13 +426,15 @@ class CourseRunner:
                 courses=course_list,
                 elapsed=self.clock.monotonic() - started_at,
                 rate=self.limiter.rate,
-                idle_until=self.interlude.idle_until,
+                idle_until=self.closure.resume_at or self.interlude.idle_until,
                 clock_offset=self.server_clock.offset,
+                idle_label="Closed" if self.closure.closed else "Idle",
             )
             since_report += tick
             if (
                 since_report < self.settings.log_interval_seconds
                 or self.interlude.waiting
+                or self.closure.closed
             ):
                 # Between rounds nothing is sent, and a "0.00 req/s" line every
                 # interval would bury the run in hundreds of useless entries.
