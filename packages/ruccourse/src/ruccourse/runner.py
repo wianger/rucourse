@@ -13,10 +13,11 @@ from ruclogin import LoginSession
 
 from .client import CourseClient
 from .clock import Clock, ServerClock, SystemClock
-from .closure import Closure, is_not_found
+from .closure import Closure
 from .course import Course, validate_courses, warn_if_not_current
 from .courses import load_courses, load_headers
 from .interlude import Interlude
+from .ledger import Ledger
 from .outcome import (
     REJECT_ERROR_CODES,
     SelectionResult,
@@ -24,12 +25,10 @@ from .outcome import (
 from .pacing import RateController, RateLimiter
 from .paths import CoursePaths
 from .player import Player
-from .record import RunRecord
-from .reporting import ENOUGH_TO_JUDGE, RunReporter
+from .reporting import RunReporter
 from .round import CourseSelector, Round
 from .session import SessionKeeper, SessionLostError
 from .settings import CourseSettings, load_settings
-from .stats import RunStats
 from .ui import RunDashboard
 from .window import RoundWindow
 
@@ -89,7 +88,7 @@ class CourseRunner:
         server_clock: ServerClock,
         window: RoundWindow,
         interlude: Interlude,
-        stats: RunStats,
+        ledger: Ledger,
         dashboard: RunDashboard,
         login_session: LoginSession,
         session: SessionKeeper,
@@ -98,7 +97,6 @@ class CourseRunner:
         reporter: RunReporter,
         client_factory: ClientFactory = CourseClient,
         deadline: datetime | None = None,
-        record: RunRecord | None = None,
         closure: Closure | None = None,
     ) -> None:
         self.paths = paths
@@ -110,7 +108,7 @@ class CourseRunner:
         self.server_clock = server_clock
         self.window = window
         self.interlude = interlude
-        self.stats = stats
+        self.ledger = ledger
         self.dashboard = dashboard
         self.login_session = login_session
         self.session = session
@@ -121,17 +119,10 @@ class CourseRunner:
         # a fake here means a test can drive run() without a network.
         self.client_factory = client_factory
         self.deadline = deadline
-        # Unwritten unless a path is given: the record is evidence for later,
-        # and a test driving one Round has no later.
-        self.record = record or RunRecord(clock=clock, server_clock=server_clock)
         self.pending: list[Course] = []
         self.closure = closure or Closure(
             settings=settings, clock=clock, server_clock=server_clock
         )
-        self._session_lost = False
-        """Set by a reply that proves it, mid-round; the round stops on it."""
-        self._round_replies = 0
-        self._round_not_found = 0
 
     @classmethod
     def create(
@@ -159,7 +150,11 @@ class CourseRunner:
         dashboard = dashboard or RunDashboard(Console(), enabled=False, clock=clock)
         # Rounds are aimed at a second on the server's clock, not on ours.
         server_clock = ServerClock(clock)
-        stats = RunStats(clock=clock)
+        ledger = Ledger(
+            clock=clock,
+            server_clock=server_clock,
+            record_path=paths.run_record_file(clock.now()),
+        )
         limiter = RateLimiter(settings.requests_per_second, clock)
         # One Console for everything on screen: a second one would draw its own
         # live region on top of the dashboard.
@@ -183,7 +178,7 @@ class CourseRunner:
                 server_clock=server_clock,
                 session=keeper,
             ),
-            stats=stats,
+            ledger=ledger,
             dashboard=dashboard,
             login_session=login_session,
             session=keeper,
@@ -191,7 +186,7 @@ class CourseRunner:
             selector=CourseSelector(settings.priority_weight),
             reporter=RunReporter(
                 settings=settings,
-                stats=stats,
+                ledger=ledger,
                 dashboard=dashboard,
                 controller=RateController(limiter, settings),
                 known_error_codes=REJECT_ERROR_CODES,
@@ -199,11 +194,6 @@ class CourseRunner:
             ),
             client_factory=client_factory or CourseClient,
             deadline=deadline,
-            record=RunRecord(
-                path=paths.run_record_file(clock.now()),
-                clock=clock,
-                server_clock=server_clock,
-            ),
         )
 
     async def run(self, *, burst: bool = False) -> RunOutcome:
@@ -237,13 +227,11 @@ class CourseRunner:
             LOGGER.info("Stopping at %s", self.deadline.strftime("%Y-%m-%d %H:%M:%S"))
         LOGGER.info("Config: %s", self.paths.config_file)
         LOGGER.info("Log:    %s", self.paths.log_file)
-        if self.record.path is not None:
-            LOGGER.info("Record: %s", self.record.path)
+        if self.ledger.record_file is not None:
+            LOGGER.info("Record: %s", self.ledger.record_file)
         cookies = await self.session.cookies()
         stop_signal = asyncio.Event()
         start = self.clock.monotonic()
-        self.stats.start_round(courses)
-        self.reporter.start_round()
         try:
             with self.dashboard:
                 async with (
@@ -286,21 +274,18 @@ class CourseRunner:
             # got to -- that is exactly when the user most wants to know.
             outcome = self.outcome(self.clock.monotonic() - start)
             self.reporter.summary(outcome)
-            self.record.close()
+            self.ledger.close()
         return outcome
 
     def outcome(self, elapsed: float) -> RunOutcome:
         return RunOutcome(
-            selected=list(self.reporter.selected),
+            selected=list(self.ledger.selected),
             pending=[course.name for course in self.pending],
-            per_course=[
-                (counter.name, counter.total, counter.summarise())
-                for counter in self.stats.totals.course_totals.values()
-            ],
-            wins=self.record.describe_wins(),
-            requests=self.stats.totals.total_requests,
+            per_course=self.ledger.per_course(),
+            wins=self.ledger.wins(),
+            requests=self.ledger.total_requests,
             elapsed=elapsed,
-            record_file=self.record.path,
+            record_file=self.ledger.record_file,
         )
 
     async def _request_loop(
@@ -319,7 +304,7 @@ class CourseRunner:
             limiter=self.limiter,
             selector=self.selector,
             is_open=lambda: (
-                not self._session_lost
+                not self.ledger.session_lost
                 and (
                     not self._window_applies(burst=burst, started_at=started_at)
                     or self.window.is_open()
@@ -338,46 +323,40 @@ class CourseRunner:
             if self._past_deadline():
                 LOGGER.info("Reached the configured stop time.")
                 break
-            if self._window_applies(burst=burst, started_at=started_at):
-                await self._between_rounds(client, courses)
+            aimed = self._window_applies(burst=burst, started_at=started_at)
+            if aimed:
+                # The Interlude reads the wait itself, after the round has
+                # drained: an in-flight request can take as long as the
+                # request timeout to finish, and waiting out a figure taken
+                # before that sleeps straight through the round it was meant
+                # to catch.
+                await self.interlude.wait(client, stop_time=self.deadline)
                 if not courses or self._past_deadline():
                     break
             # A Burst is aimed at nothing; a Round is aimed at a mark.
-            self.record.start_round(
-                mark=(
-                    self.window.mark()
-                    if self._window_applies(burst=burst, started_at=started_at)
-                    else None
-                )
-            )
+            self.ledger.start_round(courses, mark=self.window.mark() if aimed else None)
+            self.reporter.start_round()
             await round_.run(courses)
-            self.record.end_round(
+            self.ledger.end_round(
                 sent=round_.sent_this_round,
                 peak_sent=round_.peak_sent,
                 peak_inflight=round_.peak_inflight,
             )
-            if self._session_lost:
+            if self.ledger.session_lost:
                 # Every further request would say the same, so the rest of
                 # this round is already lost; the sooner the sign-in starts,
                 # the better the chance of being back for the next one -- or
                 # for what is left of this one. See ADR-0005.
-                self._session_lost = False
+                self.ledger.session_renewed()
                 await self.session.renew(client)
-            elif self._closed_for_the_night() and courses:
+            elif self.ledger.closed_for_the_night() and courses:
                 await self._closure(client, courses)
         if not courses:
             LOGGER.info("All courses resolved")
         stop_signal.set()
 
-    def _closed_for_the_night(self) -> bool:
-        """A whole Round of "not found" -- enough of one to be sure."""
-        return (
-            self._round_replies >= ENOUGH_TO_JUDGE
-            and self._round_not_found == self._round_replies
-        )
-
     async def _closure(self, client: CourseClient, courses: list[Course]) -> None:
-        self.record.closure(entered=True, resume_at=self.closure.reopens_at())
+        self.ledger.closure(entered=True, resume_at=self.closure.reopens_at())
         try:
             await self.closure.wait(
                 client,
@@ -388,25 +367,10 @@ class CourseRunner:
                 stop_time=self.deadline,
             )
         finally:
-            self.record.closure(entered=False)
+            self.ledger.closure(entered=False)
 
     def _past_deadline(self) -> bool:
         return self.deadline is not None and self.clock.now() >= self.deadline
-
-    async def _between_rounds(
-        self,
-        client: CourseClient,
-        courses: list[Course],
-    ) -> None:
-        # The Interlude reads the wait itself, after the round has drained: an
-        # in-flight request can take as long as the request timeout to finish,
-        # and waiting out a figure taken before that sleeps straight through the
-        # round it was meant to catch.
-        await self.interlude.wait(client, stop_time=self.deadline)
-        self.stats.start_round(courses)
-        self.reporter.start_round()
-        self._round_replies = 0
-        self._round_not_found = 0
 
     def _handle_result(
         self,
@@ -414,18 +378,15 @@ class CourseRunner:
         course: Course,
         courses: list[Course],
     ) -> None:
-        self.stats.record(course, result)
-        self.record.record(course, result)
+        already_lost = self.ledger.session_lost
+        reply = self.ledger.record_reply(course, result)
         self.reporter.note(result)
-        self._round_replies += 1
-        if is_not_found(result):
-            self._round_not_found += 1
-        if result.session_lost and not self._session_lost:
-            self._session_lost = True
+        if result.session_lost and not already_lost:
             LOGGER.warning("%s; stopping the round to sign in.", result.message)
-        if not result.resolved:
-            return
-        self.reporter.announce(result, removed=self._remove(course, courses))
+        if reply.resolved or reply.won:
+            self.reporter.announce(
+                result, removed=self._remove(course, courses), won=reply.won
+            )
 
     @staticmethod
     def _remove(course: Course, courses: list[Course]) -> bool:
@@ -455,7 +416,7 @@ class CourseRunner:
                 return
             course_list = list(courses)
             self.dashboard.update(
-                stats=self.stats,
+                stats=self.ledger.stats,
                 courses=course_list,
                 elapsed=self.clock.monotonic() - started_at,
                 rate=self.limiter.rate,

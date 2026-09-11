@@ -14,6 +14,7 @@ from ruccourse.client import CourseClient
 from ruccourse.clock import ServerClock, SystemClock
 from ruccourse.course import Course
 from ruccourse.interlude import Interlude
+from ruccourse.ledger import Ledger
 from ruccourse.outcome import REJECT_ERROR_CODES, classify_result
 from ruccourse.pacing import RateController, RateLimiter
 from ruccourse.paths import CoursePaths
@@ -22,7 +23,6 @@ from ruccourse.round import CourseSelector
 from ruccourse.runner import CourseRunner
 from ruccourse.session import SessionKeeper
 from ruccourse.settings import CourseSettings
-from ruccourse.stats import RunStats
 from ruccourse.ui import RunDashboard
 from ruccourse.window import RoundWindow
 
@@ -208,7 +208,7 @@ def test_a_win_is_announced_even_when_an_already_taken_reply_overtakes_it(
     won = classify_result(course.name, {"errorCode": "success"})
     runner._handle_result(won, course, courses)  # pyright: ignore[reportPrivateUsage]
 
-    assert runner.reporter.selected == [course.name]
+    assert runner.ledger.selected == [course.name]
     assert played == [1]
 
 
@@ -303,7 +303,7 @@ def test_a_runner_can_be_built_from_fakes_without_reaching_in(
     server_clock = ServerClock(clock)
     player = StubPlayer()
     login_session = StubLoginSession({"SESSION": "x"})
-    stats = RunStats()
+    ledger = Ledger()
     limiter = RateLimiter(settings.requests_per_second)
     dashboard = RunDashboard(Console(), enabled=False)
     window = RoundWindow(settings, server_clock, clock)
@@ -325,7 +325,7 @@ def test_a_runner_can_be_built_from_fakes_without_reaching_in(
             server_clock=server_clock,
             session=session,
         ),
-        stats=stats,
+        ledger=ledger,
         dashboard=dashboard,
         login_session=cast(Any, login_session),
         session=session,
@@ -333,7 +333,7 @@ def test_a_runner_can_be_built_from_fakes_without_reaching_in(
         selector=CourseSelector(settings.priority_weight),
         reporter=RunReporter(
             settings=settings,
-            stats=stats,
+            ledger=ledger,
             dashboard=dashboard,
             controller=RateController(limiter, settings),
             known_error_codes=REJECT_ERROR_CODES,
@@ -349,7 +349,7 @@ def test_a_runner_can_be_built_from_fakes_without_reaching_in(
         courses,
     )
 
-    assert runner.reporter.selected == [course.name]
+    assert runner.ledger.selected == [course.name]
     assert player.played == 1
 
 

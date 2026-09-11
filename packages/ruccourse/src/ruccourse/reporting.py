@@ -3,23 +3,17 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from .ledger import ENOUGH_TO_JUDGE, Ledger
 from .outcome import SERVER_ERROR_PREFIX, Outcome, SelectionResult
 from .pacing import RateController
 from .player import Player
 from .settings import CourseSettings
-from .stats import RunStats
 from .ui import RunDashboard, format_duration
 
 if TYPE_CHECKING:
     from .runner import RunOutcome
 
 LOGGER = logging.getLogger("ruccourse")
-
-# Below this many replies in a round, a loss ratio is noise. One refusal in the
-# first tick of a round is not "100% of requests refused", and saying so is how
-# a warning teaches people to ignore warnings. The rate controller draws the
-# same line for the same reason.
-ENOUGH_TO_JUDGE = 5
 
 
 class RunReporter:
@@ -35,19 +29,17 @@ class RunReporter:
         self,
         *,
         settings: CourseSettings,
-        stats: RunStats,
+        ledger: Ledger,
         dashboard: RunDashboard,
         controller: RateController,
         known_error_codes: set[str],
         player: Player,
     ) -> None:
         self.settings = settings
-        self.stats = stats
+        self.ledger = ledger
         self.dashboard = dashboard
         self.controller = controller
         self.player = player
-        self.selected: list[str] = []
-        """Course names won, in the order the news arrived."""
         # Purely a dedupe for the "unknown errorCode" warning: the Outcome
         # itself is decided by classify_result, not by this set.
         self.warned_error_codes = set(known_error_codes)
@@ -77,24 +69,17 @@ class RunReporter:
             result.response,
         )
 
-    def announce(self, result: SelectionResult, *, removed: bool) -> None:
+    def announce(self, result: SelectionResult, *, removed: bool, won: bool) -> None:
         """Say what became of a course, once, when it is finished with.
 
         Several requests for one course are in flight at a time, so the same
         outcome arrives more than once; only the reply that actually took the
-        course off the list says so.
-
-        Except a win, which is announced whoever got here first. The academic
-        system answers a second request with "already taken" once the first has
-        committed, and that reply can overtake the success that caused it --
-        which used to end the night with the won course reported as merely
-        already taken, missing from both lists, and no chime.
+        course off the list says so -- except a win, which the ledger flags
+        the first time it is heard of, whoever got here first.
         """
-        won = result.selected and result.course_name not in self.selected
         if removed or won:
             LOGGER.info(result.message)
         if won:
-            self.selected.append(result.course_name)
             self.player.play()
 
     def alarm(self, message: str) -> None:
@@ -108,7 +93,8 @@ class RunReporter:
         self.player.play()
 
     def report(self, course_count: int) -> None:
-        reqs, true_reqs, unproductive_ratio, worst_reqs = self.stats.rates()
+        reqs, true_reqs, unproductive_ratio, worst_reqs = self.ledger.rates()
+        this_round = self.ledger.stats.current_round
         threshold = (
             self.settings.loss_warning_threshold
             * self.settings.requests_per_second
@@ -121,8 +107,8 @@ class RunReporter:
         # copies of one fact.
         if (
             worst_reqs < threshold
-            and self.stats.current_round.unproductive
-            and self.stats.current_round.requests >= ENOUGH_TO_JUDGE
+            and this_round.unproductive
+            and this_round.requests >= ENOUGH_TO_JUDGE
         ):
             self._warn_about_losses(unproductive_ratio, true_reqs, worst_reqs)
         if not self.dashboard.enabled:
@@ -130,9 +116,9 @@ class RunReporter:
                 "sent %.2f req/s, accepted %.2f req/s, %s total",
                 reqs,
                 true_reqs,
-                self.stats.totals.total_requests,
+                self.ledger.total_requests,
             )
-        self.controller.adjust(true_reqs, self.stats.current_round.requests)
+        self.controller.adjust(true_reqs, this_round.requests)
 
     def _warn_about_losses(
         self,
@@ -143,8 +129,9 @@ class RunReporter:
         if self._warned_this_round:
             return
         self._warned_this_round = True
-        undelivered = self.stats.current_round.undelivered
-        if undelivered * 2 >= self.stats.current_round.unproductive:
+        this_round = self.ledger.stats.current_round
+        undelivered = this_round.undelivered
+        if undelivered * 2 >= this_round.unproductive:
             # Most of the losses never reached the academic system, so this is
             # a network problem here. Saying "rejected" would send the user
             # tuning requests_per_second, which is not what is wrong.
@@ -152,7 +139,7 @@ class RunReporter:
                 "%s of %s requests never reached the server; the connection is "
                 "the limit, not the server. Accepted %.2f req/s.",
                 undelivered,
-                self.stats.current_round.requests,
+                this_round.requests,
                 true_reqs,
             )
             return

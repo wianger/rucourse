@@ -6,6 +6,7 @@ from typing import Any, cast
 import pytest
 from rich.console import Console
 from ruccourse.course import Course
+from ruccourse.ledger import Ledger
 from ruccourse.outcome import REJECT_ERROR_CODES, classify_result
 from ruccourse.pacing import RateController, RateLimiter
 from ruccourse.reporting import RunReporter
@@ -41,10 +42,11 @@ class SilentPlayer:
 
 def _reporter(**overrides: Any) -> tuple[RunReporter, RunStats]:
     settings = CourseSettings(**overrides)
-    stats = RunStats()
+    ledger = Ledger()
+    stats = ledger.stats
     reporter = RunReporter(
         settings=settings,
-        stats=stats,
+        ledger=ledger,
         dashboard=RunDashboard(Console(), enabled=False),
         controller=RateController(RateLimiter(settings.requests_per_second), settings),
         known_error_codes=REJECT_ERROR_CODES,
