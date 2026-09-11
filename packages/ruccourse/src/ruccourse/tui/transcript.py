@@ -141,8 +141,8 @@ class Transcript(VerticalScroll):
 
 
 def welcome(version: str, config_dir: str) -> RenderableType:
-    """The box Claude Code opens with, in this tool's words: a banner across
-    the top, above the transcript and the sidebar both."""
+    """The box Claude Code opens with, in this tool's words: the first entry
+    of the transcript, as wide as the transcript."""
     body = Group(
         Text.assemble(
             ("✻ ", theme.ACCENT),
@@ -153,7 +153,7 @@ def welcome(version: str, config_dir: str) -> RenderableType:
         Text.assemble(
             ("  run", theme.STYLE_TITLE),
             (
-                "     does the whole evening: sign in, capture, wait for the seats",
+                "     sign in, capture, wait for the seats",
                 theme.STYLE_DIM,
             ),
         ),

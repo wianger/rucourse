@@ -21,7 +21,7 @@ from ..courses import load_courses
 from ..paths import CoursePaths
 from .shell import COMMANDS, Shell
 from .sidebar import Sidebar
-from .transcript import Block, Transcript, welcome
+from .transcript import Transcript, welcome
 
 PLACEHOLDER = "run for the whole evening, or / for everything else"
 
@@ -209,7 +209,6 @@ class RuccourseApp(App[None]):
 
     TITLE = "ruccourse"
     CSS = """
-    #welcome { margin: 0 1; }
     #body { height: 1fr; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
@@ -227,9 +226,6 @@ class RuccourseApp(App[None]):
         self._doing = ""
 
     def compose(self) -> ComposeResult:
-        yield Block(
-            welcome(_version(), str(self.paths.config_file.parent)), id="welcome"
-        )
         with Horizontal(id="body"):
             yield Transcript()
             yield Sidebar(self.paths)
@@ -241,6 +237,7 @@ class RuccourseApp(App[None]):
 
     def on_mount(self) -> None:
         transcript = self.query_one(Transcript)
+        transcript.say(welcome(_version(), str(self.paths.config_file.parent)))
         self.shell = Shell(
             self.paths,
             transcript,
