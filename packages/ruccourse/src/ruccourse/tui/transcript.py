@@ -148,20 +148,25 @@ def welcome(version: str, config_dir: str) -> RenderableType:
             ("✻ ", theme.ACCENT),
             ("Welcome to ruccourse", theme.STYLE_TITLE),
             (f"  v{version}", theme.STYLE_DIM),
-            ("   ·   ", theme.STYLE_DIM),
-            ("run", theme.STYLE_TITLE),
+        ),
+        Text(""),
+        Text.assemble(
+            ("  run", theme.STYLE_TITLE),
             (
-                " does the whole evening: sign in, capture, wait for the seats.",
+                "     does the whole evening: sign in, capture, wait for the seats",
                 theme.STYLE_DIM,
             ),
         ),
         Text.assemble(
             ("  /", theme.STYLE_TITLE),
-            (" shows everything else · ", theme.STYLE_DIM),
-            ("doctor", theme.STYLE_TITLE),
-            (" checks the setup first", theme.STYLE_DIM),
-            (f"   ·   config: {config_dir}", theme.STYLE_DIM),
+            ("       shows everything else", theme.STYLE_DIM),
         ),
+        Text.assemble(
+            ("  doctor", theme.STYLE_TITLE),
+            ("  checks the setup first", theme.STYLE_DIM),
+        ),
+        Text(""),
+        Text(f"  config: {config_dir}", style=theme.STYLE_DIM),
     )
     box = theme.frame(body, "")
     box.border_style = theme.ACCENT
