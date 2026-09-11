@@ -47,6 +47,7 @@ class Prompt(Vertical):
     Prompt Rule { margin: 0; color: ansi_bright_black; }
     Prompt #menu {
         height: auto; max-height: 12; border: round ansi_bright_black; display: none;
+        scrollbar-size: 0 0;
     }
     Prompt #menu.open { display: block; }
     Prompt #line { height: 1; }
@@ -210,6 +211,7 @@ class RuccourseApp(App[None]):
 
     TITLE = "ruccourse"
     CSS = """
+    Screen { overflow: hidden; scrollbar-size: 0 0; }
     #body { height: 1fr; }
     #left { width: 1fr; height: 1fr; }
     #welcome { margin: 0 1; }

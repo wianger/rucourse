@@ -116,7 +116,10 @@ class ActionBlock(Block):
 
 class Transcript(VerticalScroll):
     DEFAULT_CSS = """
-    Transcript { height: 1fr; padding: 0 1; }
+    Transcript {
+        height: 1fr; padding: 0 1;
+        overflow-x: hidden; overflow-y: auto; scrollbar-size: 0 0;
+    }
     """
 
     def say(self, renderable: RenderableType, *, above: Block | None = None) -> Block:
