@@ -233,3 +233,21 @@ async def test_an_unknown_word_points_at_the_menu(tmp_path: Path) -> None:
         await _type(app, pilot, "frobnicate")
         await _settled(app)
         assert "Unknown command 'frobnicate'" in _transcript(app)
+
+
+async def test_up_and_down_recall_earlier_lines(tmp_path: Path) -> None:
+    app = RuccourseApp(paths=_paths(tmp_path))
+    async with app.run_test(size=(100, 40)) as pilot:
+        await _type(app, pilot, "help")
+        await _type(app, pilot, "paths")
+        await _settled(app)
+        field = app.query_one("#input", Input)
+        field.focus()
+        await pilot.press("up")
+        assert field.value == "paths"
+        await pilot.press("up")
+        assert field.value == "help"
+        await pilot.press("down")
+        assert field.value == "paths"
+        await pilot.press("down")
+        assert field.value == ""

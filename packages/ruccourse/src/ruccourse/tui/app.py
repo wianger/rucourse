@@ -64,6 +64,9 @@ class Prompt(Vertical):
     def __init__(self) -> None:
         super().__init__()
         self._answer: asyncio.Future[str] | None = None
+        self.history: list[str] = []
+        self._recall = 0
+        """How far back in the history the field is showing; 0 is now."""
 
     def compose(self) -> ComposeResult:
         yield OptionList(id="menu")
@@ -153,17 +156,25 @@ class Prompt(Vertical):
         self.field.focus()
 
     def on_key(self, event: Key) -> None:
-        if not self.menu.has_class("open"):
-            return
-        if event.key == "down":
-            self.menu.action_cursor_down()
-        elif event.key == "up":
-            self.menu.action_cursor_up()
-        elif event.key == "tab":
-            self._complete()
-        else:
-            return
-        event.stop()
+        if self.menu.has_class("open"):
+            if event.key == "down":
+                self.menu.action_cursor_down()
+            elif event.key == "up":
+                self.menu.action_cursor_up()
+            elif event.key == "tab":
+                self._complete()
+            else:
+                return
+            event.stop()
+        elif event.key in ("up", "down") and self.history and not self.asking:
+            self._recall_history(-1 if event.key == "up" else 1)
+            event.stop()
+
+    def _recall_history(self, step: int) -> None:
+        """Up and down walk the lines entered before, as a shell does."""
+        self._recall = max(0, min(len(self.history), self._recall - step))
+        self.field.value = self.history[-self._recall] if self._recall else ""
+        self.field.cursor_position = len(self.field.value)
 
     # -- enter ----------------------------------------------------------------------
 
@@ -182,6 +193,9 @@ class Prompt(Vertical):
             return
         self._close_menu()
         self.field.value = ""
+        if line.strip() and line != (self.history[-1] if self.history else None):
+            self.history.append(line)
+        self._recall = 0
         self.post_message(self.Submitted(line))
 
 
