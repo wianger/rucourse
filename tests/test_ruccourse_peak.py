@@ -10,13 +10,12 @@ from typing import Any, cast
 
 import pytest
 from ruccourse.client import CourseClient
-from ruccourse.clock import ServerClock
+from ruccourse.clock import FakeClock, ServerClock
 from ruccourse.pacing import RateLimiter
 from ruccourse.paths import CoursePaths
 from ruccourse.round import CourseSelector, Round
 from ruccourse.settings import PEAK_LEAD_SECONDS, CourseSettings
 from ruccourse.simulation import (
-    FakeClock,
     plausible_system,
     run_simulation,
     simulated_courses,

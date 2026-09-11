@@ -30,13 +30,13 @@ from hypothesis import (
 from hypothesis import (
     strategies as st,
 )
+from ruccourse.clock import FakeClock
 from ruccourse.outcome import Outcome
 from ruccourse.paths import CoursePaths
 from ruccourse.session import SessionLostError
 from ruccourse.settings import CourseSettings
 from ruccourse.simulation import (
     AcademicSystem,
-    FakeClock,
     Latency,
     RequestRecord,
     SeatRelease,

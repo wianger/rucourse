@@ -6,11 +6,11 @@ from typing import Any
 
 import pytest
 from driving import drive  # type: ignore[import-untyped]
+from ruccourse.clock import FakeClock
 from ruccourse.course import Course
 from ruccourse.outcome import classify_result
 from ruccourse.runner import RunOutcome
 from ruccourse.settings import CourseSettings
-from ruccourse.simulation import FakeClock
 
 BASE = datetime(2026, 7, 27, 15, 0, 0)
 

@@ -3,8 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
-from ruccourse.clock import ServerClock, SystemClock
-from ruccourse.simulation import FakeClock
+from ruccourse.clock import FakeClock, ServerClock, SystemClock
 
 # 2026-07-27 08:00:00 UTC, in the format a Date header uses.
 DATE_HEADER = "Mon, 27 Jul 2026 08:00:00 GMT"

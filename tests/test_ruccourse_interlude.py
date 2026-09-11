@@ -13,10 +13,9 @@ from typing import Any, cast
 
 import pytest
 from ruccourse.client import CourseClient
-from ruccourse.clock import ServerClock
+from ruccourse.clock import FakeClock, ServerClock
 from ruccourse.interlude import Interlude
 from ruccourse.settings import CourseSettings
-from ruccourse.simulation import FakeClock
 from ruccourse.window import RoundWindow
 
 

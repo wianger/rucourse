@@ -9,12 +9,11 @@ from typing import Any, cast
 import pytest
 from driving import drive  # type: ignore[import-untyped]
 from ruccourse.client import CourseClient
-from ruccourse.clock import ServerClock
+from ruccourse.clock import FakeClock, ServerClock
 from ruccourse.closure import Closure
 from ruccourse.course import Course
 from ruccourse.outcome import SelectionResult, classify_result
 from ruccourse.settings import CourseSettings
-from ruccourse.simulation import FakeClock
 
 LATE = datetime(2026, 9, 11, 23, 30, 0)
 NOT_FOUND = "server_error:404"

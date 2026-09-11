@@ -5,9 +5,8 @@ from email.utils import format_datetime
 from typing import Any
 
 import pytest
-from ruccourse.clock import ServerClock
+from ruccourse.clock import FakeClock, ServerClock
 from ruccourse.settings import CourseSettings
-from ruccourse.simulation import FakeClock
 from ruccourse.window import RoundWindow
 
 # A whole second, so the truncation midpoint the server clock applies to a

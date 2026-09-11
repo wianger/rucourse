@@ -4,7 +4,7 @@ import asyncio
 from datetime import datetime, timedelta
 
 import pytest
-from ruccourse.simulation import FakeClock
+from ruccourse.clock import FakeClock
 
 
 async def test_sleeping_costs_no_real_time() -> None:

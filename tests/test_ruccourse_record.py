@@ -9,14 +9,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from ruccourse.clock import ServerClock
+from ruccourse.clock import FakeClock, ServerClock
 from ruccourse.course import Course
 from ruccourse.outcome import classify_result
 from ruccourse.paths import CoursePaths
 from ruccourse.record import RunRecord
 from ruccourse.settings import CourseSettings
 from ruccourse.simulation import (
-    FakeClock,
     plausible_system,
     run_simulation,
     simulated_courses,
