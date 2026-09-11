@@ -229,30 +229,7 @@ class CourseRunner:
         self.pending = courses
         validate_courses(courses)
         warn_if_not_current(courses)
-        semester = courses[0].semester_label
-        LOGGER.info(
-            "Starting: %s, %s course(s) at %.1f req/s (max %s in flight, "
-            "%s in the peak)",
-            semester,
-            len(courses),
-            self.settings.requests_per_second,
-            self.settings.max_concurrent_requests,
-            self.settings.peak_inflight_cap,
-        )
-        for course in courses:
-            LOGGER.info("Target course %s: %s", course.row, course.name)
-        LOGGER.info("Rounds: %s", self.window.schedule())
-        if not burst:
-            LOGGER.info(
-                "First round opens at %s",
-                self.window.next_open().strftime("%H:%M:%S"),
-            )
-        if self.deadline is not None:
-            LOGGER.info("Stopping at %s", self.deadline.strftime("%Y-%m-%d %H:%M:%S"))
-        LOGGER.info("Config: %s", self.paths.config_file)
-        LOGGER.info("Log:    %s", self.paths.log_file)
-        if self.ledger.record_file is not None:
-            LOGGER.info("Record: %s", self.ledger.record_file)
+        self._log_start(courses, burst=burst)
         cookies = await self.session.cookies()
         stop_signal = asyncio.Event()
         start = self.clock.monotonic()
@@ -307,6 +284,32 @@ class CourseRunner:
             self.reporter.summary(outcome)
             self.ledger.close()
         return outcome
+
+    def _log_start(self, courses: list[Course], *, burst: bool) -> None:
+        """The facts of the night, at the top of the log: what is wanted, the
+        rhythm, when it stops, and where the evidence goes."""
+        LOGGER.info(
+            "Starting: %s, %s course(s) at %.1f req/s (max %s in flight, "
+            "%s in the peak)",
+            courses[0].semester_label,
+            len(courses),
+            self.settings.requests_per_second,
+            self.settings.max_concurrent_requests,
+            self.settings.peak_inflight_cap,
+        )
+        for course in courses:
+            LOGGER.info("Target course %s: %s", course.row, course.name)
+        LOGGER.info("Rounds: %s", self.window.schedule())
+        if not burst:
+            LOGGER.info(
+                "First round opens at %s", f"{self.window.next_open():%H:%M:%S}"
+            )
+        if self.deadline is not None:
+            LOGGER.info("Stopping at %s", f"{self.deadline:%Y-%m-%d %H:%M:%S}")
+        LOGGER.info("Config: %s", self.paths.config_file)
+        LOGGER.info("Log:    %s", self.paths.log_file)
+        if self.ledger.record_file is not None:
+            LOGGER.info("Record: %s", self.ledger.record_file)
 
     def outcome(self, elapsed: float) -> RunOutcome:
         return RunOutcome(
