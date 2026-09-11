@@ -42,17 +42,18 @@ class Prompt(Vertical):
 
     DEFAULT_CSS = """
     Prompt { height: auto; padding: 0 1; }
-    Prompt Rule { margin: 0; color: $text-muted; }
-    Prompt #menu { height: auto; max-height: 12; border: round $panel; display: none; }
+    Prompt Rule { margin: 0; color: ansi_bright_black; }
+    Prompt #menu {
+        height: auto; max-height: 12; border: round ansi_bright_black; display: none;
+    }
     Prompt #menu.open { display: block; }
     Prompt #line { height: 1; }
     Prompt #mark { width: 2; color: #d97757; text-style: bold; }
-    Prompt #line Input { color: $foreground; }
     Prompt Input {
         border: none; height: 1; padding: 0; background: transparent; width: 1fr;
     }
     Prompt Input:focus { border: none; }
-    Prompt #hint { color: $text-muted; height: 1; }
+    Prompt #hint { color: ansi_bright_black; height: 1; }
     """
 
     class Submitted(Message):
@@ -202,6 +203,9 @@ class Prompt(Vertical):
 
 
 class RuccourseApp(App[None]):
+    """Drawn in the terminal's own colours -- its background, transparent or
+    not, shows through -- the way a CLI is."""
+
     TITLE = "ruccourse"
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "stop", "Stop", show=False, priority=True),
@@ -212,6 +216,7 @@ class RuccourseApp(App[None]):
         super().__init__()
         self.paths = paths or CoursePaths.create()
         self.paths.ensure()
+        self.theme = "textual-ansi"
         self.shell: Shell
         self._session = "checking session…"
         self._doing = ""

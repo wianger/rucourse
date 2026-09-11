@@ -31,9 +31,9 @@ class Block(Static):
 
     DEFAULT_CSS = """
     Block { height: auto; width: 1fr; margin: 0 0 1 0; }
-    Block.echo { background: $surface; color: $text-muted; padding: 0 1; }
+    Block.echo { color: ansi_bright_black; padding: 0 1; }
     Block.framed {
-        border: round $panel-lighten-3; border-title-color: $text-muted;
+        border: round ansi_bright_black; border-title-color: ansi_bright_black;
         border-title-style: bold; padding: 0 1;
     }
     Block.framed.accent { border: round #d97757; width: 64; max-width: 100%; }
