@@ -8,6 +8,7 @@ from textual.widgets import Footer, Header, Static, TabbedContent, TabPane
 
 from ..paths import CoursePaths
 from .run import RunPane
+from .signin import SignInPane
 
 TABS = ("home", "signin", "courses", "run", "settings")
 
@@ -40,7 +41,7 @@ class RuccourseApp(App[None]):
             with TabPane("Home", id="home"):
                 yield Static("Home: coming in a later stage.")
             with TabPane("Sign in", id="signin"):
-                yield Static("Sign in: coming in a later stage.")
+                yield SignInPane(self.paths)
             with TabPane("Courses", id="courses"):
                 yield Static("Courses: coming in a later stage.")
             with TabPane("Run", id="run"):
