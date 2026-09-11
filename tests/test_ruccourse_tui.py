@@ -49,6 +49,15 @@ async def _type(app: RuccourseApp, pilot: Any, line: str) -> None:
     await pilot.pause()
 
 
+async def _busy(app: RuccourseApp) -> None:
+    """Wait until a job has started; a loaded machine takes its time."""
+    for _ in range(100):
+        if app.shell.busy:
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError("no job started")
+
+
 async def _settled(app: RuccourseApp, seconds: float = 20.0) -> None:
     for _ in range(int(seconds / 0.05)):
         if not app.shell.busy and not app.prompt.asking:
@@ -110,8 +119,7 @@ async def test_esc_stops_a_run(tmp_path: Path) -> None:
     app = RuccourseApp(paths=_paths(tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
         await _type(app, pilot, "simulate --until '2026-09-13 06:00'")
-        await asyncio.sleep(0.3)
-        assert app.shell.busy
+        await _busy(app)
         await pilot.press("escape")
         await _settled(app)
         assert "interrupted" in _transcript(app)
@@ -333,8 +341,7 @@ async def test_quick_commands_work_while_a_run_is_on(tmp_path: Path) -> None:
     app = RuccourseApp(paths=_paths(tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
         await _type(app, pilot, "simulate --until '2026-09-13 06:00'")
-        await asyncio.sleep(0.3)
-        assert app.shell.busy
+        await _busy(app)
         app.shell.submit("help")
         app.shell.submit("simulate")
         await asyncio.sleep(0.3)
