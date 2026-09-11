@@ -56,6 +56,11 @@ uv run ruccourse run --simulate   # rehearse a night in a few seconds
 uv run ruccourse run
 ```
 
+`uv run ruccourse` on its own opens the app: one window with Home (the
+pre-flight), Sign in, Courses (capture, reorder, remove), Run and Settings on
+the number keys. Everything below is also there; the subcommands are for
+scripting and for reading.
+
 `setup` is `login` → `collect` → `doctor` in one go, stopping at the first step
 that fails. Each is also a command of its own. `collect` opens a browser: click
 each course you want once, then close the window — that is the whole of it.
