@@ -20,7 +20,7 @@ from .. import theme
 from ..courses import load_courses
 from ..paths import CoursePaths
 from .shell import COMMANDS, Shell
-from .transcript import ACCENT, Transcript, welcome
+from .transcript import Transcript, welcome
 
 PLACEHOLDER = "Type a command, / for the list"
 
@@ -47,6 +47,7 @@ class Prompt(Vertical):
     Prompt #menu.open { display: block; }
     Prompt #line { height: 1; }
     Prompt #mark { width: 2; color: #d97757; text-style: bold; }
+    Prompt #line Input { color: $foreground; }
     Prompt Input {
         border: none; height: 1; padding: 0; background: transparent; width: 1fr;
     }
@@ -188,8 +189,9 @@ class Prompt(Vertical):
             self._answer.set_result(line)
             return
         # Enter on a half-typed command completes it; enter again runs it.
-        typed = line[1:].split(" ")[0] if line.startswith("/") else None
-        if typed is not None and self._complete() and self.field.value.strip() != typed:
+        typed = line[1:].split(" ")[0] if line.startswith("/") else ""
+        if self.menu.has_class("open") and typed not in {c.name for c in COMMANDS}:
+            self._complete()
             return
         self._close_menu()
         self.field.value = ""
@@ -266,4 +268,4 @@ class RuccourseApp(App[None]):
         self.shell.stop()
 
 
-__all__ = ["ACCENT", "RuccourseApp"]
+__all__ = ["RuccourseApp"]

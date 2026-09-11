@@ -11,17 +11,13 @@ from __future__ import annotations
 from rich.console import Group, RenderableType
 from rich.padding import Padding
 from rich.panel import Panel
+from rich.table import Table
 from rich.text import Text
 from textual.containers import VerticalScroll
 from textual.timer import Timer
 from textual.widgets import Static
 
 from .. import theme
-
-ACTION = "⏺"
-RESULT = "⎿"
-ACCENT = "#d97757"
-"""Claude's orange: the prompt marker, the welcome mark, nothing else."""
 
 
 class Block(Static):
@@ -65,7 +61,7 @@ class ActionBlock(Block):
             self._timer = self.set_interval(0.1, self._tick)
 
     def _tick(self) -> None:
-        self._frame = (self._frame + 1) % len(theme.SPINNER_FRAMES)
+        self._frame = (self._frame + 1) % len(theme.THINKING_FRAMES)
         self._redraw()
 
     def note(self, detail: RenderableType) -> None:
@@ -77,24 +73,25 @@ class ActionBlock(Block):
         if self._timer is not None:
             self._timer.stop()
         style = theme.STYLE_OK if ok else theme.STYLE_BLOCKED
-        self._done = Text.assemble((f"{ACTION} ", style), text)
+        self._done = Text.assemble((f"{theme.ACTION} ", style), text)
         self._redraw()
 
     def _redraw(self) -> None:
         head = self._done or Text.assemble(
-            (f"{theme.SPINNER_FRAMES[self._frame]} ", ACCENT), f"{self.doing}…"
+            (f"{theme.THINKING_FRAMES[self._frame]} ", theme.ACCENT),
+            (f"{self.doing}…", theme.STYLE_DIM),
         )
         if not self.details:
             self.update(head)
             return
-        rows: list[RenderableType] = []
+        # A grid, so a detail that wraps keeps its indent under the elbow.
+        grid = Table.grid(padding=(0, 1))
+        grid.add_column(width=2)
+        grid.add_column()
         for index, detail in enumerate(self.details):
-            lead = f"{RESULT}  " if index == 0 else "   "
-            if isinstance(detail, Text):
-                rows.append(Text.assemble((lead, theme.STYLE_DIM), detail))
-            else:
-                rows.append(Padding(detail, (0, 0, 0, 3)))
-        self.update(Group(head, Padding(Group(*rows), (0, 0, 0, 2))))
+            lead = Text(theme.RESULT if index == 0 else "", style=theme.STYLE_DIM)
+            grid.add_row(lead, detail)
+        self.update(Group(head, Padding(grid, (0, 0, 0, 2))))
 
 
 class Transcript(VerticalScroll):
@@ -127,15 +124,15 @@ def welcome(version: str, config_dir: str) -> RenderableType:
     """The box Claude Code opens with, in this tool's words."""
     body = Group(
         Text.assemble(
-            ("✻ ", ACCENT),
+            ("✻ ", theme.ACCENT),
             ("Welcome to ruccourse", theme.STYLE_TITLE),
-            (f" v{version}", theme.STYLE_DIM),
+            (f"  v{version}", theme.STYLE_DIM),
         ),
         Text(""),
-        Text(
-            "Type a command, or / to see them. Start with doctor.",
-            style=theme.STYLE_DIM,
-        ),
-        Text(f"config: {config_dir}", style=theme.STYLE_DIM),
+        Text("  / for commands · doctor to check the setup", style=theme.STYLE_DIM),
+        Text(f"  config: {config_dir}", style=theme.STYLE_DIM),
     )
-    return theme.frame(body, "")
+    box = theme.frame(body, "")
+    box.width = max(48, len(config_dir) + 14)
+    box.border_style = theme.ACCENT
+    return box

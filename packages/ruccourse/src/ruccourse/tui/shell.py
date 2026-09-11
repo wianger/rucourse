@@ -23,7 +23,7 @@ from ruclogin import (
 )
 
 from .. import theme
-from ..clock import ServerClock, SystemClock
+from ..clock import Clock, ServerClock, SystemClock
 from ..collector import collect_courses_async
 from ..commands import parse_until
 from ..course import renumber
@@ -36,7 +36,7 @@ from ..settings import CourseSettings, load_settings, write_settings
 from ..simulation import FakeClock, demo_courses, plausible_system, run_simulation
 from ..window import RoundWindow
 from .dashboard import WidgetDashboard
-from .transcript import Block, Transcript
+from .transcript import Transcript
 from .voices import ActionVoice, CaptureVoice, Line, LineVoice, LogLineHandler
 
 DOMAIN = "jw"
@@ -109,22 +109,20 @@ class Shell:
         except ValueError as exc:
             self._say(str(exc), style=theme.STYLE_BLOCKED)
             return
-        if name == "stop":
-            self.stop()
-            return
-        if self.busy:
-            self._say(
-                "Something is running; stop it first (Esc).", style=theme.STYLE_WARNING
-            )
-            return
         found = next((c for c in COMMANDS if c.name == name), None)
         if found is None:
             self._say(
                 f"Unknown command {name!r}. Type / to see them.",
                 style=theme.STYLE_WARNING,
             )
-            return
-        self.job = asyncio.create_task(self._guarded(found.handler, args))
+        elif found.name == "stop":
+            self.stop()
+        elif self.busy:
+            self._say(
+                "Something is running; stop it first (Esc).", style=theme.STYLE_WARNING
+            )
+        else:
+            self.job = asyncio.create_task(self._guarded(found.handler, args))
 
     def stop(self) -> None:
         if self.busy:
@@ -151,7 +149,7 @@ class Shell:
     async def ask(self, question: str, *, password: bool = False) -> str:
         """Ask in the transcript, answer at the prompt; the answer is echoed
         like a command, a password as dots."""
-        self.out.say(Text.assemble(("? ", theme.STYLE_WARNING), question))
+        self.out.say(Text.assemble(("? ", theme.ACCENT), (question, theme.STYLE_TITLE)))
         answer = await self.questions.ask(question, password=password)
         self.out.echo("•" * 8 if password and answer else answer)
         return answer
@@ -279,8 +277,7 @@ class Shell:
             f"system with {which}. Nothing reaches the university.",
             style=theme.STYLE_DIM,
         )
-        frame = self.out.say("")
-        line = self._above(frame)
+        dashboard, line = self._screen(clock)
         self.on_status("rehearsing · Esc to stop")
         with TemporaryDirectory(prefix="ruccourse-simulate-") as scratch:
             await run_simulation(
@@ -291,7 +288,7 @@ class Shell:
                 system=plausible_system(clock, courses, settings=settings),
                 for_seconds=for_seconds,
                 headers=load_headers(self.paths) if captured else None,
-                dashboard=WidgetDashboard(clock=clock, frame=frame.update, line=line),
+                dashboard=dashboard,
                 voice=LineVoice(line),
             )
 
@@ -312,17 +309,14 @@ class Shell:
             if answer.strip().lower().startswith("n"):
                 self._say("Not started.", style=theme.STYLE_DIM)
                 return
-        frame = self.out.say("")
-        line = self._above(frame)
+        dashboard, line = self._screen(SystemClock())
         handler = LogLineHandler(line)
         logging.getLogger().addHandler(handler)
         self.on_status("running · Esc to stop")
         try:
             runner = CourseRunner.create(
                 paths=self.paths,
-                dashboard=WidgetDashboard(
-                    clock=SystemClock(), frame=frame.update, line=line
-                ),
+                dashboard=dashboard,
                 deadline=until,
                 voice=LineVoice(line),
             )
@@ -355,8 +349,7 @@ class Shell:
 
     @command("stop", "Stop what is running (or press Esc)")
     async def _stop(self, _args: list[str]) -> None:
-        # Handled in `submit`, before the busy check; listed here for the menu.
-        self.stop()
+        """Dispatched by `submit` itself, since it must work while busy."""
 
     @command("clear", "Clear the transcript")
     async def clear(self, _args: list[str]) -> None:
@@ -393,13 +386,15 @@ class Shell:
             style=theme.STYLE_BLOCKED,
         )
 
-    def _above(self, frame: Block) -> Line:
-        """Lines a run leaves behind go above its frame, which stays last."""
+    def _screen(self, clock: Clock) -> tuple[WidgetDashboard, Line]:
+        """A run's place in the transcript: a frame that stays last, and the
+        lines it leaves behind slipping in above it."""
+        frame = self.out.say("")
 
         def line(renderable: RenderableType) -> None:
             self.out.say(renderable, above=frame)
 
-        return line
+        return WidgetDashboard(clock=clock, frame=frame.update, line=line), line
 
 
 def _until(args: list[str]) -> datetime | None:
