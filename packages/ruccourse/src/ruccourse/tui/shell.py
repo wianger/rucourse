@@ -59,17 +59,22 @@ class Command:
     usage: str
     summary: str
     handler: Handler
+    quick: bool
+    """Over in a moment and nothing to do with a run: allowed while one is on."""
 
 
 COMMANDS: list[Command] = []
 """In the order the menu lists them: the order they are defined below."""
 
 
-def command(usage: str, summary: str) -> Callable[[Handler], Handler]:
+def command(
+    usage: str, summary: str, *, quick: bool = False
+) -> Callable[[Handler], Handler]:
     """Register a `Shell` method as a command; its first word is the name."""
 
     def register(handler: Handler) -> Handler:
-        COMMANDS.append(Command(usage.split(maxsplit=1)[0], usage, summary, handler))
+        name = usage.split(maxsplit=1)[0]
+        COMMANDS.append(Command(name, usage, summary, handler, quick))
         return handler
 
     return register
@@ -103,6 +108,8 @@ class Shell:
         """A bar of its own for the run's status line: the frame in the
         transcript scrolls away under the timeline; this never does."""
         self.job: asyncio.Task[None] | None = None
+        self._asides: list[asyncio.Task[None]] = []
+        """Quick commands in flight, held so the loop does not drop them."""
 
     @property
     def busy(self) -> bool:
@@ -126,6 +133,11 @@ class Shell:
             )
         elif found.name == "stop":
             self.stop()
+        elif found.quick:
+            # Reading the list or the settings while a run is on is fine; it
+            # is a second run, or a browser, that would collide.
+            aside = asyncio.create_task(self._guarded(found.handler, args))
+            self._asides.append(aside)
         elif self.busy:
             self._say(
                 "Something is running; stop it first (Esc).", style=theme.STYLE_WARNING
@@ -150,7 +162,9 @@ class Shell:
         except Exception as exc:
             self._say(str(exc), style=theme.STYLE_BLOCKED)
         finally:
-            self.on_status("")
+            self._asides = [task for task in self._asides if not task.done()]
+            if not self.busy:
+                self.on_status("")
 
     def _say(self, text: str, *, style: str = "") -> None:
         self.out.say(Text(text, style=style))
@@ -178,7 +192,7 @@ class Shell:
 
     # -- the commands, in menu order ------------------------------------------
 
-    @command("doctor", "Check the setup offline")
+    @command("doctor", "Check the setup offline", quick=True)
     async def doctor(self, _args: list[str]) -> None:
         settings = load_settings(self.paths)
         self._report(PreFlight(paths=self.paths, settings=settings).offline(), settings)
@@ -243,7 +257,7 @@ class Shell:
         action.finish(f"Captured {len(captured)} course(s)")
         await self.courses([])
 
-    @command("courses [move A B | remove N]", "The course list, in order")
+    @command("courses [move A B | remove N]", "The course list, in order", quick=True)
     async def courses(self, args: list[str]) -> None:
         match args:
             case []:
@@ -339,7 +353,7 @@ class Shell:
         finally:
             logging.getLogger().removeHandler(handler)
 
-    @command("config [key [value]]", "Show or change a setting")
+    @command("config [key [value]]", "Show or change a setting", quick=True)
     async def config(self, args: list[str]) -> None:
         data = load_settings(self.paths).model_dump()
         match args:
@@ -357,7 +371,7 @@ class Shell:
                 msg = "Usage: config [key [value]]"
                 raise ValueError(msg)
 
-    @command("paths", "Where everything lives")
+    @command("paths", "Where everything lives", quick=True)
     async def show_paths(self, _args: list[str]) -> None:
         self.out.say(paths_table(self.paths))
 
@@ -365,18 +379,18 @@ class Shell:
     async def _stop(self, _args: list[str]) -> None:
         """Dispatched by `submit` itself, since it must work while busy."""
 
-    @command("clear", "Clear the transcript")
+    @command("clear", "Clear the transcript", quick=True)
     async def clear(self, _args: list[str]) -> None:
         await self.out.remove_children()
 
-    @command("help", "This list")
+    @command("help", "This list", quick=True)
     async def help(self, _args: list[str]) -> None:
         table = theme.table("Command", "What it does")
         for entry in COMMANDS:
             table.add_row(Text(entry.usage, style=theme.STYLE_NAME), entry.summary)
         self.out.say(table)
 
-    @command("quit", "Leave (or ctrl+c)")
+    @command("quit", "Leave (or ctrl+c)", quick=True)
     async def quit(self, _args: list[str]) -> None:
         self.on_quit()
 

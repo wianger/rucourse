@@ -325,3 +325,20 @@ async def test_a_run_has_a_status_bar_of_its_own_above_the_prompt(
         await pilot.press("escape")
         await _settled(app)
         assert not bar.has_class("live")
+
+
+async def test_quick_commands_work_while_a_run_is_on(tmp_path: Path) -> None:
+    """Reading the list or the settings mid-run is fine; a second run is not."""
+    app = RuccourseApp(paths=_paths(tmp_path))
+    async with app.run_test(size=(100, 40)) as pilot:
+        await _type(app, pilot, "simulate --until '2026-09-13 06:00'")
+        await asyncio.sleep(0.3)
+        assert app.shell.busy
+        app.shell.submit("help")
+        app.shell.submit("simulate")
+        await asyncio.sleep(0.3)
+        text = _transcript(app)
+        assert "Rehearse a night in seconds" in text  # help answered
+        assert "Something is running" in text  # a second run did not
+        await pilot.press("escape")
+        await _settled(app)
