@@ -95,7 +95,7 @@ def timeline_line(row: RoundRow) -> Text:
     """The line a Round leaves in scrollback: the Round record, in one breath."""
     text = Text()
     text.append(_hms(row.opened_at), style=theme.STYLE_DIM)
-    text.append(f"  Round {row.index}", style=theme.STYLE_TITLE)
+    text.append(f"  Round {row.index}", style=theme.STYLE_NAME)
     text.append(f" · {row.sent} sent")
     if row.peak_sent:
         text.append(f" ({row.peak_sent} in peak)")
@@ -145,7 +145,9 @@ def closing_panel(outcome: RunOutcome) -> RenderableType:
         )
         table.columns[2].overflow = "fold"
         for name, requests, breakdown in outcome.per_course:
-            table.add_row(name, str(requests), breakdown)
+            table.add_row(
+                Text(name, style=theme.STYLE_COURSE), str(requests), breakdown
+            )
         lines.append(table)
     if outcome.record_file is not None and not outcome.rehearsal:
         # A rehearsal's record lives in a scratch directory that is gone by
@@ -363,7 +365,7 @@ class RunDashboard:
                 reply = Text(row.last_reply)
             table.add_row(
                 str(row.position),
-                row.name,
+                Text(row.name, style="" if row.resolved else theme.STYLE_COURSE),
                 str(row.sent),
                 str(row.no_seats),
                 str(row.refused),

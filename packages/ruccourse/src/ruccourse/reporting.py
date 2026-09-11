@@ -22,7 +22,9 @@ LOGGER = logging.getLogger("ruccourse")
 def won_line(course: str) -> Text:
     """The one line a night is for."""
     return Text.assemble(
-        (f"{theme.OK} {course} is yours. ", theme.STYLE_OK),
+        (f"{theme.OK} ", theme.STYLE_OK),
+        (course, theme.STYLE_COURSE),
+        (" is yours. ", theme.STYLE_OK),
         (
             "A seat was won, and the course has left the list so a later run "
             "leaves it be.",

@@ -42,6 +42,10 @@ STYLE_PEAK = "bold magenta"
 STYLE_SENDING = "bold cyan"
 STYLE_WAITING = "yellow"
 STYLE_NUMBER = "bold"
+STYLE_NAME = "bold cyan"
+"""A command, a key, a Round: the things one can type or point at."""
+STYLE_COURSE = "bold bright_blue"
+"""A course's name, wherever it appears."""
 
 
 def frame(body: RenderableType, title: str) -> Panel:

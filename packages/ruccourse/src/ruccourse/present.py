@@ -92,7 +92,11 @@ def courses_table(courses: list[tuple[int, str, str]]) -> Panel:
     """(position, name, semester), in Preference position order."""
     table = theme.table("#", "Course", "Semester", numbers=("#",))
     for position, name, semester in courses:
-        table.add_row(Text(str(position), style=theme.STYLE_DIM), name, semester)
+        table.add_row(
+            Text(str(position), style=theme.STYLE_DIM),
+            Text(name, style=theme.STYLE_COURSE),
+            semester,
+        )
     return theme.frame(table, "Courses")
 
 

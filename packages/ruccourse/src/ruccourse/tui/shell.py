@@ -159,7 +159,7 @@ class Shell:
     async def ask(self, question: str, *, password: bool = False) -> str:
         """Ask in the transcript, answer at the prompt; the answer is echoed
         like a command, a password as dots."""
-        self.out.say(Text.assemble(("? ", theme.ACCENT), (question, theme.STYLE_TITLE)))
+        self.out.say(Text.assemble(("? ", theme.ACCENT), (question, theme.STYLE_NAME)))
         answer = await self.questions.ask(question, password=password)
         self.out.echo("•" * 8 if password and answer else answer)
         return answer
@@ -377,7 +377,7 @@ class Shell:
     async def help(self, _args: list[str]) -> None:
         table = theme.table("Command", "What it does")
         for entry in COMMANDS:
-            table.add_row(Text(entry.usage, style=theme.STYLE_TITLE), entry.summary)
+            table.add_row(Text(entry.usage, style=theme.STYLE_NAME), entry.summary)
         self.out.say(table)
 
     @command("quit", "Leave (or ctrl+c)")

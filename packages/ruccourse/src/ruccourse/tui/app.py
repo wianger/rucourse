@@ -55,7 +55,7 @@ class Prompt(Vertical):
         border: none; height: 1; padding: 0; background: transparent; width: 1fr;
     }
     Prompt Input:focus { border: none; }
-    Prompt #hint { color: ansi_bright_black; height: 1; }
+    Prompt #hint { height: 1; }
     """
 
     class Submitted(Message):
@@ -91,8 +91,8 @@ class Prompt(Vertical):
     def menu(self) -> OptionList:
         return self.query_one("#menu", OptionList)
 
-    def hint(self, text: str) -> None:
-        self.query_one("#hint", Static).update(Text(text, style=theme.STYLE_DIM))
+    def hint(self, text: Text) -> None:
+        self.query_one("#hint", Static).update(text)
 
     @property
     def asking(self) -> bool:
@@ -130,7 +130,7 @@ class Prompt(Vertical):
         self.menu.add_options(
             Option(
                 Text.assemble(
-                    (f"/{c.usage}", theme.STYLE_TITLE),
+                    (f"/{c.usage}", theme.STYLE_NAME),
                     (f"  {c.summary}", theme.STYLE_DIM),
                 ),
                 id=c.name,
@@ -273,11 +273,24 @@ class RuccourseApp(App[None]):
             # A job cancelled by the app closing still reports in.
             return
         courses = len(load_courses(self.paths))
-        parts = [self._session, f"{courses} course{'s' if courses != 1 else ''}"]
+        hint = Text()
+        hint.append(
+            self._session,
+            style=theme.STYLE_OK
+            if self._session == "session ok"
+            else theme.STYLE_WARNING,
+        )
+        hint.append(
+            f" · {courses} course{'s' if courses != 1 else ''}", style=theme.STYLE_DIM
+        )
         if self._doing:
-            parts.append(self._doing)
-        parts.append("esc stops · ctrl+c leaves")
-        self.prompt.hint(" · ".join(parts))
+            hint.append(f" · {self._doing}", style=theme.ACCENT)
+        hint.append(" · ", style=theme.STYLE_DIM)
+        hint.append("esc", style=theme.STYLE_NAME)
+        hint.append(" stops · ", style=theme.STYLE_DIM)
+        hint.append("ctrl+c", style=theme.STYLE_NAME)
+        hint.append(" leaves", style=theme.STYLE_DIM)
+        self.prompt.hint(hint)
 
     def on_resize(self) -> None:
         # The sidebar is a luxury the transcript pays for; below ninety

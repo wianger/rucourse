@@ -31,7 +31,7 @@ class Block(Static):
 
     DEFAULT_CSS = """
     Block { height: auto; width: 1fr; margin: 0 0 1 0; }
-    Block.echo { color: ansi_bright_black; padding: 0 1; }
+    Block.echo { padding: 0 1; }
     Block.framed {
         border: round ansi_bright_black; border-title-color: ansi_bright_black;
         border-title-style: bold; padding: 0 1;
@@ -126,7 +126,8 @@ class Transcript(VerticalScroll):
         return self._place(Block(renderable), above)
 
     def echo(self, command: str) -> Block:
-        return self._place(Block(Text(f"> {command}"), classes="echo"), None)
+        line = Text.assemble(("> ", theme.ACCENT), (command, theme.STYLE_NAME))
+        return self._place(Block(line, classes="echo"), None)
 
     def action(self, doing: str) -> ActionBlock:
         return self._place(ActionBlock(doing), None)
@@ -153,18 +154,15 @@ def welcome(version: str, config_dir: str) -> RenderableType:
         ),
         Text(""),
         Text.assemble(
-            ("  run", theme.STYLE_TITLE),
-            (
-                "     sign in, capture, wait for the seats",
-                theme.STYLE_DIM,
-            ),
+            ("  run", theme.STYLE_NAME),
+            ("     sign in, capture, wait for the seats", theme.STYLE_DIM),
         ),
         Text.assemble(
-            ("  /", theme.STYLE_TITLE),
+            ("  /", theme.STYLE_NAME),
             ("       shows everything else", theme.STYLE_DIM),
         ),
         Text.assemble(
-            ("  doctor", theme.STYLE_TITLE),
+            ("  doctor", theme.STYLE_NAME),
             ("  checks the setup first", theme.STYLE_DIM),
         ),
         Text(""),

@@ -39,11 +39,11 @@ class Sidebar(Static):
         one whose seat is won."""
         wanted = load_courses(self.paths)
         won = load_selected(self.paths)
-        lines: list[RenderableType] = [Text("Courses", style=theme.STYLE_TITLE)]
+        lines: list[RenderableType] = [Text("Courses", style=theme.ACCENT)]
         lines.extend(
             Text.assemble(
-                (f" {theme.PENDING} ", theme.STYLE_DIM),
-                course.name,
+                (f" {theme.PENDING} ", theme.STYLE_NAME),
+                (course.name, theme.STYLE_COURSE),
                 (f"  {course.row}", theme.STYLE_DIM),
             )
             for course in wanted
