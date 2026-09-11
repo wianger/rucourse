@@ -2,11 +2,27 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta
+from enum import Enum
 
 from .clock import Clock, ServerClock, SystemClock
 from .settings import PEAK_LEAD_SECONDS, CourseSettings
 
 LOGGER = logging.getLogger("ruccourse")
+
+
+class Phase(Enum):
+    """Where a run stands with respect to sending, the one question a Round
+    asks. CLOSED and FINISHED both stop it; the difference is whether there
+    is a next Round to wait for."""
+
+    CLOSED = "closed"
+    """Between Windows: nothing may be sent."""
+    SHOULDER = "shoulder"
+    """Inside the Window, at the ordinary pace."""
+    PEAK = "peak"
+    """Around the mark, at the hard limit."""
+    FINISHED = "finished"
+    """The run is over, whatever is still pending."""
 
 
 class RoundWindow:
@@ -67,6 +83,13 @@ class RoundWindow:
         past_mark = position - self.settings.round_lead_seconds
         start = -PEAK_LEAD_SECONDS
         return start <= past_mark < start + self.settings.peak_seconds
+
+    def phase(self) -> Phase:
+        """The Window's own answer: closed, shoulder or peak. Never finished --
+        that is the run's to say."""
+        if not self.is_open():
+            return Phase.CLOSED
+        return Phase.PEAK if self.in_peak() else Phase.SHOULDER
 
     def mark(self) -> datetime:
         """The Seat release the open -- or next -- window is aimed at.

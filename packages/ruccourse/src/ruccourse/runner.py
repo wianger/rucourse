@@ -30,7 +30,7 @@ from .round import CourseSelector, Round
 from .session import SessionKeeper, SessionLostError
 from .settings import CourseSettings, load_settings
 from .ui import RunDashboard
-from .window import RoundWindow
+from .window import Phase, RoundWindow
 
 LOGGER = logging.getLogger("ruccourse")
 
@@ -298,32 +298,34 @@ class CourseRunner:
         stop_signal: asyncio.Event,
     ) -> None:
         """Run rounds until the courses, or the time, run out."""
+
+        def bursting() -> bool:
+            elapsed = self.clock.monotonic() - started_at
+            return burst and elapsed < self.settings.burst_seconds
+
+        def phase() -> Phase:
+            # The run's own reasons to stop come first; then a Burst, which is
+            # aimed at nothing and so has no Peak; then the Window's geometry.
+            if self.ledger.session_lost or self._past_deadline():
+                return Phase.FINISHED
+            if bursting():
+                return Phase.SHOULDER
+            return self.window.phase()
+
         round_ = Round(
             client=client,
             settings=self.settings,
             limiter=self.limiter,
             selector=self.selector,
-            is_open=lambda: (
-                not self.ledger.session_lost
-                and (
-                    not self._window_applies(burst=burst, started_at=started_at)
-                    or self.window.is_open()
-                )
-            ),
-            is_finished=self._past_deadline,
+            phase=phase,
             on_result=self._handle_result,
             clock=self.clock,
-            # A Burst is aimed at nothing, so it has no Peak.
-            in_peak=lambda: (
-                self._window_applies(burst=burst, started_at=started_at)
-                and self.window.in_peak()
-            ),
         )
         while courses:
             if self._past_deadline():
                 LOGGER.info("Reached the configured stop time.")
                 break
-            aimed = self._window_applies(burst=burst, started_at=started_at)
+            aimed = not bursting()
             if aimed:
                 # The Interlude reads the wait itself, after the round has
                 # drained: an in-flight request can take as long as the
@@ -435,10 +437,6 @@ class CourseRunner:
                 continue
             since_report = 0.0
             self.reporter.report(len(course_list))
-
-    def _window_applies(self, *, burst: bool, started_at: float) -> bool:
-        elapsed = self.clock.monotonic() - started_at
-        return not (burst and elapsed < self.settings.burst_seconds)
 
     async def _sleep_or_stop(self, seconds: float, stop_signal: asyncio.Event) -> None:
         """Wait out *seconds* on the clock, or return early once stopped."""

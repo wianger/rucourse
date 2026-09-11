@@ -9,6 +9,7 @@ from ruccourse.outcome import SelectionResult, classify_result
 from ruccourse.pacing import RateLimiter
 from ruccourse.round import CourseSelector, Round
 from ruccourse.settings import CourseSettings
+from ruccourse.window import Phase
 
 
 def _courses(count: int) -> list[Course]:
@@ -38,8 +39,7 @@ class SlowClient:
 def _round(
     client: object,
     *,
-    is_open: Any,
-    is_finished: Any = lambda: False,
+    phase: Any,
     on_result: Any = None,
     **overrides: Any,
 ) -> Round:
@@ -54,27 +54,25 @@ def _round(
         settings=settings,
         limiter=RateLimiter(settings.requests_per_second),
         selector=CourseSelector(settings.priority_weight),
-        is_open=is_open,
-        is_finished=is_finished,
+        phase=phase,
         on_result=on_result or ignore,
     )
 
 
 async def test_a_round_stops_when_the_window_closes() -> None:
     client = SlowClient()
-    open_for = iter([True] * 3 + [False] * 100)
-    round_ = _round(client, is_open=lambda: next(open_for))
+    phases = iter([Phase.SHOULDER] * 3 + [Phase.CLOSED] * 100)
+    round_ = _round(client, phase=lambda: next(phases))
 
     await round_.run(_courses(2))
 
-    # Three checks pass at the top of the loop; the fourth closes it. The
-    # re-check after the pacer costs one of them.
-    assert 0 < len(client.sent) <= 3
+    # Three reads say open, then it is closed; a launch costs three reads.
+    assert len(client.sent) == 1
 
 
 async def test_a_round_stops_at_the_deadline_even_with_the_window_open() -> None:
     client = SlowClient()
-    round_ = _round(client, is_open=lambda: True, is_finished=lambda: True)
+    round_ = _round(client, phase=lambda: Phase.FINISHED)
 
     await round_.run(_courses(2))
 
@@ -89,8 +87,10 @@ async def test_a_round_waits_for_what_it_launched_before_returning() -> None:
     """
     client = SlowClient()
     client.gate.clear()
-    open_for = iter([True] * 2 + [False] * 100)
-    round_ = _round(client, is_open=lambda: next(open_for))
+    # The phase is asked at the top of the loop, when sizing the in-flight
+    # cap, and again after the pacer: three reads per launch.
+    phases = iter([Phase.SHOULDER] * 3 + [Phase.CLOSED] * 100)
+    round_ = _round(client, phase=lambda: next(phases))
 
     task = asyncio.create_task(round_.run(_courses(1)))
     for _ in range(10):
@@ -107,7 +107,7 @@ async def test_a_round_waits_for_what_it_launched_before_returning() -> None:
 async def test_a_round_never_exceeds_the_in_flight_cap() -> None:
     client = SlowClient()
     client.gate.clear()
-    round_ = _round(client, is_open=lambda: True, max_concurrent_requests=3)
+    round_ = _round(client, phase=lambda: Phase.SHOULDER, max_concurrent_requests=3)
 
     task = asyncio.create_task(round_.run(_courses(5)))
     await asyncio.sleep(0.05)

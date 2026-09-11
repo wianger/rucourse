@@ -21,7 +21,7 @@ from ruccourse.simulation import (
     run_simulation,
     simulated_courses,
 )
-from ruccourse.window import RoundWindow
+from ruccourse.window import Phase, RoundWindow
 from test_ruccourse_round import SlowClient, _courses  # type: ignore[import-untyped]
 
 AT_THE_MARK = datetime(2026, 9, 11, 13, 0, 0)
@@ -81,10 +81,8 @@ async def _in_flight_under(*, peak: bool) -> int:
         settings=settings,
         limiter=RateLimiter(settings.requests_per_second),
         selector=CourseSelector(1.0),
-        is_open=lambda: True,
-        is_finished=lambda: False,
+        phase=lambda: Phase.PEAK if peak else Phase.SHOULDER,
         on_result=lambda *_args: None,  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
-        in_peak=lambda: peak,
     )
     task = asyncio.create_task(round_.run(_courses(5)))
     await asyncio.sleep(0.05)
