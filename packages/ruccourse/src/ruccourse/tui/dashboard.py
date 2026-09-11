@@ -28,11 +28,14 @@ class WidgetDashboard(RunDashboard):
     line look like.
     """
 
-    def __init__(self, *, clock: Clock, frame: Line, line: Line) -> None:
+    def __init__(
+        self, *, clock: Clock, frame: Line, line: Line, bar: Line | None = None
+    ) -> None:
         super().__init__(Console(), enabled=False, clock=clock)
         self.enabled = True
         self._draw_frame = frame
         self._draw_line = line
+        self._draw_bar = bar
         self._last_drawn = 0.0
 
     def __enter__(self) -> WidgetDashboard:
@@ -56,9 +59,13 @@ class WidgetDashboard(RunDashboard):
             return
         self._last_drawn = now
         self._draw_frame(self.render(view))
+        if self._draw_bar is not None:
+            self._draw_bar(self.status_line(view))
 
     def say(self, line: RenderableType) -> None:
         self._draw_line(line)
 
     def finish(self, panel: RenderableType) -> None:
         self._draw_frame(panel)
+        if self._draw_bar is not None:
+            self._draw_bar("")

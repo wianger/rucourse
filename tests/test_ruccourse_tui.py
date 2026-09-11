@@ -15,7 +15,7 @@ from ruccourse.paths import CoursePaths
 from ruccourse.settings import load_settings
 from ruccourse.tui import RuccourseApp
 from ruccourse.tui.transcript import Block, Transcript
-from textual.widgets import Input, OptionList
+from textual.widgets import Input, OptionList, Static
 
 
 def _paths(tmp_path: Path) -> CoursePaths:
@@ -307,3 +307,21 @@ async def test_the_sidebar_lists_what_is_wanted_and_what_was_won(
         assert "◌ 算法  1" in text
         assert "◌ 编译  2" in text
         assert "✔ 高等数学  09-12 00:05" in text
+
+
+async def test_a_run_has_a_status_bar_of_its_own_above_the_prompt(
+    tmp_path: Path,
+) -> None:
+    """The frame in the transcript scrolls away under the timeline; the bar
+    never does, and goes when the run does."""
+    app = RuccourseApp(paths=_paths(tmp_path))
+    async with app.run_test(size=(100, 40)) as pilot:
+        bar = app.query_one("#run-bar", Static)
+        assert not bar.has_class("live")
+        await _type(app, pilot, "simulate --until '2026-09-13 06:00'")
+        await asyncio.sleep(0.4)
+        assert bar.has_class("live")
+        assert "Round" in _plain(bar.visual)  # pyright: ignore[reportUnknownMemberType, reportAttributeAccessIssue, reportArgumentType]
+        await pilot.press("escape")
+        await _settled(app)
+        assert not bar.has_class("live")

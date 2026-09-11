@@ -282,6 +282,12 @@ class RunDashboard:
             return theme.STOPPED
         return theme.SPINNER_FRAMES[self._frame]
 
+    def status_line(self, view: RunView) -> Text:
+        """The one line to read: the Phase and when the next thing happens.
+        For a bar of its own, where the frame may have scrolled away."""
+        self._frame = (self._frame + 1) % len(theme.SPINNER_FRAMES)
+        return self._status(view)
+
     def _status(self, view: RunView) -> Text:
         """The line to read at two in the morning: what is it doing, and when
         does the next thing happen."""

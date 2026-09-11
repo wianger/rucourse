@@ -93,12 +93,16 @@ class Shell:
         questions: Questions,
         on_quit: Callable[[], None],
         on_status: Callable[[str], None],
+        run_bar: Line,
     ) -> None:
         self.paths = paths
         self.out = transcript
         self.questions = questions
         self.on_quit = on_quit
         self.on_status = on_status
+        self.run_bar = run_bar
+        """A bar of its own for the run's status line: the frame in the
+        transcript scrolls away under the timeline; this never does."""
         self.job: asyncio.Task[None] | None = None
 
     @property
@@ -285,7 +289,7 @@ class Shell:
             style=theme.STYLE_DIM,
         )
         dashboard, line = self._screen(clock)
-        self.on_status("rehearsing · Esc to stop")
+        self.on_status("rehearsing")
         with TemporaryDirectory(prefix="ruccourse-simulate-") as scratch:
             await run_simulation(
                 paths=CoursePaths.create(scratch),
@@ -326,7 +330,7 @@ class Shell:
         dashboard, line = self._screen(SystemClock())
         handler = LogLineHandler(line)
         logging.getLogger().addHandler(handler)
-        self.on_status("running · Esc to stop")
+        self.on_status("running")
         try:
             runner = CourseRunner.create(
                 paths=self.paths,
@@ -408,7 +412,10 @@ class Shell:
         def line(renderable: RenderableType) -> None:
             self.out.say(renderable, above=frame)
 
-        return WidgetDashboard(clock=clock, frame=frame.update, line=line), line
+        dashboard = WidgetDashboard(
+            clock=clock, frame=frame.update, line=line, bar=self.run_bar
+        )
+        return dashboard, line
 
 
 def _until(args: list[str]) -> datetime | None:

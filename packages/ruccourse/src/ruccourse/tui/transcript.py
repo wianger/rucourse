@@ -136,7 +136,9 @@ class Transcript(VerticalScroll):
             self.mount(block, before=above)
         else:
             self.mount(block)
-        self.scroll_end(animate=False)
+        # After the layout that gives the new block its height, or the
+        # scroll stops one block short of the bottom.
+        self.call_after_refresh(self.scroll_end, animate=False)
         return block
 
 

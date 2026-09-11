@@ -6,6 +6,7 @@ import asyncio
 from importlib.metadata import PackageNotFoundError, version
 from typing import ClassVar
 
+from rich.console import RenderableType
 from rich.text import Text
 from textual import on
 from textual.app import App, ComposeResult
@@ -210,6 +211,8 @@ class RuccourseApp(App[None]):
     TITLE = "ruccourse"
     CSS = """
     #body { height: 1fr; }
+    #run-bar { height: auto; padding: 0 2; display: none; }
+    #run-bar.live { display: block; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "stop", "Stop", show=False, priority=True),
@@ -229,6 +232,7 @@ class RuccourseApp(App[None]):
         with Horizontal(id="body"):
             yield Transcript()
             yield Sidebar(self.paths)
+        yield Static("", id="run-bar")
         yield Prompt()
 
     @property
@@ -244,6 +248,7 @@ class RuccourseApp(App[None]):
             questions=self.prompt,
             on_quit=self.exit,
             on_status=self._set_doing,
+            run_bar=self._run_bar,
         )
         self.prompt.field.focus()
         self._refresh_hint()
@@ -252,6 +257,12 @@ class RuccourseApp(App[None]):
     async def _check_session(self) -> None:
         self._session = await self.shell.session_state()
         self._refresh_hint()
+
+    def _run_bar(self, line: RenderableType) -> None:
+        """What a run is doing right now, pinned above the prompt."""
+        bar = self.query_one("#run-bar", Static)
+        bar.update(line)
+        bar.set_class(bool(line), "live")
 
     def _set_doing(self, doing: str) -> None:
         self._doing = doing
