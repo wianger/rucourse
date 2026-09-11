@@ -227,6 +227,24 @@ file or running under cron stays clean. Everything goes to the log file either w
 `ruccourse run` prints a summary on exit — what was secured, what was not, how many
 requests and how long — including when you stop it with Ctrl+C. Logs rotate at 5 MB.
 
+### The round record
+
+Every run also leaves a **round record**: one JSONL file under the `records`
+directory that `ruccourse paths` reports, named for the moment the run started.
+It has a line per round — requests sent, what came back, latency spread, the
+server-clock offset, how many requests were in flight at the peak — and a line
+for every reply that said anything other than "no seats", placed in seconds
+from the five-minute mark it was aimed at. The summary quotes it:
+
+```
+Won 经济学原理I07班 at +3.2s from the 13:00 mark (Round 14 of 27, 71 requests, offset -1.4s)
+```
+
+Seats are released on the mark, so where in the round a reply landed is the
+one number worth tuning by. Nothing from a payload, cookie or token is written
+to a record; they are kept indefinitely (a night is a few kilobytes), and
+`--simulate` writes the same file into its throwaway directory.
+
 ## Runtime paths
 
 Runtime files live in the standard per-user directories:

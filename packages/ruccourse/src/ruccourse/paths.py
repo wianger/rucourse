@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from platformdirs import user_config_path, user_data_path, user_log_path
@@ -49,6 +50,14 @@ class CoursePaths:
     @property
     def log_file(self) -> Path:
         return self.log_dir / "ruccourse.log"
+
+    @property
+    def runs_dir(self) -> Path:
+        """Where Round records go: one file per run, kept for good."""
+        return self.log_dir / "runs"
+
+    def run_record_file(self, started: datetime) -> Path:
+        return self.runs_dir / f"{started:%Y-%m-%dT%H-%M-%S}.jsonl"
 
     @property
     def package_ring_file(self) -> Path:

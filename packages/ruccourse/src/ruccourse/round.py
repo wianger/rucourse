@@ -4,8 +4,10 @@ import asyncio
 import logging
 from collections import Counter
 from collections.abc import Callable
+from dataclasses import replace
 
 from .client import CourseClient
+from .clock import Clock, SystemClock
 from .course import Course
 from .outcome import SelectionResult
 from .pacing import RateLimiter
@@ -76,6 +78,7 @@ class Round:
         is_open: Callable[[], bool],
         is_finished: Callable[[], bool],
         on_result: Callable[[SelectionResult, Course, list[Course]], None],
+        clock: Clock | None = None,
     ) -> None:
         self.client = client
         self.settings = settings
@@ -84,11 +87,18 @@ class Round:
         self.is_open = is_open
         self.is_finished = is_finished
         self.on_result = on_result
+        self.clock: Clock = clock or SystemClock()
         self.sent = 0
+        """Requests launched over the whole run."""
+        self.sent_this_round = 0
+        self.peak_inflight = 0
+        """The most requests in flight at once during the last round."""
 
     async def run(self, courses: list[Course]) -> None:
         inflight: set[asyncio.Task[None]] = set()
         slots = asyncio.Semaphore(self.settings.max_concurrent_requests)
+        self.sent_this_round = 0
+        self.peak_inflight = 0
         try:
             while courses and self.is_open() and not self.is_finished():
                 await self.limiter.wait()
@@ -107,6 +117,8 @@ class Round:
                 inflight.add(task)
                 task.add_done_callback(inflight.discard)
                 self.sent += 1
+                self.sent_this_round += 1
+                self.peak_inflight = max(self.peak_inflight, len(inflight))
         finally:
             await drain(inflight)
 
@@ -117,7 +129,16 @@ class Round:
         slots: asyncio.Semaphore,
     ) -> None:
         try:
+            # Stamped here, not in the client, so a stand-in client's replies
+            # are timed exactly as real ones are.
+            sent_at = self.clock.now()
+            started = self.clock.monotonic()
             result = await self.client.select(course.name, course.payload)
+            result = replace(
+                result,
+                sent_at=sent_at,
+                latency=self.clock.monotonic() - started,
+            )
             self.on_result(result, course, courses)
         except Exception:
             LOGGER.exception("Unexpected error while requesting %s", course.name)

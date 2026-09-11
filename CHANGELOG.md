@@ -6,6 +6,17 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Added
 
+- **Every run leaves a round record.** Twenty real runs had produced a log
+  that was half "Idle for 268s" and said nothing about any round: not how
+  many requests it sent, not how long replies took, not the second past the
+  mark at which a seat appeared -- so the two seats ever won were the whole
+  of the tool's timing evidence about itself. A run now writes one JSONL file
+  (see `ruccourse paths`) with a line per round and a line for every reply
+  other than "no seats", placed in seconds from the mark, and the summary
+  quotes it: `Won X at +3.2s from the 13:00 mark (Round 14 of 27, 71
+  requests, offset -1.4s)`. A rehearsal writes the same file. Nothing from a
+  payload, cookie or token is in it. See #7.
+
 - **`ruccourse collect` opens the selection page directly.** The academic
   system is a single-page application and the selection page is one of its
   routes -- `student-choice-center`, resource code XSMH0303, the same code the

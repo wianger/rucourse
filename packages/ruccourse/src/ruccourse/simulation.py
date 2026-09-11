@@ -5,10 +5,11 @@ import heapq
 import random
 from collections.abc import AsyncGenerator, Coroutine, Mapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from itertools import count
+from pathlib import Path
 from typing import Any, TypeVar, cast
 
 from ruclogin import gen_semester_codes
@@ -405,6 +406,10 @@ class SimulatedSession:
         )
 
 
+def _no_lines() -> list[str]:
+    return []
+
+
 @dataclass(slots=True)
 class SimulationReport:
     """Everything a simulated run did, in the terms the invariants are in."""
@@ -422,6 +427,10 @@ class SimulationReport:
     skew_seconds: float
     per_course: list[tuple[str, int, str]]
     """(course, requests, what came back) -- the same breakdown a real run logs."""
+    wins: list[str] = field(default_factory=_no_lines)
+    """Where in its Round each seat was won, as the summary would say it."""
+    record_file: Path | None = None
+    """The Round record the rehearsal wrote, in the scratch directory."""
 
     def requests_for(self, course_name: str) -> list[RequestRecord]:
         return [record for record in self.requests if record.course_name == course_name]
@@ -512,6 +521,8 @@ async def run_simulation(
             (counter.name, counter.total, counter.summarise())
             for counter in runner.stats.totals.course_totals.values()
         ],
+        wins=runner.record.describe_wins(),
+        record_file=runner.record.path,
     )
 
 

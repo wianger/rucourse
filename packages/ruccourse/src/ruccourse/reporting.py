@@ -160,7 +160,13 @@ class RunReporter:
             worst_reqs,
         )
 
-    def summary(self, elapsed: float, pending: list[str]) -> None:
+    def summary(
+        self,
+        elapsed: float,
+        pending: list[str],
+        *,
+        wins: list[str] | None = None,
+    ) -> None:
         # The run is over, and a chime still ringing over the summary is the
         # last thing anyone needs at three in the morning.
         self.player.stop()
@@ -184,5 +190,9 @@ class RunReporter:
             )
         if selected:
             LOGGER.info("Selected: %s", ", ".join(selected))
+        # Where in the Round each seat was won. Two real wins are the only
+        # timing evidence this tool had ever left behind before this line.
+        for line in wins or []:
+            LOGGER.info(line)
         if pending:
             LOGGER.info("Still unselected: %s", ", ".join(pending))

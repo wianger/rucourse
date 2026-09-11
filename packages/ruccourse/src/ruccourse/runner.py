@@ -21,6 +21,7 @@ from .outcome import (
 from .pacing import RateController, RateLimiter
 from .paths import CoursePaths
 from .player import Player
+from .record import RunRecord
 from .reporting import RunReporter
 from .round import CourseSelector, Round
 from .session import SessionKeeper, SessionLostError
@@ -73,6 +74,7 @@ class CourseRunner:
         reporter: RunReporter,
         client_factory: ClientFactory = CourseClient,
         deadline: datetime | None = None,
+        record: RunRecord | None = None,
     ) -> None:
         self.paths = paths
         self.settings = settings
@@ -94,6 +96,9 @@ class CourseRunner:
         # a fake here means a test can drive run() without a network.
         self.client_factory = client_factory
         self.deadline = deadline
+        # Unwritten unless a path is given: the record is evidence for later,
+        # and a test driving one Round has no later.
+        self.record = record or RunRecord(clock=clock, server_clock=server_clock)
         self.pending: list[Course] = []
 
     @classmethod
@@ -162,6 +167,11 @@ class CourseRunner:
             ),
             client_factory=client_factory or CourseClient,
             deadline=deadline,
+            record=RunRecord(
+                path=paths.run_record_file(clock.now()),
+                clock=clock,
+                server_clock=server_clock,
+            ),
         )
 
     def validate_settings(self) -> None:
@@ -203,6 +213,8 @@ class CourseRunner:
             LOGGER.info("Stopping at %s", self.deadline.strftime("%Y-%m-%d %H:%M:%S"))
         LOGGER.info("Config: %s", self.paths.config_file)
         LOGGER.info("Log:    %s", self.paths.log_file)
+        if self.record.path is not None:
+            LOGGER.info("Record: %s", self.record.path)
         cookies = await self.session.cookies()
         stop_signal = asyncio.Event()
         start = self.clock.monotonic()
@@ -251,7 +263,9 @@ class CourseRunner:
             self.reporter.summary(
                 self.clock.monotonic() - start,
                 [course.name for course in self.pending],
+                wins=self.record.describe_wins(),
             )
+            self.record.close()
 
     async def _request_loop(
         self,
@@ -274,6 +288,7 @@ class CourseRunner:
             ),
             is_finished=self._past_deadline,
             on_result=self._handle_result,
+            clock=self.clock,
         )
         while courses:
             if self._past_deadline():
@@ -283,7 +298,19 @@ class CourseRunner:
                 await self._between_rounds(client, courses)
                 if not courses or self._past_deadline():
                     break
+            # A Burst is aimed at nothing; a Round is aimed at a mark.
+            self.record.start_round(
+                mark=(
+                    self.window.mark()
+                    if self._window_applies(burst=burst, started_at=started_at)
+                    else None
+                )
+            )
             await round_.run(courses)
+            self.record.end_round(
+                sent=round_.sent_this_round,
+                peak_inflight=round_.peak_inflight,
+            )
         if not courses:
             LOGGER.info("All courses resolved")
         stop_signal.set()
@@ -311,6 +338,7 @@ class CourseRunner:
         courses: list[Course],
     ) -> None:
         self.stats.record(course, result)
+        self.record.record(course, result)
         self.reporter.note(result)
         if not result.resolved:
             return

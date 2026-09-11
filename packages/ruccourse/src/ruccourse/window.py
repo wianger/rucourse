@@ -59,6 +59,20 @@ class RoundWindow:
     def is_open(self) -> bool:
         return self.wait_seconds() <= 0
 
+    def mark(self) -> datetime:
+        """The Seat release the open -- or next -- window is aimed at.
+
+        On the server's clock, because that is the clock seats are released
+        on; this is what a reply's "seconds past the mark" is measured from.
+        """
+        position = self.position()
+        if position >= self.settings.round_window_seconds:
+            # Waiting: the mark is the next one, a period on from the last.
+            position -= self.period_seconds
+        return self.server_clock.now() + timedelta(
+            seconds=self.settings.round_lead_seconds - position
+        )
+
     def next_open(self) -> datetime:
         """Local wall-clock time of the next opening, for display."""
         return self.clock.now() + timedelta(seconds=self.wait_seconds())

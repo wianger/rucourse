@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 from typing import Any
 
@@ -64,6 +65,10 @@ class SelectionResult:
     message: str
     status: str
     """Short label for the dashboard, without the course name in it."""
+    sent_at: datetime | None = None
+    """Local clock, when the request went out. Stamped by the Round."""
+    latency: float | None = None
+    """Seconds until the reply came back. Stamped by the Round."""
 
     @property
     def resolved(self) -> bool:

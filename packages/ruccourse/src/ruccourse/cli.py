@@ -165,6 +165,7 @@ def _paths_table(paths: CoursePaths) -> Table:
     table.add_row("courses", str(paths.courses_file))
     table.add_row("headers", str(paths.headers_file))
     table.add_row("log", str(paths.log_file))
+    table.add_row("records", str(paths.runs_dir))
     table.add_row("login config", str(paths.login_paths.config_file))
     table.add_row("login state", str(paths.login_paths.state_dir))
     table.add_row("ring", str(paths.package_ring_file))
@@ -564,6 +565,8 @@ def _print_simulation(report: SimulationReport) -> None:
             f"[green]Won:[/green] {', '.join(report.selected)} -- a seat was "
             "released mid-round and taken in the same round."
         )
+    for line in report.wins:
+        console.print(f"[dim]{line}[/dim]")
     if report.pending:
         console.print(f"[dim]Still pending: {', '.join(report.pending)}[/dim]")
     console.print(
