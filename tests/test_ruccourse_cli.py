@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 from ruccourse import cli as cli_module
-from ruccourse.cli import _parse_until, app  # pyright: ignore[reportPrivateUsage]
+from ruccourse.cli import app
+from ruccourse.commands import parse_until
 from ruccourse.paths import CoursePaths
 from typer.testing import CliRunner
 
@@ -115,8 +116,8 @@ def test_courses_rejects_a_position_that_is_not_there(tmp_path: Path) -> None:
 
 
 def test_until_accepts_a_bare_time_and_a_full_timestamp() -> None:
-    assert _parse_until("2027-01-02 08:30") == datetime(2027, 1, 2, 8, 30)
-    soon = _parse_until("23:59")
+    assert parse_until("2027-01-02 08:30") == datetime(2027, 1, 2, 8, 30)
+    soon = parse_until("23:59")
     assert soon is not None
     assert soon > datetime.now()
     # A time that has already passed today means the coming one.
@@ -125,7 +126,7 @@ def test_until_accepts_a_bare_time_and_a_full_timestamp() -> None:
 
 def test_until_rejects_nonsense() -> None:
     with pytest.raises(Exception, match="HH:MM"):
-        _parse_until("half past nine")
+        parse_until("half past nine")
 
 
 def test_an_actionable_failure_exits_cleanly_rather_than_raising(
