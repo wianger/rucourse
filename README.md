@@ -1,6 +1,8 @@
 # RUC Course Selection Tool
 
-> For study and reference only. Students have been penalised for using automated
+**English** · [中文](README.zh-CN.md)
+
+> ⚠️ For study and reference only. Students have been penalised for using automated
 > course selection tools. If you do not understand what this script does or cannot
 > assess the risk yourself, do not use it. You assume all risk.
 
@@ -140,8 +142,8 @@ uv run ruccourse run --simulate --until 23:59   # until a chosen time
 
 The simulated academic system is deliberately unkind: its clock is a second or so
 off yours, replies take their time, one request in twenty is refused and one in
-fifty never arrives. A seat is released partway through the second round, so you
-can watch a round win one. Nothing is sent, and the rehearsal runs against a
+fifty never arrives. A seat is released on the mark of the next round, so you
+can watch the peak win one. Nothing is sent, and the rehearsal runs against a
 throwaway state directory — it never writes to your `courses.json`.
 
 It is a rehearsal, not a forecast. The real system is slower, less predictable,

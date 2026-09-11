@@ -24,6 +24,12 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Added
 
+- **A Chinese README.** The audience is RUC students, and the ancestor's
+  most-read paragraph was its warning that the registrar has penalised users
+  of scripts like this. `README.zh-CN.md` sits beside `README.md`, each
+  linking to the other at the top, with that warning first in both. The
+  full configuration table lives in the English one; the Chinese one lists
+  the keys people actually change and links across. See #12.
 - **One word to remember: `ruccourse login` and `ruccourse setup`.** A first
   run was `ruclogin login` → `ruccourse collect` → `ruccourse run
   --simulate` → `ruccourse run`, two commands from two packages before
