@@ -37,14 +37,28 @@ placed by minute-of-hour.
 _Avoid_: gap, period, frequency
 
 **Seat release**:
-A moment on the Server clock when seats appear in a Course. What a Round is
-aimed at, and the only thing that makes winning one possible.
+The moment on the Server clock when seats appear in a Course: every five-minute
+mark, and only then. A seat given up between marks is held until the next one,
+so nothing is gained by asking between Rounds. What a Round is aimed at, and the
+only thing that makes winning one possible.
 _Avoid_: drop, opening, release time
 
 **Window**:
 The stretch of time within a Round when requests may be sent. It opens a lead
 before the interval mark and stays open for a fixed duration.
 _Avoid_: slot, opening
+
+**Peak**:
+The few seconds of a Window centred on the Seat release, when requests go out
+as fast as the hard limit allows and as many as that needs in flight. The part
+of a Round that can win; everything else is there to serve it.
+_Avoid_: burst (that is a startup check), spike, surge
+
+**Shoulder**:
+The rest of a Window on either side of the Peak, paced at the ordinary rate.
+Cheap presence: it samples the Server clock and catches a release that lands a
+little off the mark, but is not where seats are won.
+_Avoid_: tail, margin, padding
 
 **Interlude**:
 The stretch between one Window and the next. Two jobs have to finish inside it
@@ -79,6 +93,14 @@ Opening pooled connections ahead of a Window so the first requests of a Round do
 not pay for DNS, TCP and TLS. Concerns connections only, never scheduling.
 _Avoid_: preheat, priming
 
+**Round record**:
+The account of one Round that outlives the run: how many requests were sent,
+what each reply was, how long replies took, how far the Server clock stood from
+the Local clock, and at what second past the mark every reply other than "no
+seats" landed. The only evidence a Round leaves behind; tuning reads it, a
+rehearsal writes it too.
+_Avoid_: stats, metrics, telemetry, log
+
 ### Outcomes
 
 **Outcome**:
@@ -103,8 +125,17 @@ _Avoid_: transport error, failed, rejected
 
 **Refused**:
 The academic system received the request and declined it — server busy, HTTP
-error, selection closed.
+error, selection closed. Not a lost Session, which the system signals
+differently and which is a different Outcome.
 _Avoid_: rejected, denied, error
+
+**Closure**:
+The academic system has gone away for the night: a whole Round answered with
+nothing but "not found". Seats will be released again when it reopens, at a
+known hour, so a run in Closure waits rather than stops — probing now and then
+in case the night was shorter than usual, and signing in afresh before the
+first Round of the morning.
+_Avoid_: outage, downtime, maintenance, offline
 
 ### Rehearsal and refusal
 
@@ -128,9 +159,11 @@ signing in through the real single sign-on page, then reused until it expires.
 _Avoid_: login, credentials, auth
 
 **Session loss**:
-A Session that has expired and cannot be restored where the run stands, because
-signing in needs a person and there is none. Ends the run: every request after
-it is refused, and a run that continues looks identical to one that is working.
+A Session that has expired. Known for certain from a selection request the
+system answers with "unauthorised" or by sending it back to the sign-on page;
+suspected from a check between Rounds. Answered by signing in again at once,
+without a person, because every request until then is wasted; a run that
+cannot sign itself back in ends rather than going quiet.
 _Avoid_: logout, timeout, auth failure
 
 **Semester code**:
