@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import datetime, timedelta
 from io import StringIO
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,13 @@ from ruccourse.settings import load_settings
 from ruccourse.tui import RuccourseApp
 from ruccourse.tui.transcript import Block, Transcript
 from textual.widgets import Input, OptionList, Static
+
+LONG_REHEARSAL = (
+    f"simulate --until '{datetime.now() + timedelta(days=1):%Y-%m-%d %H:%M}'"
+)
+"""A whole day of rehearsal, from now: long enough that the test gets a
+look at the run before it ends. A fixed date here rotted into the past and
+the rehearsal was over before the test looked."""
 
 
 def _paths(tmp_path: Path) -> CoursePaths:
@@ -118,7 +126,7 @@ async def test_a_rehearsal_runs_in_the_transcript_and_ends_on_the_panel(
 async def test_esc_stops_a_run(tmp_path: Path) -> None:
     app = RuccourseApp(paths=_paths(tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
-        await _type(app, pilot, "simulate --until '2026-09-13 06:00'")
+        await _type(app, pilot, LONG_REHEARSAL)
         await _busy(app)
         await pilot.press("escape")
         await _settled(app)
@@ -325,7 +333,7 @@ async def test_a_run_has_a_status_bar_of_its_own_above_the_prompt(
     async with app.run_test(size=(100, 40)) as pilot:
         bar = app.query_one("#run-bar", Static)
         assert not bar.has_class("live")
-        await _type(app, pilot, "simulate --until '2026-09-13 06:00'")
+        await _type(app, pilot, LONG_REHEARSAL)
         for _ in range(100):
             if bar.has_class("live"):
                 break
@@ -340,7 +348,7 @@ async def test_quick_commands_work_while_a_run_is_on(tmp_path: Path) -> None:
     """Reading the list or the settings mid-run is fine; a second run is not."""
     app = RuccourseApp(paths=_paths(tmp_path))
     async with app.run_test(size=(100, 40)) as pilot:
-        await _type(app, pilot, "simulate --until '2026-09-13 06:00'")
+        await _type(app, pilot, LONG_REHEARSAL)
         await _busy(app)
         app.shell.submit("help")
         app.shell.submit("simulate")
@@ -403,7 +411,7 @@ async def test_the_sidebar_ticks_a_win_as_it_happens(tmp_path: Path) -> None:
 
     app = RuccourseApp(paths=_paths(tmp_path))
     async with app.run_test(size=(120, 40)) as pilot:
-        await _type(app, pilot, "simulate --until '2026-09-13 06:00'")
+        await _type(app, pilot, LONG_REHEARSAL)
         sidebar = app.query_one(Sidebar)
         for _ in range(200):
             if sidebar.live_wins:
@@ -414,3 +422,4 @@ async def test_the_sidebar_ticks_a_win_as_it_happens(tmp_path: Path) -> None:
         text = _plain(sidebar.render_lists())
         assert "✔ Demonstration Course" in text
         assert "rehearsal" in text
+
