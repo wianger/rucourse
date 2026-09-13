@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 
 from rich.console import Group, RenderableType
 from rich.text import Text
@@ -29,6 +30,10 @@ class Sidebar(Static):
         """Won in the run on screen. A real win is in selected.json too; a
         rehearsal's is only here, and says so."""
         self.rehearsal = False
+        self._seen: tuple[float, float] | None = None
+        """The two files' modification times as last drawn. The app is left
+        running all night; parsing two JSON files twice a second for a list
+        that changes a few times a week is work for nothing."""
 
     def watch_run(self, view: RunView) -> None:
         if (view.wins, view.rehearsal) != (self.live_wins, self.rehearsal):
@@ -39,10 +44,16 @@ class Sidebar(Static):
         self.refresh_lists()
         # The files change under a run -- a win leaves the list -- and under
         # a capture in a browser; two reads a second is nothing.
-        self.set_interval(0.5, self.refresh_lists)
+        self.set_interval(0.5, self._poll)
 
-    def refresh_lists(self) -> None:
-        self.update(self.render_lists())
+    def refresh_lists(self, *, force: bool = True) -> None:
+        stamps = (_mtime(self.paths.courses_file), _mtime(self.paths.selected_file))
+        if force or stamps != self._seen:
+            self._seen = stamps
+            self.update(self.render_lists())
+
+    def _poll(self) -> None:
+        self.refresh_lists(force=False)
 
     def render_lists(self) -> RenderableType:
         """One list: a circle before a course still wanted, a tick before
@@ -99,3 +110,10 @@ def _when(stamp: str) -> str:
         return datetime.fromisoformat(stamp).strftime("%m-%d %H:%M")
     except ValueError:
         return ""
+
+
+def _mtime(path: Path) -> float:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return -1.0
