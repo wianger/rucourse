@@ -170,8 +170,9 @@ _Avoid_: outage, downtime, maintenance, offline
 **Pre-flight**:
 Everything that must be true before a night of requests is worth starting. What
 it finds is either fatal — the night is already lost, so the run refuses — or
-advisory, said once and stepped over.
-_Avoid_: validation, doctor, health check
+advisory, said once and stepped over. `doctor` is the command that runs the
+offline half of it, in the CLI idiom; the check itself is the Pre-flight.
+_Avoid_: validation, health check
 
 **Simulated run**:
 A whole night of Rounds against a stand-in for the academic system, finished in
