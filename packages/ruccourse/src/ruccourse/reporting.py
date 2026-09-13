@@ -124,7 +124,7 @@ class RunReporter:
 
     def report(self, course_count: int) -> None:
         reqs, true_reqs, unproductive_ratio, worst_reqs = self.ledger.rates()
-        this_round = self.ledger.stats.current_round
+        this_round = self.ledger.tally.current_round
         threshold = (
             self.settings.loss_warning_threshold
             * self.settings.requests_per_second
@@ -159,7 +159,7 @@ class RunReporter:
         if self._warned_this_round:
             return
         self._warned_this_round = True
-        this_round = self.ledger.stats.current_round
+        this_round = self.ledger.tally.current_round
         undelivered = this_round.undelivered
         if undelivered * 2 >= this_round.unproductive:
             # Most of the losses never reached the academic system, so this is

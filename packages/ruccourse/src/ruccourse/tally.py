@@ -1,3 +1,10 @@
+"""The Tally: what the screen counts while a run is on.
+
+Two lifetimes -- this Round, and the run so far -- kept in memory and thrown
+away when the run ends. The Round record is the account that outlives it;
+nothing here is written anywhere.
+"""
+
 from __future__ import annotations
 
 from collections import Counter
@@ -10,7 +17,7 @@ from .outcome import Outcome, Reply, describe_replies
 
 
 @dataclass(slots=True)
-class CourseCounter:
+class CourseTally:
     name: str
     total: int = 0
     unproductive: int = 0
@@ -28,7 +35,7 @@ class CourseCounter:
 
 
 @dataclass(slots=True)
-class RunTotals:
+class RunTally:
     """What survives the whole run. Local, in memory; none of it leaves here.
 
     Keyed by preference position, never by name: two sections of one course
@@ -43,8 +50,8 @@ class RunTotals:
 
     total_requests: int = 0
     resolved: set[int] = field(default_factory=set[int])
-    course_totals: dict[int, CourseCounter] = field(
-        default_factory=dict[int, CourseCounter]
+    course_totals: dict[int, CourseTally] = field(
+        default_factory=dict[int, CourseTally]
     )
     last_status: dict[int, str] = field(default_factory=dict[int, str])
 
@@ -57,7 +64,7 @@ class RunTotals:
         """
         position = course.position
         self.total_requests += 1
-        total = self.course_totals.setdefault(position, CourseCounter(course.name))
+        total = self.course_totals.setdefault(position, CourseTally(course.name))
         total.total += 1
         total.outcomes[result.outcome] += 1
         if result.unproductive:
@@ -71,7 +78,7 @@ class RunTotals:
 
 
 @dataclass(slots=True)
-class RoundStats:
+class RoundTally:
     """Counters for the round in progress, thrown away when it ends.
 
     Everything here answers one question: is this round getting through? The
@@ -83,9 +90,7 @@ class RoundStats:
     requests: int = 0
     unproductive: int = 0
     undelivered: int = 0
-    course_info: dict[int, CourseCounter] = field(
-        default_factory=dict[int, CourseCounter]
-    )
+    course_info: dict[int, CourseTally] = field(default_factory=dict[int, CourseTally])
     clock: Clock = field(default_factory=SystemClock)
     # A dataclass field cannot default from another field, and the start of the
     # round must be read from *this* round's clock. The sentinel says "not set
@@ -101,10 +106,10 @@ class RoundStats:
         cls,
         courses: Sequence[Course],
         clock: Clock | None = None,
-    ) -> RoundStats:
+    ) -> RoundTally:
         return cls(
             course_info={
-                course.position: CourseCounter(course.name) for course in courses
+                course.position: CourseTally(course.name) for course in courses
             },
             clock=clock or SystemClock(),
         )
@@ -122,7 +127,7 @@ class RoundStats:
         if result.resolved:
             self.course_info.pop(position, None)
             return
-        counter = self.course_info.setdefault(position, CourseCounter(course.name))
+        counter = self.course_info.setdefault(position, CourseTally(course.name))
         counter.total += 1
         if result.unproductive:
             self.unproductive += 1
@@ -147,21 +152,21 @@ class RoundStats:
 
 
 @dataclass(slots=True)
-class RunStats:
-    """The two lifetimes side by side: this round, and the run so far."""
+class Tally:
+    """The two lifetimes side by side: this Round, and the run so far."""
 
-    totals: RunTotals = field(default_factory=RunTotals)
+    totals: RunTally = field(default_factory=RunTally)
     clock: Clock = field(default_factory=SystemClock)
     # Derived, never passed in: it is replaced at the start of every round, and
     # it must share this object's clock or the two lifetimes would report rates
     # from two different timelines.
-    current_round: RoundStats = field(init=False)
+    current_round: RoundTally = field(init=False)
 
     def __post_init__(self) -> None:
-        self.current_round = RoundStats.for_courses((), self.clock)
+        self.current_round = RoundTally.for_courses((), self.clock)
 
     def start_round(self, courses: Sequence[Course]) -> None:
-        self.current_round = RoundStats.for_courses(courses, self.clock)
+        self.current_round = RoundTally.for_courses(courses, self.clock)
 
     def record(self, course: Course, result: Reply) -> bool:
         """Count one reply in both lifetimes. False if the course was already

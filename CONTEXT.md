@@ -100,6 +100,12 @@ Opening pooled connections ahead of a Window so the first requests of a Round do
 not pay for DNS, TCP and TLS. Concerns connections only, never scheduling.
 _Avoid_: preheat, priming
 
+**Tally**:
+The running count of Replies by Outcome, for the Round in progress and for
+the run so far. What the screen shows while a run is on; lives only as long
+as the run, unlike the Round record, which outlives it.
+_Avoid_: stats, counters, totals
+
 **Round record**:
 The account of one Round that outlives the run: how many requests were sent,
 what each reply was, how long replies took, how far the Server clock stood from

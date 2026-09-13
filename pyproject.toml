@@ -89,7 +89,7 @@ branch = true
 # that cover the round timing. The browser-driven paths are not counted -- they
 # need a real Playwright session to mean anything.
 #
-# Raised from 70 once the seams pulled out of the runner -- Round, RunTotals,
+# Raised from 70 once the seams pulled out of the runner -- Round, RunTally,
 # RunReporter, SessionKeeper -- were tested directly and the whole-run path
 # became reachable, and from 80 to 88 once the app was driven headless too,
 # which put the real figure near 93%. The gap is deliberate: the chime and the

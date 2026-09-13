@@ -18,7 +18,7 @@ would keep passing. So the clock is a collaborator, and the fake is an ordinary
 implementation of it.
 
 The cost is real and worth naming: `RoundWindow`, `CourseRunner`, `RateLimiter`,
-`RunStats`, `RunDashboard` and `CourseClient` all now take a clock they did not
+`Tally`, `RunDashboard` and `CourseClient` all now take a clock they did not
 need before, and a module that reaches for `asyncio.sleep` directly will be
 silently jumped over rather than waited for under simulation. That is the trade.
 

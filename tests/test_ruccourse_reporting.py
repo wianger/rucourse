@@ -12,7 +12,7 @@ from ruccourse.pacing import RateController, RateLimiter
 from ruccourse.reporting import RunReporter
 from ruccourse.runner import RunOutcome
 from ruccourse.settings import CourseSettings
-from ruccourse.stats import RunStats
+from ruccourse.tally import Tally
 from ruccourse.ui import RunDashboard
 
 FULL = "eywxt.save.stuLimit.error"
@@ -40,10 +40,10 @@ class SilentPlayer:
         self.stopped += 1
 
 
-def _reporter(**overrides: Any) -> tuple[RunReporter, RunStats]:
+def _reporter(**overrides: Any) -> tuple[RunReporter, Tally]:
     settings = CourseSettings(**overrides)
     ledger = Ledger()
-    stats = ledger.stats
+    tally = ledger.tally
     reporter = RunReporter(
         settings=settings,
         ledger=ledger,
@@ -52,19 +52,19 @@ def _reporter(**overrides: Any) -> tuple[RunReporter, RunStats]:
         known_error_codes=REJECT_ERROR_CODES,
         player=cast(Any, SilentPlayer()),
     )
-    return reporter, stats
+    return reporter, tally
 
 
 def test_report_stays_quiet_while_the_rates_are_still_warming_up(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Early in a round the replies have not landed, so the rate always reads low."""
-    reporter, stats = _reporter(requests_per_second=2)
-    stats.start_round(_courses(1))
+    reporter, tally = _reporter(requests_per_second=2)
+    tally.start_round(_courses(1))
     # Ten seconds in with two replies: well under the throughput threshold.
-    stats.current_round.started_at = timer() - 10
-    stats.current_round.requests = 2
-    stats.current_round.course_info[0].total = 2
+    tally.current_round.started_at = timer() - 10
+    tally.current_round.requests = 2
+    tally.current_round.course_info[0].total = 2
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         reporter.report(1)
@@ -75,13 +75,13 @@ def test_report_stays_quiet_while_the_rates_are_still_warming_up(
 def test_report_warns_once_requests_are_actually_refused(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    reporter, stats = _reporter(requests_per_second=2)
-    stats.start_round(_courses(1))
-    stats.current_round.started_at = timer() - 10
-    stats.current_round.requests = 6
-    stats.current_round.unproductive = 6
-    stats.current_round.course_info[0].total = 6
-    stats.current_round.course_info[0].unproductive = 6
+    reporter, tally = _reporter(requests_per_second=2)
+    tally.start_round(_courses(1))
+    tally.current_round.started_at = timer() - 10
+    tally.current_round.requests = 6
+    tally.current_round.unproductive = 6
+    tally.current_round.course_info[0].total = 6
+    tally.current_round.course_info[0].unproductive = 6
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         reporter.report(1)
@@ -93,13 +93,13 @@ def test_report_warns_once_per_round_not_once_per_interval(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """The same line every two seconds is fifteen copies of one fact."""
-    reporter, stats = _reporter(requests_per_second=2)
-    stats.start_round(_courses(1))
-    stats.current_round.started_at = timer() - 10
-    stats.current_round.requests = 6
-    stats.current_round.unproductive = 6
-    stats.current_round.course_info[0].total = 6
-    stats.current_round.course_info[0].unproductive = 6
+    reporter, tally = _reporter(requests_per_second=2)
+    tally.start_round(_courses(1))
+    tally.current_round.started_at = timer() - 10
+    tally.current_round.requests = 6
+    tally.current_round.unproductive = 6
+    tally.current_round.course_info[0].total = 6
+    tally.current_round.course_info[0].unproductive = 6
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         for _ in range(5):
@@ -112,14 +112,14 @@ def test_report_names_the_network_when_requests_never_arrived(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Saying "rejected" would send the user tuning the wrong knob."""
-    reporter, stats = _reporter(requests_per_second=2)
-    stats.start_round(_courses(1))
-    stats.current_round.started_at = timer() - 10
-    stats.current_round.requests = 6
-    stats.current_round.unproductive = 6
-    stats.current_round.undelivered = 5
-    stats.current_round.course_info[0].total = 6
-    stats.current_round.course_info[0].unproductive = 6
+    reporter, tally = _reporter(requests_per_second=2)
+    tally.start_round(_courses(1))
+    tally.current_round.started_at = timer() - 10
+    tally.current_round.requests = 6
+    tally.current_round.unproductive = 6
+    tally.current_round.undelivered = 5
+    tally.current_round.course_info[0].total = 6
+    tally.current_round.course_info[0].unproductive = 6
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         reporter.report(1)
@@ -136,13 +136,13 @@ def test_a_handful_of_replies_is_not_a_loss_rate(
     Saying so is how a warning teaches people to ignore warnings -- and it is
     the first thing a stranger meets in a simulated run.
     """
-    reporter, stats = _reporter(requests_per_second=2)
-    stats.start_round(_courses(1))
-    stats.current_round.started_at = timer() - 10
-    stats.current_round.requests = 1
-    stats.current_round.unproductive = 1
-    stats.current_round.course_info[0].total = 1
-    stats.current_round.course_info[0].unproductive = 1
+    reporter, tally = _reporter(requests_per_second=2)
+    tally.start_round(_courses(1))
+    tally.current_round.started_at = timer() - 10
+    tally.current_round.requests = 1
+    tally.current_round.unproductive = 1
+    tally.current_round.course_info[0].total = 1
+    tally.current_round.course_info[0].unproductive = 1
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         reporter.report(1)
@@ -153,7 +153,7 @@ def test_a_handful_of_replies_is_not_a_loss_rate(
 def test_summary_lists_selected_and_remaining(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    reporter, _stats = _reporter()
+    reporter, _tally = _reporter()
     with caplog.at_level("INFO", logger="ruccourse"):
         reporter.summary(
             RunOutcome(
@@ -176,7 +176,7 @@ def test_an_unknown_error_code_is_warned_about_once(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """One line the first time, then silence: a round can produce hundreds."""
-    reporter, _stats = _reporter()
+    reporter, _tally = _reporter()
     reply = read_reply("course-0", {"errorCode": "something.new"})
 
     with caplog.at_level("WARNING", logger="ruccourse"):
@@ -192,7 +192,7 @@ def test_an_undelivered_request_is_not_blamed_on_the_server(
 ) -> None:
     """It already reads as "network: ..." in the table; warning about it as an
     unrecognised server reply points the finger in the wrong direction."""
-    reporter, _stats = _reporter()
+    reporter, _tally = _reporter()
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         reporter.note(read_reply("c", {"errorCode": "transport_error:ReadTimeout"}))
@@ -236,12 +236,12 @@ def test_summary_says_what_the_academic_system_said(
     one from a network that was never carrying the requests -- three findings
     with three different answers, only one worth changing a setting over.
     """
-    reporter, stats = _reporter()
+    reporter, tally = _reporter()
     courses = _courses(2)
-    stats.start_round(courses)
+    tally.start_round(courses)
     for _ in range(3):
-        stats.record(courses[0], read_reply("course-0", {"errorCode": FULL}))
-    stats.record(courses[1], read_reply("course-1", {"errorCode": BUSY}))
+        tally.record(courses[0], read_reply("course-0", {"errorCode": FULL}))
+    tally.record(courses[1], read_reply("course-1", {"errorCode": BUSY}))
 
     with caplog.at_level("INFO", logger="ruccourse"):
         reporter.summary(
@@ -250,7 +250,7 @@ def test_summary_says_what_the_academic_system_said(
                 pending=["course-0", "course-1"],
                 per_course=[
                     (c.name, c.total, c.summarise())
-                    for c in stats.totals.course_totals.values()
+                    for c in tally.totals.course_totals.values()
                 ],
                 wins=[],
                 requests=4,

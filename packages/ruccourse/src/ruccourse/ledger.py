@@ -10,7 +10,7 @@ from .closure import is_not_found
 from .course import Course
 from .outcome import Outcome, Reply, describe_replies
 from .record import RoundEntry, RunRecord
-from .stats import RunStats
+from .tally import Tally
 from .view import CourseRow, RoundRow
 
 # Below this many replies in a round, a pattern is noise. One "not found" is
@@ -50,7 +50,7 @@ class Ledger:
     ) -> None:
         self.clock: Clock = clock or SystemClock()
         self.server_clock = server_clock or ServerClock(self.clock)
-        self.stats = RunStats(clock=self.clock)
+        self.tally = Tally(clock=self.clock)
         """Rates and totals; the dashboard and the reporter read these."""
         self.record = RunRecord(
             path=record_path, clock=self.clock, server_clock=self.server_clock
@@ -67,13 +67,13 @@ class Ledger:
 
     def start_round(self, courses: Sequence[Course], *, mark: datetime | None) -> None:
         """A Round is about to send: aimed at *mark*, or at nothing for a Burst."""
-        self.stats.start_round(courses)
+        self.tally.start_round(courses)
         self.record.start_round(mark=mark)
         self._round_replies = 0
         self._round_not_found = 0
 
     def record_reply(self, course: Course, reply: Reply) -> Verdict:
-        live = self.stats.record(course, reply)
+        live = self.tally.record(course, reply)
         self.record.record(course, reply)
         self._round_replies += 1
         if is_not_found(reply):
@@ -114,17 +114,17 @@ class Ledger:
         self.record.closure(entered=entered, resume_at=resume_at)
 
     def rates(self) -> tuple[float, float, float, float]:
-        return self.stats.rates()
+        return self.tally.rates()
 
     @property
     def total_requests(self) -> int:
-        return self.stats.totals.total_requests
+        return self.tally.totals.total_requests
 
     def per_course(self) -> list[tuple[str, int, str]]:
         """(course, requests, what came back), in the academic system's terms."""
         return [
             (counter.name, counter.total, counter.summarise())
-            for counter in self.stats.totals.course_totals.values()
+            for counter in self.tally.totals.course_totals.values()
         ]
 
     def wins(self) -> list[str]:
@@ -132,7 +132,7 @@ class Ledger:
 
     def course_rows(self) -> list[CourseRow]:
         """Every Course the run has asked about, as the screen shows it."""
-        totals = self.stats.totals
+        totals = self.tally.totals
         return [
             CourseRow(
                 # Counted from 1 on screen, as `courses list` counts it.

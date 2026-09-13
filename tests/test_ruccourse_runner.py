@@ -471,7 +471,7 @@ async def test_a_lost_session_inside_a_round_is_renewed_at_once(
 async def test_a_won_course_leaves_the_list_on_disk(tmp_path: Path) -> None:
     """The next run must not ask for a seat already won. Only a win: a spent
     quota may be worth asking about tomorrow, and stays on disk -- though it
-    leaves this run's list, which it never used to: `RunStats.record` returned
+    leaves this run's list, which it never used to: `Tally.record` returned
     None, so no reply ever counted as resolving."""
     from ruccourse.courses import load_courses, load_selected, save_courses
 
