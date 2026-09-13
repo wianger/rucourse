@@ -123,7 +123,7 @@ class RunReporter:
         reqs, true_reqs, unproductive_ratio, worst_reqs = self.ledger.rates()
         this_round = self.ledger.tally.current_round
         threshold = (
-            self.settings.loss_warning_threshold
+            self.settings.acceptance_warning_fraction
             * self.settings.requests_per_second
             / max(1, course_count)
         )
@@ -137,7 +137,7 @@ class RunReporter:
             and this_round.unproductive
             and this_round.requests >= ENOUGH_TO_JUDGE
         ):
-            self._warn_about_losses(unproductive_ratio, true_reqs, worst_reqs)
+            self._warn_about_refusals(unproductive_ratio, true_reqs, worst_reqs)
         if not self.dashboard.enabled:
             LOGGER.info(
                 "sent %.2f req/s, accepted %.2f req/s, %s total",
@@ -146,7 +146,7 @@ class RunReporter:
                 self.ledger.total_requests,
             )
 
-    def _warn_about_losses(
+    def _warn_about_refusals(
         self,
         unproductive_ratio: float,
         true_reqs: float,
@@ -158,7 +158,7 @@ class RunReporter:
         this_round = self.ledger.tally.current_round
         undelivered = this_round.undelivered
         if undelivered * 2 >= this_round.unproductive:
-            # Most of the losses never reached the academic system, so this is
+            # Most of the failures never reached the academic system, so this is
             # a network problem here. Saying "rejected" would send the user
             # tuning requests_per_second, which is not what is wrong.
             LOGGER.warning(

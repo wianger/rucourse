@@ -17,6 +17,13 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Changed
 
+- **Two config keys renamed to the words the glossary uses.** `priority_weight`
+  is `preference_weight` (a Course has a preference position, not a
+  priority) and `loss_warning_threshold` is `acceptance_warning_fraction`
+  (a loss, in this tool, is a lost Session; the warning is about requests
+  refused). No migration: a `config.toml` naming the old key is refused by
+  name, as any unknown key is.
+
 - **The state files are replaced whole, never rewritten in place.** The
   course list is rewritten the moment a seat is won, at whatever hour that
   is, and a crash between truncating `courses.json` and finishing the write

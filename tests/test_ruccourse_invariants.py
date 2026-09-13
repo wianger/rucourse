@@ -86,7 +86,7 @@ def scenarios(
         silent=True,
         round_interval_minutes=interval,
         requests_per_second=draw(st.floats(min_value=1.0, max_value=5.0)),
-        priority_weight=weight if weight is not None else 1.0,
+        preference_weight=weight if weight is not None else 1.0,
     )
     # Start anywhere in the period, so a run that only works when it happens to
     # begin during a quiet stretch is caught.
@@ -397,7 +397,7 @@ async def test_requests_are_shared_by_preference_position(
     """A lower choice must be asked for less often than a higher one.
 
     The category quota is shared, so winning a third choice can spend the quota
-    the first needed. `priority_weight` is how that risk is traded off, and it
+    the first needed. `preference_weight` is how that risk is traded off, and it
     only means anything if the share really follows it.
     """
     scenario = data.draw(

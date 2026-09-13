@@ -316,7 +316,7 @@ def test_a_runner_can_be_built_from_fakes_without_reaching_in(
         login_session=cast(Any, login_session),
         session=session,
         limiter=limiter,
-        selector=CourseSelector(settings.priority_weight),
+        selector=CourseSelector(settings.preference_weight),
         reporter=RunReporter(
             settings=settings,
             ledger=ledger,

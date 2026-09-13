@@ -230,7 +230,7 @@ finds that out and signs in again.
 Courses are tried in the order `ruccourse courses list` shows, first at the top.
 Reorder with `ruccourse courses move 2 1`. This matters beyond taste: the category
 quota is shared, so winning a lower choice can spend the quota the top choice
-needed. Set `priority_weight` below 1 to aim more of the request budget at the
+needed. Set `preference_weight` below 1 to aim more of the request budget at the
 courses nearer the top.
 
 ### Running unattended
@@ -258,7 +258,7 @@ been penalised for less.
 | --- | --- | --- |
 | `requests_per_second` | `2.0` | Target launch rate on the shoulders. At most the hard limit. |
 | `max_concurrent_requests` | `8` | In-flight request cap on the shoulders. Requests are issued concurrently, so throughput is not limited by a single round trip. |
-| `priority_weight` | `1.0` | Below 1 aims more requests at the top of the course list; `0.5` gives the first choice twice the share of the second. |
+| `preference_weight` | `1.0` | Below 1 aims more requests at the top of the course list; `0.5` gives the first choice twice the share of the second. |
 | `round_interval_minutes` | `5` | Minutes between selection rounds. Must be `>= 2` and divide 60, since rounds are placed by `minute % round_interval_minutes` and that resets on the hour. |
 | `round_lead_seconds` | `15` | Open the sending window this long before each round mark. |
 | `round_window_seconds` | `31` | How long the window stays open. With the defaults it runs from `:45` to `:16` around every 5-minute mark. |
@@ -266,7 +266,7 @@ been penalised for less.
 | `peak_requests_per_second` | `10.0` | Launch rate inside the peak. At most the hard limit. The in-flight cap during the peak is `peak_requests_per_second × peak_seconds`, and the pool is warmed to that size. |
 | `connection_warmup_seconds` | `8.0` | Open the connection pool this long before the window. A cold pool costs a DNS + TCP + TLS handshake on the first requests of a round; opening eight connections measured 3.2-5.2s here, and the pool is now sixty. `0` disables. |
 | `burst_seconds` | `20` | With `--burst`, send immediately for this long at startup instead of waiting for a window. These are real selection requests. |
-| `loss_warning_threshold` | `0.5` | Warn when the slowest course is accepted at less than this fraction of its share of `requests_per_second`. |
+| `acceptance_warning_fraction` | `0.5` | Warn when the slowest course is accepted at less than this fraction of its share of `requests_per_second`. |
 | `request_timeout_seconds` | `10.0` | Read/write timeout. A request still waiting holds one of the concurrency slots, so this trades throughput against giving a slow server time to answer; the academic system has been measured taking up to 3.6s on a warm connection. |
 | `connect_timeout_seconds` | `15.0` | Budget for opening a connection. DNS + TCP + TLS to `jw.ruc.edu.cn` measures 2-3s when idle and longer under load, which is why it is not shared with the read timeout. |
 | `pool_timeout_seconds` | `15.0` | How long a request waits for a free connection. The pool is sized above the in-flight cap, so reaching this means something is stuck. |

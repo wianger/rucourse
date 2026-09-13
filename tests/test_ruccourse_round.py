@@ -51,7 +51,7 @@ def _round(
         client=cast(CourseClient, client),
         settings=settings,
         limiter=RateLimiter(settings.requests_per_second),
-        selector=CourseSelector(settings.priority_weight),
+        selector=CourseSelector(settings.preference_weight),
         phase=phase,
         on_reply=on_reply or ignore,
     )

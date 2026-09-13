@@ -150,7 +150,7 @@ uv run ruccourse run --simulate --until 23:59   # 到指定时间为止
 
 课程按 `ruccourse courses list` 显示的顺序尝试，最上面的最优先。用 `ruccourse courses move 2 1` 调序。
 这不只是口味问题：同类课程的名额上限是共享的，抢到靠后的志愿可能花掉最想要的那门课所需的额度。
-把 `priority_weight` 设到 1 以下，可以把更多请求投向列表靠前的课程。
+把 `preference_weight` 设到 1 以下，可以把更多请求投向列表靠前的课程。
 
 ### 无人值守运行
 
@@ -173,7 +173,7 @@ uv run ruccourse config set requests_per_second 3
 | --- | --- | --- |
 | `requests_per_second` | `2.0` | 肩部的目标发送速率。不得超过硬上限（每秒 10 次；硬上限不是配置项，改不了）。 |
 | `peak_seconds` / `peak_requests_per_second` | `6` / `10.0` | 高峰的长度与速率。`peak_seconds = 0` 关闭高峰。 |
-| `priority_weight` | `1.0` | 小于 1 时把更多请求投向列表靠前的课程；`0.5` 让第一志愿拿到第二志愿两倍的份额。 |
+| `preference_weight` | `1.0` | 小于 1 时把更多请求投向列表靠前的课程；`0.5` 让第一志愿拿到第二志愿两倍的份额。 |
 | `round_interval_minutes` | `5` | 轮次间隔（分钟）。必须 `>= 2` 且整除 60。 |
 | `reopens_at` | `06:00` | 一晚 404 之后教务系统恢复的时刻（服务器时钟）。 |
 | `silent` | `false` | 设为 `true` 关闭选到课时的提示音。 |

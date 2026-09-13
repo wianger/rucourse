@@ -206,7 +206,7 @@ class CourseRunner:
             login_session=login_session,
             session=keeper,
             limiter=limiter,
-            selector=CourseSelector(settings.priority_weight),
+            selector=CourseSelector(settings.preference_weight),
             reporter=RunReporter(
                 settings=settings,
                 ledger=ledger,

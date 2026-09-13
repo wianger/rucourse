@@ -44,8 +44,8 @@ class CourseSettings(BaseSettings):
     # 1.0 shares requests equally; below 1 aims more of them at the courses
     # nearer the top of courses.json. 0.5 gives the first choice twice the
     # share of the second, four times the third, and so on.
-    priority_weight: float = Field(default=1.0, gt=0, le=1)
-    loss_warning_threshold: float = Field(default=0.5, gt=0)
+    preference_weight: float = Field(default=1.0, gt=0, le=1)
+    acceptance_warning_fraction: float = Field(default=0.5, gt=0)
     # A run is meant to be left alone; the chime is the only thing that says a
     # seat was won while you were doing something else. Set true to mute it.
     silent: bool = False
@@ -93,7 +93,7 @@ class CourseSettings(BaseSettings):
 
     @field_validator("round_interval_minutes")
     @classmethod
-    def gap_divides_the_hour(cls, value: int) -> int:
+    def interval_divides_the_hour(cls, value: int) -> int:
         # Rounds are placed by minute % interval, which resets at the top of
         # every hour. An interval that does not divide 60 leaves a short,
         # misaligned block there, and the window lands somewhere it was never
@@ -122,7 +122,7 @@ class CourseSettings(BaseSettings):
         )
 
     @model_validator(mode="after")
-    def window_fits_in_the_gap(self) -> CourseSettings:
+    def window_fits_in_the_interval(self) -> CourseSettings:
         period = self.round_interval_minutes * 60
         if self.round_lead_seconds + self.round_window_seconds > period:
             msg = (

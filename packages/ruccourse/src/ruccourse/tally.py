@@ -82,9 +82,9 @@ class RoundTally:
     """Counters for the round in progress, thrown away when it ends.
 
     Everything here answers one question: is this round getting through? The
-    rates it reports drive the loss warning and the optional rate control, and
-    both want the current round only -- an average over the whole night would
-    take an hour to notice that tonight's round is failing.
+    rates it reports drive the refusal warning, which wants the current Round
+    only -- an average over the whole night would take an hour to notice that
+    tonight's Round is failing.
     """
 
     requests: int = 0
