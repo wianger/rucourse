@@ -17,6 +17,10 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Changed
 
+- **`ruccourse courses` and `ruccourse config` list on their own.** The
+  README promised the first and the app did both; on the command line each
+  answered with a usage error. `--json` works on the bare forms too.
+
 - **Two config keys renamed to the words the glossary uses.** `priority_weight`
   is `preference_weight` (a Course has a preference position, not a
   priority) and `loss_warning_threshold` is `acceptance_warning_fraction`

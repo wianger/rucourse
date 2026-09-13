@@ -97,10 +97,18 @@ def main(
     RuccourseApp(paths).run()
 
 
-config_app = typer.Typer(help="Read and change settings.", add_completion=False)
+# Bare `config` and `courses` list, as they do in the app: a person who types
+# the noun wants to see the thing, not a usage error.
+config_app = typer.Typer(
+    help="Read and change settings. Alone, lists them.",
+    add_completion=False,
+    invoke_without_command=True,
+)
 app.add_typer(config_app, name="config")
 courses_app = typer.Typer(
-    help="Inspect and reorder the captured course list.", add_completion=False
+    help="Inspect and reorder the captured course list. Alone, lists it.",
+    add_completion=False,
+    invoke_without_command=True,
 )
 app.add_typer(courses_app, name="courses")
 
@@ -336,6 +344,16 @@ def config_migrate(
     console.print("Config written." if changed else "Config already exists.")
 
 
+@config_app.callback()
+def config_main(
+    ctx: typer.Context,
+    config_dir: ConfigDir = None,
+    as_json: AsJson = False,
+) -> None:
+    if ctx.invoked_subcommand is None:
+        config_list(config_dir=config_dir, as_json=as_json)
+
+
 @config_app.command("list")
 def config_list(
     config_dir: ConfigDir = None,
@@ -371,6 +389,16 @@ def config_set(
     """Change one setting and save it."""
     stored = set_setting(CoursePaths.create(config_dir), key, value)
     console.print(f"{key} = {stored}")
+
+
+@courses_app.callback()
+def courses_main(
+    ctx: typer.Context,
+    config_dir: ConfigDir = None,
+    as_json: AsJson = False,
+) -> None:
+    if ctx.invoked_subcommand is None:
+        courses_list(config_dir=config_dir, as_json=as_json)
 
 
 @courses_app.command("list")

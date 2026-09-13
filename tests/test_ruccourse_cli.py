@@ -87,6 +87,17 @@ def test_courses_list_shows_the_order_requests_will_follow(tmp_path: Path) -> No
     assert result.output.index("算法") < result.output.index("编译")
 
 
+def test_bare_courses_and_config_list_as_they_do_in_the_app(tmp_path: Path) -> None:
+    """The README says `ruccourse courses` lists; a usage error is not a list."""
+    args = _with_courses(tmp_path)
+    courses = CliRunner().invoke(app, ["courses", *args])
+    assert courses.exit_code == 0
+    assert "算法" in courses.output
+    config = CliRunner().invoke(app, ["config", "--json", *args])
+    assert config.exit_code == 0
+    assert '"round_interval_minutes"' in config.output
+
+
 def test_courses_list_says_what_to_do_when_empty(tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ["courses", "list", "--config-dir", str(tmp_path)])
     assert result.exit_code == 0
