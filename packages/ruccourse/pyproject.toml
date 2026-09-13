@@ -44,6 +44,16 @@ ruccourse = "ruccourse.cli:entry_point"
 [tool.uv.sources]
 ruclogin = { workspace = true }
 
+# Run from the workspace root, against this package's own manifest:
+#   uv run deptry packages/ruccourse/src/ruccourse --config packages/ruccourse/pyproject.toml
+# The root manifest declares no dependencies, so `deptry .` there reports
+# every import as transitive and means nothing.
+[tool.deptry]
+known_first_party = ["ruccourse"]
+
+[tool.deptry.package_module_name_map]
+ruclogin = "ruclogin"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/ruccourse"]
 

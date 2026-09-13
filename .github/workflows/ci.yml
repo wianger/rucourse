@@ -27,8 +27,8 @@ jobs:
         run: uv run pyright
       - name: Dependencies
         run: |
-          uv run deptry packages/ruclogin/src/ruclogin --config packages/ruclogin/pyproject.toml --known-first-party ruclogin
-          uv run deptry packages/ruccourse/src/ruccourse --config packages/ruccourse/pyproject.toml --known-first-party ruccourse --package-module-name-map ruclogin=ruclogin
+          uv run deptry packages/ruclogin/src/ruclogin --config packages/ruclogin/pyproject.toml
+          uv run deptry packages/ruccourse/src/ruccourse --config packages/ruccourse/pyproject.toml
       - name: Audit
         run: uv run pip-audit
       - name: Build

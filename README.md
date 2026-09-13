@@ -348,6 +348,8 @@ uv run ruff check .
 uv run ruff format --check .
 uv run pyright
 uv run pytest
+uv run deptry packages/ruclogin/src/ruclogin --config packages/ruclogin/pyproject.toml
+uv run deptry packages/ruccourse/src/ruccourse --config packages/ruccourse/pyproject.toml
 uv build packages/ruclogin
 uv build packages/ruccourse
 ```
