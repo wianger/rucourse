@@ -20,7 +20,7 @@ from .interlude import Interlude
 from .ledger import Ledger
 from .outcome import (
     REJECT_ERROR_CODES,
-    SelectionResult,
+    Reply,
 )
 from .pacing import RateController, RateLimiter
 from .paths import CoursePaths
@@ -342,7 +342,7 @@ class CourseRunner:
             limiter=self.limiter,
             selector=self.selector,
             phase=self.phase,
-            on_result=self._handle_result,
+            on_reply=self._handle_reply,
             clock=self.clock,
         )
         self._round = round_
@@ -447,9 +447,7 @@ class CourseRunner:
             await self.closure.wait(
                 client,
                 courses[0],
-                on_result=lambda result: self._handle_result(
-                    result, courses[0], courses
-                ),
+                on_reply=lambda reply: self._handle_reply(reply, courses[0], courses),
                 stop_time=self.deadline,
             )
         finally:
@@ -458,22 +456,22 @@ class CourseRunner:
     def _past_deadline(self) -> bool:
         return self.deadline is not None and self.clock.now() >= self.deadline
 
-    def _handle_result(
+    def _handle_reply(
         self,
-        result: SelectionResult,
+        reply: Reply,
         course: Course,
         courses: list[Course],
     ) -> None:
         already_lost = self.ledger.session_lost
-        reply = self.ledger.record_reply(course, result)
-        self.reporter.note(result)
-        if result.session_lost and not already_lost:
-            LOGGER.warning("%s; stopping the round to sign in.", result.message)
-        if reply.won:
+        verdict = self.ledger.record_reply(course, reply)
+        self.reporter.note(reply)
+        if reply.session_lost and not already_lost:
+            LOGGER.warning("%s; stopping the round to sign in.", reply.message)
+        if verdict.won:
             self._forget(course)
-        if reply.resolved or reply.won:
+        if verdict.resolved or verdict.won:
             self.reporter.announce(
-                result, removed=self._remove(course, courses), won=reply.won
+                reply, removed=self._remove(course, courses), won=verdict.won
             )
 
     def _forget(self, won: Course) -> None:

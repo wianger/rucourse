@@ -7,7 +7,7 @@ import pytest
 from rich.console import Console
 from ruccourse.course import Course
 from ruccourse.ledger import Ledger
-from ruccourse.outcome import REJECT_ERROR_CODES, classify_result
+from ruccourse.outcome import REJECT_ERROR_CODES, read_reply
 from ruccourse.pacing import RateController, RateLimiter
 from ruccourse.reporting import RunReporter
 from ruccourse.runner import RunOutcome
@@ -177,11 +177,11 @@ def test_an_unknown_error_code_is_warned_about_once(
 ) -> None:
     """One line the first time, then silence: a round can produce hundreds."""
     reporter, _stats = _reporter()
-    result = classify_result("course-0", {"errorCode": "something.new"})
+    reply = read_reply("course-0", {"errorCode": "something.new"})
 
     with caplog.at_level("WARNING", logger="ruccourse"):
         for _ in range(5):
-            reporter.note(result)
+            reporter.note(reply)
 
     assert len(caplog.records) == 1
     assert "something.new" in caplog.text
@@ -195,9 +195,7 @@ def test_an_undelivered_request_is_not_blamed_on_the_server(
     reporter, _stats = _reporter()
 
     with caplog.at_level("WARNING", logger="ruccourse"):
-        reporter.note(
-            classify_result("c", {"errorCode": "transport_error:ReadTimeout"})
-        )
+        reporter.note(read_reply("c", {"errorCode": "transport_error:ReadTimeout"}))
 
     assert caplog.records == []
 
@@ -242,8 +240,8 @@ def test_summary_says_what_the_academic_system_said(
     courses = _courses(2)
     stats.start_round(courses)
     for _ in range(3):
-        stats.record(courses[0], classify_result("course-0", {"errorCode": FULL}))
-    stats.record(courses[1], classify_result("course-1", {"errorCode": BUSY}))
+        stats.record(courses[0], read_reply("course-0", {"errorCode": FULL}))
+    stats.record(courses[1], read_reply("course-1", {"errorCode": BUSY}))
 
     with caplog.at_level("INFO", logger="ruccourse"):
         reporter.summary(

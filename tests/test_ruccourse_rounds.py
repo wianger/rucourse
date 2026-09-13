@@ -8,7 +8,7 @@ import pytest
 from driving import drive  # type: ignore[import-untyped]
 from ruccourse.clock import FakeClock
 from ruccourse.course import Course
-from ruccourse.outcome import classify_result
+from ruccourse.outcome import read_reply
 from ruccourse.runner import RunOutcome
 from ruccourse.settings import CourseSettings
 
@@ -33,7 +33,7 @@ class RecordingClient:
             if self.attempts[name] >= self.succeed_after
             else "eywxt.save.stuLimit.error"
         )
-        return classify_result(name, {"errorCode": code})
+        return read_reply(name, {"errorCode": code})
 
     def update_cookies(self, cookies: dict[str, str]) -> None:
         del cookies

@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from ruccourse.clock import FakeClock, ServerClock
 from ruccourse.course import Course
-from ruccourse.outcome import classify_result
+from ruccourse.outcome import read_reply
 from ruccourse.paths import CoursePaths
 from ruccourse.record import RunRecord
 from ruccourse.settings import CourseSettings
@@ -32,7 +32,7 @@ def _course(name: str = "wanted", position: int = 0) -> Course:
 
 def _reply(course: Course, code: str, *, at: datetime, latency: float) -> Any:
     return replace(
-        classify_result(course.name, {"errorCode": code}),
+        read_reply(course.name, {"errorCode": code}),
         sent_at=at,
         latency=latency,
     )

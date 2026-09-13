@@ -110,9 +110,16 @@ _Avoid_: stats, metrics, telemetry, log
 
 ### Outcomes
 
+**Reply**:
+What the academic system answered to one selection request — or, when nothing
+came back, what stands in for an answer. Carries exactly one Outcome, the
+system's own error code, and how long it took. A Round is made of Replies;
+the Round record keeps one line for each.
+_Avoid_: result, response (that is the raw JSON inside a Reply), selection result
+
 **Outcome**:
-What became of one selection request. Exactly one of: selected, no seats,
-already taken, quota full, refused, undelivered, unrecognised.
+What a Reply says became of the request. Exactly one of: selected, no seats,
+already taken, quota full, refused, undelivered, unrecognised, session lost.
 _Avoid_: result status, error code, classification
 
 **Selected**:

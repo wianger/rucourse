@@ -1,5 +1,5 @@
 from ruccourse.course import Course
-from ruccourse.outcome import classify_result
+from ruccourse.outcome import read_reply
 from ruccourse.stats import CourseCounter, RunStats, RunTotals
 
 
@@ -18,10 +18,10 @@ def test_undelivered_losses_are_counted_separately() -> None:
     stats = _started(course)
     stats.record(
         course,
-        classify_result(course.name, {"errorCode": "transport_error:PoolTimeout"}),
+        read_reply(course.name, {"errorCode": "transport_error:PoolTimeout"}),
     )
     stats.record(
-        course, classify_result(course.name, {"errorCode": "服务器繁忙，请稍后再试！"})
+        course, read_reply(course.name, {"errorCode": "服务器繁忙，请稍后再试！"})
     )
 
     assert stats.current_round.unproductive == 2
@@ -32,13 +32,13 @@ def test_a_late_reply_cannot_relabel_a_course_that_was_won() -> None:
     """The table would end the run showing "no seats" for a course you got."""
     course = _course()
     stats = _started(course)
-    stats.record(course, classify_result(course.name, {"errorCode": "success"}))
+    stats.record(course, read_reply(course.name, {"errorCode": "success"}))
     stats.record(
-        course, classify_result(course.name, {"errorCode": "eywxt.save.stuLimit.error"})
+        course, read_reply(course.name, {"errorCode": "eywxt.save.stuLimit.error"})
     )
     stats.record(
         course,
-        classify_result(course.name, {"errorCode": "transport_error:ReadTimeout"}),
+        read_reply(course.name, {"errorCode": "transport_error:ReadTimeout"}),
     )
 
     assert stats.totals.last_status[course.position] == "selected"
@@ -47,9 +47,9 @@ def test_a_late_reply_cannot_relabel_a_course_that_was_won() -> None:
 def test_late_replies_for_a_resolved_course_are_ignored() -> None:
     course = _course()
     stats = _started(course)
-    stats.record(course, classify_result(course.name, {"errorCode": "success"}))
+    stats.record(course, read_reply(course.name, {"errorCode": "success"}))
     # A request already in flight when the course was secured comes back late.
-    stats.record(course, classify_result(course.name, {"errorCode": "server busy"}))
+    stats.record(course, read_reply(course.name, {"errorCode": "server busy"}))
 
     assert course.position not in stats.current_round.course_info
     assert stats.totals.total_requests == 2
@@ -70,9 +70,9 @@ def test_two_sections_sharing_a_name_are_counted_apart() -> None:
     first, second = _course("算法", 0), _course("算法", 1)
     stats = _started(first, second)
 
-    stats.record(first, classify_result(first.name, {"errorCode": "success"}))
+    stats.record(first, read_reply(first.name, {"errorCode": "success"}))
     stats.record(
-        second, classify_result(second.name, {"errorCode": "eywxt.save.stuLimit.error"})
+        second, read_reply(second.name, {"errorCode": "eywxt.save.stuLimit.error"})
     )
 
     assert stats.totals.resolved == {first.position}
@@ -88,7 +88,7 @@ def test_a_new_round_forgets_its_counters_but_not_the_run() -> None:
     so the loss warning judges tonight's round, while the run keeps its tally."""
     course = _course()
     stats = _started(course)
-    stats.record(course, classify_result(course.name, {"errorCode": "server busy"}))
+    stats.record(course, read_reply(course.name, {"errorCode": "server busy"}))
 
     stats.start_round([course])
 
@@ -104,9 +104,9 @@ def test_totals_refuse_a_late_reply_without_being_asked() -> None:
     course = _course()
     totals = RunTotals()
 
-    assert totals.record(course, classify_result(course.name, {"errorCode": "success"}))
+    assert totals.record(course, read_reply(course.name, {"errorCode": "success"}))
     late = totals.record(
-        course, classify_result(course.name, {"errorCode": "eywxt.save.stuLimit.error"})
+        course, read_reply(course.name, {"errorCode": "eywxt.save.stuLimit.error"})
     )
 
     assert late is False
@@ -128,7 +128,7 @@ def test_a_course_counter_says_what_came_back() -> None:
         "服务器繁忙，请稍后再试！",
         "transport_error:ConnectTimeout",
     ]:
-        totals.record(course, classify_result(course.name, {"errorCode": code}))
+        totals.record(course, read_reply(course.name, {"errorCode": code}))
 
     counter = totals.course_totals[0]
 

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from .client import CourseClient
 from .clock import Clock, ServerClock
 from .course import Course
-from .outcome import SelectionResult
+from .outcome import Reply
 from .settings import CourseSettings
 
 LOGGER = logging.getLogger("ruccourse")
@@ -17,8 +17,8 @@ NOT_FOUND = "server_error:404"
 # academic system answering anything but "not found" is the whole signal.
 
 
-def is_not_found(result: SelectionResult) -> bool:
-    return result.error_code == NOT_FOUND
+def is_not_found(reply: Reply) -> bool:
+    return reply.error_code == NOT_FOUND
 
 
 class Closure:
@@ -68,7 +68,7 @@ class Closure:
         client: CourseClient,
         course: Course,
         *,
-        on_result: Callable[[SelectionResult], None],
+        on_reply: Callable[[Reply], None],
         stop_time: datetime | None = None,
     ) -> None:
         """Sit out the Closure: until a probe is answered, or the system reopens."""
@@ -98,14 +98,14 @@ class Closure:
                 await self.clock.sleep(pause)
                 if remaining <= probe_seconds:
                     continue
-                result = await client.select(course.name, course.payload)
+                reply = await client.select(course.name, course.payload)
                 # A real request, so a real reply: a probe that wins a seat is
                 # still a seat.
-                on_result(result)
-                if not is_not_found(result):
+                on_reply(reply)
+                if not is_not_found(reply):
                     LOGGER.info(
                         "Closure over early: the system answered (%s).",
-                        result.status,
+                        reply.status,
                     )
                     return
         finally:

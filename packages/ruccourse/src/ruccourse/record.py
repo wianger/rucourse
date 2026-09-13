@@ -11,7 +11,7 @@ from typing import IO, Any, cast
 
 from .clock import Clock, ServerClock, SystemClock
 from .course import Course
-from .outcome import Outcome, SelectionResult, describe_replies
+from .outcome import Outcome, Reply, describe_replies
 
 LOGGER = logging.getLogger("ruccourse")
 
@@ -115,40 +115,40 @@ class RunRecord:
         self._current = entry
         return entry
 
-    def record(self, course: Course, result: SelectionResult) -> None:
+    def record(self, course: Course, reply: Reply) -> None:
         """Count one reply against the Round in progress."""
         entry = self._current
-        if entry is None or result.sent_at is None or result.latency is None:
+        if entry is None or reply.sent_at is None or reply.latency is None:
             return
-        entry.outcomes[result.outcome.value] += 1
-        entry.latencies.append(result.latency)
+        entry.outcomes[reply.outcome.value] += 1
+        entry.latencies.append(reply.latency)
         received_server = (
-            result.sent_at
-            + timedelta(seconds=result.latency)
+            reply.sent_at
+            + timedelta(seconds=reply.latency)
             + timedelta(seconds=self.server_clock.offset)
         )
         origin = entry.mark if entry.mark is not None else entry.opened_server
         seconds_in = (received_server - origin).total_seconds()
-        if result.selected and course.position not in self._won:
+        if reply.selected and course.position not in self._won:
             self._won.add(course.position)
             self.wins.append(Win(course.name, entry, seconds_in))
             entry.won += 1
-        if result.outcome is Outcome.NO_SEATS:
+        if reply.outcome is Outcome.NO_SEATS:
             return
-        if entry.first_notable is None and result.outcome is not Outcome.UNDELIVERED:
+        if entry.first_notable is None and reply.outcome is not Outcome.UNDELIVERED:
             entry.first_notable = seconds_in
         self._write(
             {
                 "kind": "reply",
                 "round": entry.index,
                 "course": course.name,
-                "outcome": result.outcome.value,
-                "error_code": result.error_code,
-                "status": result.status,
-                "sent_local": _iso(result.sent_at),
+                "outcome": reply.outcome.value,
+                "error_code": reply.error_code,
+                "status": reply.status,
+                "sent_local": _iso(reply.sent_at),
                 "received_server": _iso(received_server),
                 "seconds_in": round(seconds_in, 3),
-                "latency": round(result.latency, 3),
+                "latency": round(reply.latency, 3),
             }
         )
 

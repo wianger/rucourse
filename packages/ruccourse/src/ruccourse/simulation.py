@@ -21,8 +21,8 @@ from .outcome import (
     SESSION_LOST_PREFIX,
     TRANSPORT_ERROR_PREFIX,
     Outcome,
-    SelectionResult,
-    classify_result,
+    Reply,
+    read_reply,
 )
 from .paths import CoursePaths
 from .runner import CourseRunner, RunOutcome
@@ -145,7 +145,7 @@ class AcademicSystem:
                 course_name=name,
                 sent_at=self.clock.monotonic() - 2 * half,
                 arrived_at=arrived_at,
-                outcome=classify_result(name, body).outcome,
+                outcome=read_reply(name, body).outcome,
             )
         )
         return body, format_datetime(arrived_at.astimezone(UTC), usegmt=True)
@@ -212,7 +212,7 @@ class SimulatedClient:
     async def __aexit__(self, *_exc: object) -> None:
         return None
 
-    async def select(self, name: str, payload: dict[str, Any]) -> SelectionResult:
+    async def select(self, name: str, payload: dict[str, Any]) -> Reply:
         del payload
         sent_at = self.server_clock.local_time()
         body, date_header = await self.system.select(name)
@@ -221,7 +221,7 @@ class SimulatedClient:
             sent_at=sent_at,
             received_at=self.server_clock.local_time(),
         )
-        return classify_result(name, body)
+        return read_reply(name, body)
 
     async def warm_up(self) -> int:
         started = self.clock.monotonic()

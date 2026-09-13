@@ -80,7 +80,7 @@ _UNPRODUCTIVE = frozenset(
 
 
 @dataclass(slots=True, frozen=True)
-class SelectionResult:
+class Reply:
     course_name: str
     outcome: Outcome
     error_code: str
@@ -117,50 +117,46 @@ class SelectionResult:
         return self.outcome is Outcome.SESSION_LOST
 
 
-def _session_lost(
-    name: str, error_code: str, result: dict[str, Any]
-) -> SelectionResult:
+def _session_lost(name: str, error_code: str, response: dict[str, Any]) -> Reply:
     detail = error_code.removeprefix(SESSION_LOST_PREFIX)
-    return SelectionResult(
+    return Reply(
         course_name=name,
         outcome=Outcome.SESSION_LOST,
         error_code=error_code,
-        response=result,
+        response=response,
         message=f"{name}: the session is gone ({detail})",
         status="session lost",
     )
 
 
-def _undelivered(name: str, error_code: str, result: dict[str, Any]) -> SelectionResult:
+def _undelivered(name: str, error_code: str, response: dict[str, Any]) -> Reply:
     detail = error_code.removeprefix(TRANSPORT_ERROR_PREFIX)
-    return SelectionResult(
+    return Reply(
         course_name=name,
         outcome=Outcome.UNDELIVERED,
         error_code=error_code,
-        response=result,
+        response=response,
         message=f"{name} request did not reach the server ({detail})",
         status=f"network: {detail}",
     )
 
 
-def _refused_with_status(
-    name: str, error_code: str, result: dict[str, Any]
-) -> SelectionResult:
+def _refused_with_status(name: str, error_code: str, response: dict[str, Any]) -> Reply:
     status = error_code.removeprefix(SERVER_ERROR_PREFIX)
-    return SelectionResult(
+    return Reply(
         course_name=name,
         outcome=Outcome.REFUSED,
         error_code=error_code,
-        response=result,
+        response=response,
         message=f"{name} was refused with HTTP {status}",
         status=f"HTTP {status}",
     )
 
 
-def classify_result(
+def read_reply(
     name: str,
-    result: dict[str, Any],
-) -> SelectionResult:
+    response: dict[str, Any],
+) -> Reply:
     """Read one reply -- or one synthesised failure -- as a single Outcome.
 
     The distinction that matters most: a transport failure never reached the
@@ -168,33 +164,33 @@ def classify_result(
     a server-side refusal blames the university for a local network problem
     and sends the user tuning the wrong knob.
     """
-    error_code = str(result.get("errorCode", "unknown"))
+    error_code = str(response.get("errorCode", "unknown"))
     if error_code.startswith(TRANSPORT_ERROR_PREFIX):
-        return _undelivered(name, error_code, result)
+        return _undelivered(name, error_code, response)
     if error_code.startswith(SERVER_ERROR_PREFIX):
-        return _refused_with_status(name, error_code, result)
+        return _refused_with_status(name, error_code, response)
     if error_code.startswith(SESSION_LOST_PREFIX):
-        return _session_lost(name, error_code, result)
+        return _session_lost(name, error_code, response)
 
     known = _KNOWN_CODES.get(error_code)
     if known is not None:
         outcome, message, status = known
-        return SelectionResult(
+        return Reply(
             course_name=name,
             outcome=outcome,
             error_code=error_code,
-            response=result,
+            response=response,
             message=message.format(name=name),
             status=status,
         )
     # Anything reaching this point is not a reply the server meaningfully
     # processed -- every code it does process is in the table above -- so it
     # counts as unproductive and the runner warns about it once.
-    return SelectionResult(
+    return Reply(
         course_name=name,
         outcome=Outcome.UNRECOGNISED,
         error_code=error_code,
-        response=result,
+        response=response,
         message=f"{name} request not accepted: {error_code}",
         status=f"unrecognised: {error_code}",
     )

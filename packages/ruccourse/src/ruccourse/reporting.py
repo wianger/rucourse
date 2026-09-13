@@ -8,7 +8,7 @@ from rich.text import Text
 from . import theme
 from .frame import closing_panel, format_duration, timeline_line
 from .ledger import ENOUGH_TO_JUDGE, Ledger
-from .outcome import SERVER_ERROR_PREFIX, Outcome, SelectionResult
+from .outcome import SERVER_ERROR_PREFIX, Outcome, Reply
 from .pacing import RateController
 from .player import Player
 from .settings import CourseSettings
@@ -59,7 +59,7 @@ class RunReporter:
         self.controller = controller
         self.player = player
         # Purely a dedupe for the "unknown errorCode" warning: the Outcome
-        # itself is decided by classify_result, not by this set.
+        # itself is decided by read_reply, not by this set.
         self.warned_error_codes = set(known_error_codes)
         self._warned_this_round = False
 
@@ -77,28 +77,28 @@ class RunReporter:
         if not self.dashboard.enabled:
             LOGGER.info(line.plain)
 
-    def note(self, result: SelectionResult) -> None:
+    def note(self, reply: Reply) -> None:
         """Say something the first time an outcome we do not recognise shows up."""
-        if not result.unproductive or result.error_code in self.warned_error_codes:
+        if not reply.unproductive or reply.error_code in self.warned_error_codes:
             return
         # An undelivered request carries our own synthesised code and already
         # reads as "network: ..." in the table; warning about it as an
         # unrecognised server reply points the finger in the wrong direction.
-        if result.outcome in (Outcome.UNDELIVERED, Outcome.SESSION_LOST):
+        if reply.outcome in (Outcome.UNDELIVERED, Outcome.SESSION_LOST):
             return
-        self.warned_error_codes.add(result.error_code)
-        if result.error_code.startswith(SERVER_ERROR_PREFIX):
+        self.warned_error_codes.add(reply.error_code)
+        if reply.error_code.startswith(SERVER_ERROR_PREFIX):
             LOGGER.warning(
-                "The academic system refused the request with %s.", result.status
+                "The academic system refused the request with %s.", reply.status
             )
             return
         LOGGER.warning(
             "Unknown errorCode %r; counting it as unproductive. Full response: %s",
-            result.error_code,
-            result.response,
+            reply.error_code,
+            reply.response,
         )
 
-    def announce(self, result: SelectionResult, *, removed: bool, won: bool) -> None:
+    def announce(self, reply: Reply, *, removed: bool, won: bool) -> None:
         """Say what became of a course, once, when it is finished with.
 
         Several requests for one course are in flight at a time, so the same
@@ -107,9 +107,9 @@ class RunReporter:
         the first time it is heard of, whoever got here first.
         """
         if removed or won:
-            LOGGER.info(result.message)
+            LOGGER.info(reply.message)
         if won:
-            self.dashboard.say(won_line(result.course_name))
+            self.dashboard.say(won_line(reply.course_name))
             self.player.play()
 
     def alarm(self, message: str) -> None:

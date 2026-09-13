@@ -9,7 +9,7 @@ from dataclasses import replace
 from .client import CourseClient
 from .clock import Clock, SystemClock
 from .course import Course
-from .outcome import SelectionResult
+from .outcome import Reply
 from .pacing import RateLimiter
 from .settings import CourseSettings
 from .window import Phase
@@ -83,7 +83,7 @@ class Round:
         limiter: RateLimiter,
         selector: CourseSelector,
         phase: Callable[[], Phase],
-        on_result: Callable[[SelectionResult, Course, list[Course]], None],
+        on_reply: Callable[[Reply, Course, list[Course]], None],
         clock: Clock | None = None,
     ) -> None:
         self.client = client
@@ -94,7 +94,7 @@ class Round:
         """Paces the Peak. Fixed: nothing steers the hard limit."""
         self.selector = selector
         self.phase = phase
-        self.on_result = on_result
+        self.on_reply = on_reply
         self.clock: Clock = clock or SystemClock()
         self.sent = 0
         """Requests launched over the whole run."""
@@ -159,13 +159,13 @@ class Round:
             # are timed exactly as real ones are.
             sent_at = self.clock.now()
             started = self.clock.monotonic()
-            result = await self.client.select(course.name, course.payload)
-            result = replace(
-                result,
+            reply = await self.client.select(course.name, course.payload)
+            reply = replace(
+                reply,
                 sent_at=sent_at,
                 latency=self.clock.monotonic() - started,
             )
-            self.on_result(result, course, courses)
+            self.on_reply(reply, course, courses)
         except Exception:
             LOGGER.exception("Unexpected error while requesting %s", course.name)
         finally:

@@ -12,7 +12,7 @@ from ruccourse.client import CourseClient
 from ruccourse.clock import FakeClock, ServerClock
 from ruccourse.closure import Closure
 from ruccourse.course import Course
-from ruccourse.outcome import SelectionResult, classify_result
+from ruccourse.outcome import Reply, read_reply
 from ruccourse.settings import CourseSettings
 
 LATE = datetime(2026, 9, 11, 23, 30, 0)
@@ -31,7 +31,7 @@ class NightClient:
     async def select(self, name: str, _payload: dict[str, Any]) -> Any:
         self.sent_at.append(self.clock.elapsed)
         closed = self.open_from is None or self.clock.elapsed < self.open_from
-        return classify_result(name, {"errorCode": NOT_FOUND if closed else NO_SEATS})
+        return read_reply(name, {"errorCode": NOT_FOUND if closed else NO_SEATS})
 
     def update_cookies(self, cookies: dict[str, str]) -> None:
         del cookies
@@ -44,10 +44,8 @@ def _course() -> Course:
     return Course.from_payload({"ktmc_name": "wanted", "jczy013id": "2026-2027-1"}, 0)
 
 
-def _closure(
-    clock: FakeClock, **overrides: Any
-) -> tuple[Closure, list[SelectionResult]]:
-    replies: list[SelectionResult] = []
+def _closure(clock: FakeClock, **overrides: Any) -> tuple[Closure, list[Reply]]:
+    replies: list[Reply] = []
     closure = Closure(
         settings=CourseSettings(**overrides),
         clock=clock,
@@ -62,7 +60,7 @@ async def test_a_closure_is_waited_out_until_the_system_reopens() -> None:
     client = NightClient(clock)
 
     await clock.run(
-        closure.wait(cast(CourseClient, client), _course(), on_result=replies.append)
+        closure.wait(cast(CourseClient, client), _course(), on_reply=replies.append)
     )
 
     # 23:30 to 06:00 is six and a half hours, probed every fifteen minutes.
@@ -79,7 +77,7 @@ async def test_a_probe_that_is_answered_ends_the_closure_early() -> None:
     client = NightClient(clock, open_from=50 * 60)
 
     await clock.run(
-        closure.wait(cast(CourseClient, client), _course(), on_result=replies.append)
+        closure.wait(cast(CourseClient, client), _course(), on_reply=replies.append)
     )
 
     # The fourth probe, at 60 minutes, is the first after the system came back.
@@ -112,7 +110,7 @@ async def test_the_stop_time_still_ends_a_run_in_closure() -> None:
         closure.wait(
             cast(CourseClient, client),
             _course(),
-            on_result=replies.append,
+            on_reply=replies.append,
             stop_time=clock.now() + timedelta(minutes=40),
         )
     )

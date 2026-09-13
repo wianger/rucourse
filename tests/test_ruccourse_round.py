@@ -5,7 +5,7 @@ from typing import Any, cast
 
 from ruccourse.client import CourseClient
 from ruccourse.course import Course
-from ruccourse.outcome import SelectionResult, classify_result
+from ruccourse.outcome import Reply, read_reply
 from ruccourse.pacing import RateLimiter
 from ruccourse.round import CourseSelector, Round
 from ruccourse.settings import CourseSettings
@@ -29,18 +29,18 @@ class SlowClient:
         self.gate = asyncio.Event()
         self.gate.set()
 
-    async def select(self, name: str, _payload: dict[str, Any]) -> SelectionResult:
+    async def select(self, name: str, _payload: dict[str, Any]) -> Reply:
         self.sent.append(name)
         await self.gate.wait()
         self.finished.append(name)
-        return classify_result(name, {"errorCode": self.code})
+        return read_reply(name, {"errorCode": self.code})
 
 
 def _round(
     client: object,
     *,
     phase: Any,
-    on_result: Any = None,
+    on_reply: Any = None,
     **overrides: Any,
 ) -> Round:
     def ignore(*_args: object) -> None:
@@ -55,7 +55,7 @@ def _round(
         limiter=RateLimiter(settings.requests_per_second),
         selector=CourseSelector(settings.priority_weight),
         phase=phase,
-        on_result=on_result or ignore,
+        on_reply=on_reply or ignore,
     )
 
 

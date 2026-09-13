@@ -8,7 +8,7 @@ from pathlib import Path
 from .clock import Clock, ServerClock, SystemClock
 from .closure import is_not_found
 from .course import Course
-from .outcome import Outcome, SelectionResult, describe_replies
+from .outcome import Outcome, Reply, describe_replies
 from .record import RoundEntry, RunRecord
 from .stats import RunStats
 from .view import CourseRow, RoundRow
@@ -20,7 +20,7 @@ ENOUGH_TO_JUDGE = 5
 
 
 @dataclass(frozen=True, slots=True)
-class Reply:
+class Verdict:
     """What the ledger made of one reply, for the runner to act on."""
 
     resolved: bool
@@ -72,23 +72,23 @@ class Ledger:
         self._round_replies = 0
         self._round_not_found = 0
 
-    def record_reply(self, course: Course, result: SelectionResult) -> Reply:
-        live = self.stats.record(course, result)
-        self.record.record(course, result)
+    def record_reply(self, course: Course, reply: Reply) -> Verdict:
+        live = self.stats.record(course, reply)
+        self.record.record(course, reply)
         self._round_replies += 1
-        if is_not_found(result):
+        if is_not_found(reply):
             self._round_not_found += 1
-        if result.session_lost:
+        if reply.session_lost:
             self._session_lost = True
         # A win is announced whoever got here first, even a late one. The
         # academic system answers a second request with "already taken" once
         # the first has committed, and that reply can overtake the success
         # that caused it -- which used to end the night with the won course
         # reported as merely already taken, and no chime.
-        won = result.selected and course.name not in self.selected
+        won = reply.selected and course.name not in self.selected
         if won:
             self.selected.append(course.name)
-        return Reply(resolved=bool(live and result.resolved), won=bool(won))
+        return Verdict(resolved=bool(live and reply.resolved), won=bool(won))
 
     def end_round(self, *, sent: int, peak_sent: int, peak_inflight: int) -> None:
         self.record.end_round(

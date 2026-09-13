@@ -15,7 +15,7 @@ from ruccourse.clock import ServerClock, SystemClock
 from ruccourse.course import Course
 from ruccourse.interlude import Interlude
 from ruccourse.ledger import Ledger
-from ruccourse.outcome import REJECT_ERROR_CODES, classify_result
+from ruccourse.outcome import REJECT_ERROR_CODES, read_reply
 from ruccourse.pacing import RateController, RateLimiter
 from ruccourse.paths import CoursePaths
 from ruccourse.reporting import RunReporter
@@ -51,7 +51,7 @@ class StubClient:
                 if self.attempts[name] >= self.succeed_after
                 else "eywxt.save.stuLimit.error"
             )
-            return classify_result(name, {"errorCode": code})
+            return read_reply(name, {"errorCode": code})
         finally:
             self.inflight -= 1
 
@@ -168,11 +168,11 @@ def test_handle_result_announces_a_course_once(tmp_path: Path) -> None:
     course = courses[0]
     played: list[int] = []
     runner.reporter.player.play = lambda: played.append(1)  # pyright: ignore[reportAttributeAccessIssue]
-    result = classify_result(course.name, {"errorCode": "success"})
+    reply = read_reply(course.name, {"errorCode": "success"})
 
     # Concurrently, several requests for one course can all report success.
-    runner._handle_result(result, course, courses)  # pyright: ignore[reportPrivateUsage]
-    runner._handle_result(result, course, courses)  # pyright: ignore[reportPrivateUsage]
+    runner._handle_reply(reply, course, courses)  # pyright: ignore[reportPrivateUsage]
+    runner._handle_reply(reply, course, courses)  # pyright: ignore[reportPrivateUsage]
 
     assert courses == []
     assert played == [1]
@@ -194,12 +194,10 @@ def test_a_win_is_announced_even_when_an_already_taken_reply_overtakes_it(
     played: list[int] = []
     runner.reporter.player.play = lambda: played.append(1)  # pyright: ignore[reportAttributeAccessIssue]
 
-    overtaking = classify_result(
-        course.name, {"errorCode": "eywxt.save.cantXkByCopy.error"}
-    )
-    runner._handle_result(overtaking, course, courses)  # pyright: ignore[reportPrivateUsage]
-    won = classify_result(course.name, {"errorCode": "success"})
-    runner._handle_result(won, course, courses)  # pyright: ignore[reportPrivateUsage]
+    overtaking = read_reply(course.name, {"errorCode": "eywxt.save.cantXkByCopy.error"})
+    runner._handle_reply(overtaking, course, courses)  # pyright: ignore[reportPrivateUsage]
+    won = read_reply(course.name, {"errorCode": "success"})
+    runner._handle_reply(won, course, courses)  # pyright: ignore[reportPrivateUsage]
 
     assert runner.ledger.selected == [course.name]
     assert played == [1]
@@ -251,17 +249,13 @@ def test_unknown_code_warning_skips_our_own_transport_codes(
     course = courses[0]
 
     with caplog.at_level("WARNING", logger="ruccourse"):
-        runner._handle_result(  # pyright: ignore[reportPrivateUsage]
-            classify_result(
-                course.name, {"errorCode": "transport_error:ConnectTimeout"}
-            ),
+        runner._handle_reply(  # pyright: ignore[reportPrivateUsage]
+            read_reply(course.name, {"errorCode": "transport_error:ConnectTimeout"}),
             course,
             courses,
         )
-        runner._handle_result(  # pyright: ignore[reportPrivateUsage]
-            classify_result(
-                course.name, {"errorCode": "something.new.from.the.server"}
-            ),
+        runner._handle_reply(  # pyright: ignore[reportPrivateUsage]
+            read_reply(course.name, {"errorCode": "something.new.from.the.server"}),
             course,
             courses,
         )
@@ -336,8 +330,8 @@ def test_a_runner_can_be_built_from_fakes_without_reaching_in(
     courses = _courses(1)
     course = courses[0]
 
-    runner._handle_result(  # pyright: ignore[reportPrivateUsage]
-        classify_result(course.name, {"errorCode": "success"}),
+    runner._handle_reply(  # pyright: ignore[reportPrivateUsage]
+        read_reply(course.name, {"errorCode": "success"}),
         course,
         courses,
     )
@@ -420,7 +414,7 @@ class _DyingClient:
         else:
             code = "success"
         self.replies.append(code)
-        return classify_result(name, {"errorCode": code})
+        return read_reply(name, {"errorCode": code})
 
     def update_cookies(self, cookies: Mapping[str, str]) -> None:
         self.cookies = dict(cookies)
@@ -487,10 +481,10 @@ async def test_a_won_course_leaves_the_list_on_disk(tmp_path: Path) -> None:
     runner = _runner(tmp_path)
     pending = list(courses)
 
-    won = classify_result("course-0", {"errorCode": "success"})
-    runner._handle_result(won, courses[0], pending)  # pyright: ignore[reportPrivateUsage]
-    full = classify_result("course-1", {"errorCode": "eywxt.save.msLimit.error"})
-    runner._handle_result(full, courses[1], pending)  # pyright: ignore[reportPrivateUsage]
+    won = read_reply("course-0", {"errorCode": "success"})
+    runner._handle_reply(won, courses[0], pending)  # pyright: ignore[reportPrivateUsage]
+    full = read_reply("course-1", {"errorCode": "eywxt.save.msLimit.error"})
+    runner._handle_reply(full, courses[1], pending)  # pyright: ignore[reportPrivateUsage]
 
     assert pending == []
     assert [c.name for c in load_courses(paths)] == ["course-1"]

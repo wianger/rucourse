@@ -81,7 +81,7 @@ async def _in_flight_under(*, peak: bool) -> int:
         limiter=RateLimiter(settings.requests_per_second),
         selector=CourseSelector(1.0),
         phase=lambda: Phase.PEAK if peak else Phase.SHOULDER,
-        on_result=lambda *_args: None,  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+        on_reply=lambda *_args: None,  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
     )
     task = asyncio.create_task(round_.run(_courses(5)))
     await asyncio.sleep(0.05)

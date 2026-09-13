@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 from .clock import Clock, SystemClock
 from .course import Course
-from .outcome import Outcome, SelectionResult, describe_replies
+from .outcome import Outcome, Reply, describe_replies
 
 
 @dataclass(slots=True)
@@ -48,7 +48,7 @@ class RunTotals:
     )
     last_status: dict[int, str] = field(default_factory=dict[int, str])
 
-    def record(self, course: Course, result: SelectionResult) -> bool:
+    def record(self, course: Course, result: Reply) -> bool:
         """Count one reply. False if the course was already settled.
 
         A late reply still belongs in the cumulative request count -- it was a
@@ -109,7 +109,7 @@ class RoundStats:
             clock=clock or SystemClock(),
         )
 
-    def record(self, course: Course, result: SelectionResult, *, live: bool) -> None:
+    def record(self, course: Course, result: Reply, *, live: bool) -> None:
         position = course.position
         if not live:
             # A reply for a course that is already settled is not part of the
@@ -163,7 +163,7 @@ class RunStats:
     def start_round(self, courses: Sequence[Course]) -> None:
         self.current_round = RoundStats.for_courses(courses, self.clock)
 
-    def record(self, course: Course, result: SelectionResult) -> bool:
+    def record(self, course: Course, result: Reply) -> bool:
         """Count one reply in both lifetimes. False if the course was already
         settled -- the ledger's cue that this reply changes nothing."""
         live = self.totals.record(course, result)
