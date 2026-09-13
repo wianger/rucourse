@@ -6,6 +6,19 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Changed
 
+- **The state files are replaced whole, never rewritten in place.** The
+  course list is rewritten the moment a seat is won, at whatever hour that
+  is, and a crash between truncating `courses.json` and finishing the write
+  left an empty list for the next run to refuse. `courses.json`,
+  `selected.json`, `headers.json` and `config.toml` now go to a sibling file
+  first and are renamed over the original, which the filesystem does whole
+  or not at all.
+
+- **A broken `courses.json` is reported as broken.** The pre-flight read it
+  as "No captured courses"; it now says which file and that re-capturing
+  replaces it. A `selected.json` that cannot be read -- it is read on the
+  way to announcing a seat won -- is a warning, never a lost announcement.
+
 - **Signing in no longer opens a window unless it has to.** With credentials
   stored, the automatic attempt -- captcha and all -- runs in a headless
   browser first; a window opens only when that does not get there and

@@ -423,3 +423,19 @@ async def test_the_sidebar_ticks_a_win_as_it_happens(tmp_path: Path) -> None:
         assert "✔ Demonstration Course" in text
         assert "rehearsal" in text
 
+
+async def test_a_broken_course_file_is_said_on_screen_not_a_crash(
+    tmp_path: Path,
+) -> None:
+    """The sidebar re-reads the list twice a second; an exception there
+    would close the app on the one night the file matters."""
+    paths = _paths(tmp_path)
+    paths.ensure()
+    paths.courses_file.write_text("[{", encoding="utf-8")
+    app = RuccourseApp(paths=paths)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause(0.7)
+        from ruccourse.tui.sidebar import Sidebar
+
+        assert "unreadable" in _plain(app.query_one(Sidebar).render_lists())
+        assert app.is_running

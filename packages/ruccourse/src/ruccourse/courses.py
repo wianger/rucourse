@@ -8,7 +8,7 @@ from typing import Any, cast
 
 from .client import filter_headers
 from .course import Course, renumber
-from .paths import CoursePaths
+from .paths import CoursePaths, write_atomically
 
 LOGGER = logging.getLogger("ruccourse")
 
@@ -22,8 +22,16 @@ def load_courses(paths: CoursePaths) -> list[Course]:
     """Read the captured selection payloads, most preferred first."""
     if not paths.courses_file.exists():
         return []
-    with paths.courses_file.open("r", encoding="utf-8") as file:
-        data = cast(object, json.load(file))
+    try:
+        data = cast(object, json.loads(paths.courses_file.read_text(encoding="utf-8")))
+    except ValueError as exc:
+        # Not pydantic's "Expecting value: line 1 column 1": the reader needs
+        # to know which file, and that re-capturing replaces it.
+        msg = (
+            f"Malformed course list at {paths.courses_file} ({exc}); "
+            "re-run `ruccourse collect`."
+        )
+        raise ValueError(msg) from None
     if not isinstance(data, list):
         msg = f"Malformed course list (expected a JSON array): {paths.courses_file}"
         raise ValueError(msg)
@@ -38,10 +46,12 @@ def load_courses(paths: CoursePaths) -> list[Course]:
 def save_courses(paths: CoursePaths, courses: Sequence[Course]) -> None:
     """Write the payloads back, in preference order and otherwise untouched."""
     paths.ensure()
-    with paths.courses_file.open("w", encoding="utf-8") as file:
-        json.dump(
-            [course.payload for course in courses], file, ensure_ascii=False, indent=2
-        )
+    write_atomically(
+        paths.courses_file,
+        json.dumps(
+            [course.payload for course in courses], ensure_ascii=False, indent=2
+        ),
+    )
 
 
 def move_course(paths: CoursePaths, position: int, to: int) -> Course:
@@ -74,15 +84,21 @@ def remember_selected(paths: CoursePaths, name: str, when: datetime) -> None:
     paths.ensure()
     won = load_selected(paths)
     won.append({"name": name, "when": when.isoformat(timespec="seconds")})
-    with paths.selected_file.open("w", encoding="utf-8") as file:
-        json.dump(won, file, ensure_ascii=False, indent=2)
+    write_atomically(paths.selected_file, json.dumps(won, ensure_ascii=False, indent=2))
 
 
 def load_selected(paths: CoursePaths) -> list[dict[str, str]]:
     if not paths.selected_file.exists():
         return []
-    with paths.selected_file.open("r", encoding="utf-8") as file:
-        data = cast(object, json.load(file))
+    try:
+        data = cast(object, json.loads(paths.selected_file.read_text(encoding="utf-8")))
+    except (OSError, ValueError) as exc:
+        # Read at the moment a seat is won, on the way to announcing it. A
+        # memo that cannot be read is worth a line, never the announcement.
+        LOGGER.warning(
+            "Could not read %s (%s); starting it afresh.", paths.selected_file, exc
+        )
+        return []
     if not isinstance(data, list):
         return []
     entries = [
@@ -99,16 +115,24 @@ def load_selected(paths: CoursePaths) -> list[dict[str, str]]:
 def save_headers(paths: CoursePaths, headers: Mapping[str, str]) -> None:
     """Write the replay headers back, allowlisted as they were on the way in."""
     paths.ensure()
-    with paths.headers_file.open("w", encoding="utf-8") as file:
-        json.dump(filter_headers(headers), file, ensure_ascii=False, indent=2)
+    write_atomically(
+        paths.headers_file,
+        json.dumps(filter_headers(headers), ensure_ascii=False, indent=2),
+    )
 
 
 def load_headers(paths: CoursePaths) -> dict[str, str]:
     if not paths.headers_file.exists():
         LOGGER.warning("No headers.json found; falling back to a default User-Agent.")
         return {"User-Agent": DEFAULT_USER_AGENT}
-    with paths.headers_file.open("r", encoding="utf-8") as file:
-        data = cast(object, json.load(file))
+    try:
+        data = cast(object, json.loads(paths.headers_file.read_text(encoding="utf-8")))
+    except ValueError as exc:
+        msg = (
+            f"Malformed headers at {paths.headers_file} ({exc}); "
+            "re-run `ruccourse collect`."
+        )
+        raise ValueError(msg) from None
     if not isinstance(data, dict):
         return {}
     header_map = cast(Mapping[object, object], data)

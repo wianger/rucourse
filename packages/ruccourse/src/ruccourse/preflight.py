@@ -136,10 +136,10 @@ class PreFlight:
         Nothing is sent anywhere, so this says nothing about whether the saved
         session is still any good -- only that there is one.
         """
-        courses = self._load_courses()
+        courses, unreadable = self._load_courses()
         return PreFlightReport(
             findings=[
-                *self._course_findings(courses),
+                *self._course_findings(courses, unreadable),
                 *self._session_file_findings(),
                 *self._settings_findings(),
                 *self._environment_findings(),
@@ -157,20 +157,25 @@ class PreFlight:
 
     # --- offline ---------------------------------------------------------
 
-    def _load_courses(self) -> list[Course]:
+    def _load_courses(self) -> tuple[list[Course], str | None]:
+        """The list, or why it could not be read: a file that is there but
+        broken is a different finding from one that was never captured."""
         try:
-            return load_courses(self.paths)
-        except ValueError:
-            return []
+            return load_courses(self.paths), None
+        except ValueError as exc:
+            return [], str(exc)
 
-    def _course_findings(self, courses: list[Course]) -> list[Finding]:
+    def _course_findings(
+        self, courses: list[Course], unreadable: str | None = None
+    ) -> list[Finding]:
         if not courses:
             return [
                 Finding(
                     name="courses",
                     ok=False,
                     severity=Severity.FATAL,
-                    detail=f"No captured courses in {self.paths.courses_file}",
+                    detail=unreadable
+                    or f"No captured courses in {self.paths.courses_file}",
                     remedy="ruccourse collect",
                 )
             ]

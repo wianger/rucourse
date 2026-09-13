@@ -47,9 +47,21 @@ class Sidebar(Static):
     def render_lists(self) -> RenderableType:
         """One list: a circle before a course still wanted, a tick before
         one whose seat is won."""
-        wanted = load_courses(self.paths)
+        try:
+            wanted = load_courses(self.paths)
+            broken = False
+        except ValueError:
+            # Read twice a second on a timer: a broken file is something
+            # to say on screen, not an exception that closes the app.
+            wanted, broken = [], True
         won = load_selected(self.paths)
         lines: list[RenderableType] = [Text("Courses", style=theme.ACCENT)]
+        if broken:
+            lines.append(
+                Text(
+                    "   courses.json is unreadable — collect", style=theme.STYLE_BLOCKED
+                )
+            )
         lines.extend(
             Text.assemble(
                 (f" {theme.PENDING} ", theme.STYLE_NAME),
@@ -77,7 +89,7 @@ class Sidebar(Static):
             for name in self.live_wins
             if name not in remembered
         )
-        if not wanted and not won and not self.live_wins:
+        if not wanted and not won and not self.live_wins and not broken:
             lines.append(Text("   nothing yet — collect", style=theme.STYLE_DIM))
         return Group(*lines)
 

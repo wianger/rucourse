@@ -195,3 +195,18 @@ async def test_a_sound_setup_is_sound(
 
     assert report.blockers == []
     assert report.sound is True
+
+
+def test_a_corrupt_course_file_is_named_not_mistaken_for_an_empty_one(
+    tmp_path: Path,
+) -> None:
+    """ "No captured courses" sends the reader to capture; a file that is
+    there but broken deserves to be told about."""
+    paths = _paths(tmp_path)
+    paths.courses_file.write_text("[{", encoding="utf-8")
+    report = _preflight(paths).offline()
+
+    finding = _finding(report, "courses")
+    assert finding.blocks_a_run is True
+    assert "Malformed" in finding.detail
+    assert str(paths.courses_file) in finding.detail

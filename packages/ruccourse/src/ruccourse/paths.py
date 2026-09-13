@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from platformdirs import user_config_path, user_data_path, user_log_path
 from ruclogin.paths import LoginPaths
@@ -73,3 +75,27 @@ class CoursePaths:
         for path in [self.config_dir, self.data_dir, self.log_dir]:
             path.mkdir(parents=True, exist_ok=True)
         self.login_paths.ensure()
+
+
+def write_atomically(path: Path, content: str | bytes) -> None:
+    """Replace *path* with *content* in one step, or leave it as it was.
+
+    The course list is rewritten the moment a seat is won, at whatever hour
+    that is, and a crash between truncating the file and finishing the write
+    would leave an empty list -- and a next run that refuses to start. So the
+    content goes to a sibling file first and is renamed over the original,
+    which the filesystem does whole or not at all.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = content.encode("utf-8") if isinstance(content, str) else content
+    with NamedTemporaryFile(
+        "wb", dir=path.parent, prefix=f".{path.name}.", delete=False
+    ) as file:
+        try:
+            file.write(data)
+            file.flush()
+            os.fsync(file.fileno())
+        except BaseException:
+            os.unlink(file.name)
+            raise
+    os.replace(file.name, path)

@@ -112,7 +112,10 @@ class RuccourseApp(App[None]):
         if not self.is_running or not self.query(Prompt):
             # A job cancelled by the app closing still reports in.
             return
-        courses = len(load_courses(self.paths))
+        try:
+            courses = len(load_courses(self.paths))
+        except ValueError:
+            courses = 0  # the sidebar says what is wrong with the file
         hint = Text()
         hint.append(*self._session_words())
         hint.append(

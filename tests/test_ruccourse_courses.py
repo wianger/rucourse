@@ -83,3 +83,38 @@ def test_reordering_renumbers_so_no_position_goes_stale() -> None:
     reordered = renumber(courses)
     assert [course.name for course in reordered] == ["编译", "算法"]
     assert [course.position for course in reordered] == [0, 1]
+
+
+def test_a_corrupt_course_file_names_itself_and_the_remedy(tmp_path: Path) -> None:
+    paths = _paths(tmp_path)
+    paths.courses_file.write_text("[{", encoding="utf-8")
+    with pytest.raises(ValueError, match="Malformed course list") as caught:
+        load_courses(paths)
+    assert str(paths.courses_file) in str(caught.value)
+    assert "ruccourse collect" in str(caught.value)
+
+
+def test_saving_leaves_no_scratch_file_behind(tmp_path: Path) -> None:
+    """The list is replaced whole: a crash mid-write must not leave an
+    empty list for the next run to refuse, nor a half-written sibling."""
+    paths = _paths(tmp_path)
+    save_courses(paths, [_course("算法")])
+    save_courses(paths, [_course("算法"), _course("编译", position=1)])
+    assert [course.name for course in load_courses(paths)] == ["算法", "编译"]
+    assert sorted(p.name for p in paths.data_dir.iterdir()) == ["courses.json"]
+
+
+def test_a_corrupt_selected_memo_is_a_warning_not_a_lost_win(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Read on the way to announcing a seat won; it must never get in the way."""
+    from datetime import datetime
+
+    from ruccourse.courses import load_selected, remember_selected
+
+    paths = _paths(tmp_path)
+    paths.selected_file.write_text("not json", encoding="utf-8")
+    assert load_selected(paths) == []
+    remember_selected(paths, "算法", datetime(2026, 9, 13, 3, 0))
+    assert [entry["name"] for entry in load_selected(paths)] == ["算法"]
+    assert "starting it afresh" in caplog.text
