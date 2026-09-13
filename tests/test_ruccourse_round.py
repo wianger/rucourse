@@ -68,7 +68,7 @@ async def test_a_round_stops_when_the_window_closes() -> None:
     assert len(client.sent) == 1
 
 
-async def test_a_round_stops_at_the_deadline_even_with_the_window_open() -> None:
+async def test_a_round_stops_at_the_stop_time_even_with_the_window_open() -> None:
     client = SlowClient()
     round_ = _round(client, phase=lambda: Phase.FINISHED)
 

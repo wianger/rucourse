@@ -80,7 +80,7 @@ class AcademicSystem:
     """A stand-in for jw.ruc.edu.cn, faithful in the ways that decide a seat.
 
     It is not a mock of HTTP; it is a model of the three things that have ever
-    made a run fail. Its clock disagrees with ours by `skew_seconds`. It takes
+    made a run fail. Its clock disagrees with ours by `offset_seconds`. It takes
     a while to answer. And under load it refuses outright, in the academic
     system's own words -- because a run that mistakes "server busy" for "no
     seats" tunes the wrong setting all night.
@@ -91,7 +91,7 @@ class AcademicSystem:
         clock: Clock,
         *,
         releases: Sequence[SeatRelease] = (),
-        skew_seconds: float = 0.0,
+        offset_seconds: float = 0.0,
         latency: Latency = TYPICAL_LATENCY,
         busy_ratio: float = 0.0,
         undelivered_ratio: float = 0.0,
@@ -103,7 +103,7 @@ class AcademicSystem:
         # Who is asking, as far as the academic system knows. None means a
         # session that never expires; a run wires its session's own answer.
         self.is_signed_in = is_signed_in
-        self.skew_seconds = skew_seconds
+        self.offset_seconds = offset_seconds
         self.latency = latency
         self.busy_ratio = busy_ratio
         self.undelivered_ratio = undelivered_ratio
@@ -116,7 +116,7 @@ class AcademicSystem:
 
     def server_now(self) -> datetime:
         """The time the academic system believes it is."""
-        return self.clock.now() + timedelta(seconds=self.skew_seconds)
+        return self.clock.now() + timedelta(seconds=self.offset_seconds)
 
     async def select(self, name: str) -> tuple[dict[str, Any], str | None]:
         """Answer one selection request, after the wire has cost what it costs.
@@ -334,7 +334,7 @@ class SimulationReport:
     checks: list[tuple[float, float]]
     reauths: list[tuple[float, float]]
     elapsed: float
-    skew_seconds: float
+    offset_seconds: float
 
     @property
     def selected(self) -> list[str]:
@@ -433,7 +433,7 @@ async def run_simulation(
         clock=clock,
         session=cast(Any, session),
         client_factory=client_factory,
-        deadline=started_at + timedelta(seconds=for_seconds),
+        stop_time=started_at + timedelta(seconds=for_seconds),
         dashboard=dashboard,
         rehearsal=True,
         voice=voice,
@@ -448,7 +448,7 @@ async def run_simulation(
         checks=session.checks,
         reauths=session.reauths,
         elapsed=clock.monotonic(),
-        skew_seconds=system.skew_seconds,
+        offset_seconds=system.offset_seconds,
     )
 
 
@@ -537,7 +537,7 @@ def plausible_system(
     *,
     settings: CourseSettings,
     seed: int = 0,
-    skew_seconds: float = 1.4,
+    offset_seconds: float = 1.4,
 ) -> AcademicSystem:
     """An academic system behaving the way it does on a bad night.
 
@@ -549,14 +549,14 @@ def plausible_system(
     releases them, and where the Peak is aimed -- so the wait between rounds
     is on screen before the thing it was waiting for happens.
     """
-    server_now = clock.now() + timedelta(seconds=skew_seconds)
+    server_now = clock.now() + timedelta(seconds=offset_seconds)
     interval = settings.round_interval_minutes
     mark = (server_now + timedelta(minutes=interval)).replace(second=0, microsecond=0)
     mark -= timedelta(minutes=mark.minute % interval)
     return AcademicSystem(
         clock,
         releases=[SeatRelease(courses[0].name, mark)],
-        skew_seconds=skew_seconds,
+        offset_seconds=offset_seconds,
         latency=Latency(0.08, 0.4),
         busy_ratio=0.05,
         undelivered_ratio=0.02,

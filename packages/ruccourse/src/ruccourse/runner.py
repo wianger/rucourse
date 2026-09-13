@@ -104,7 +104,7 @@ class CourseRunner:
         selector: CourseSelector,
         reporter: RunReporter,
         client_factory: ClientFactory = CourseClient,
-        deadline: datetime | None = None,
+        stop_time: datetime | None = None,
         closure: Closure | None = None,
         rehearsal: bool = False,
     ) -> None:
@@ -129,7 +129,7 @@ class CourseRunner:
         # The last collaborator, and the one that makes a whole run testable:
         # a fake here means a test can drive run() without a network.
         self.client_factory = client_factory
-        self.deadline = deadline
+        self.stop_time = stop_time
         self.pending: list[Course] = []
         self._burst_until: float | None = None
         """Monotonic time a Burst ends, while one is in progress."""
@@ -150,7 +150,7 @@ class CourseRunner:
         paths: CoursePaths | None = None,
         settings: CourseSettings | None = None,
         dashboard: RunDashboard | None = None,
-        deadline: datetime | None = None,
+        stop_time: datetime | None = None,
         clock: Clock | None = None,
         session: SessionKeeper | None = None,
         client_factory: ClientFactory | None = None,
@@ -215,7 +215,7 @@ class CourseRunner:
                 player=Player(paths.package_ring_file, silent=settings.silent),
             ),
             client_factory=client_factory or CourseClient,
-            deadline=deadline,
+            stop_time=stop_time,
             rehearsal=rehearsal,
         )
 
@@ -303,8 +303,8 @@ class CourseRunner:
             LOGGER.info(
                 "First round opens at %s", f"{self.window.next_open():%H:%M:%S}"
             )
-        if self.deadline is not None:
-            LOGGER.info("Stopping at %s", f"{self.deadline:%Y-%m-%d %H:%M:%S}")
+        if self.stop_time is not None:
+            LOGGER.info("Stopping at %s", f"{self.stop_time:%Y-%m-%d %H:%M:%S}")
         LOGGER.info("Config: %s", self.paths.config_file)
         LOGGER.info("Log:    %s", self.paths.log_file)
         if self.ledger.record_file is not None:
@@ -346,7 +346,7 @@ class CourseRunner:
         )
         self._round = round_
         while courses:
-            if self._past_deadline():
+            if self._past_stop_time():
                 LOGGER.info("Reached the configured stop time.")
                 self._stop_reason = "stop time reached"
                 break
@@ -357,8 +357,8 @@ class CourseRunner:
                 # request timeout to finish, and waiting out a figure taken
                 # before that sleeps straight through the round it was meant
                 # to catch.
-                await self.interlude.wait(client, stop_time=self.deadline)
-                if not courses or self._past_deadline():
+                await self.interlude.wait(client, stop_time=self.stop_time)
+                if not courses or self._past_stop_time():
                     if courses:
                         self._stop_reason = "stop time reached"
                     break
@@ -394,7 +394,7 @@ class CourseRunner:
     def phase(self) -> Phase:
         # The run's own reasons to stop come first; then a Burst, which is
         # aimed at nothing and so has no Peak; then the Window's geometry.
-        if self._finished or self.ledger.session_lost or self._past_deadline():
+        if self._finished or self.ledger.session_lost or self._past_stop_time():
             return Phase.FINISHED
         if self.bursting():
             return Phase.SHOULDER
@@ -426,7 +426,7 @@ class CourseRunner:
             session_lost=self.ledger.session_lost,
             offset=self.server_clock.offset,
             elapsed=elapsed,
-            stop_at=self.deadline,
+            stop_time=self.stop_time,
             total_requests=self.ledger.total_requests,
             round_index=len(self.ledger.record.entries),
             round_sent=round_.sent_this_round if round_ else 0,
@@ -447,13 +447,13 @@ class CourseRunner:
                 client,
                 courses[0],
                 on_reply=lambda reply: self._handle_reply(reply, courses[0], courses),
-                stop_time=self.deadline,
+                stop_time=self.stop_time,
             )
         finally:
             self.ledger.closure(entered=False)
 
-    def _past_deadline(self) -> bool:
-        return self.deadline is not None and self.clock.now() >= self.deadline
+    def _past_stop_time(self) -> bool:
+        return self.stop_time is not None and self.clock.now() >= self.stop_time
 
     def _handle_reply(
         self,

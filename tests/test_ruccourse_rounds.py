@@ -59,7 +59,7 @@ async def _run(
     client: RecordingClient,
     courses: list[Course],
     *,
-    deadline: datetime | None = None,
+    stop_time: datetime | None = None,
 ) -> RunOutcome:
     # Clock, session and client all handed in at the top, and the run driven
     # through run() itself: nothing here reaches into the runner.
@@ -71,7 +71,7 @@ async def _run(
                 client,
                 settings=SETTINGS,
                 clock=clock,
-                deadline=deadline,
+                stop_time=stop_time,
             )
         ),
         timeout=30,
@@ -159,7 +159,7 @@ async def test_a_deadline_stops_the_run_between_rounds(
         clock,
         client,
         _courses("first"),
-        deadline=BASE + timedelta(seconds=45),
+        stop_time=BASE + timedelta(seconds=45),
     )
 
     assert outcome.pending, "the course was never selected, so it must be pending"

@@ -95,7 +95,7 @@ def scenarios(
     )
     clock = FakeClock(start)
     low = draw(st.floats(min_value=0.02, max_value=0.4))
-    skew = draw(st.floats(min_value=-5.0, max_value=5.0))
+    offset = draw(st.floats(min_value=-5.0, max_value=5.0))
     releases: list[SeatRelease] = []
     for_seconds = ROUNDS_PER_RUN * interval * 60
     if release_fraction is not None:
@@ -103,8 +103,8 @@ def scenarios(
         # rounds rather than during whatever it was already doing at startup.
         opening = _window_openings(
             settings,
-            start + timedelta(seconds=skew),
-            start + timedelta(seconds=skew + 2 * interval * 60),
+            start + timedelta(seconds=offset),
+            start + timedelta(seconds=offset + 2 * interval * 60),
         )[1]
         releases = [
             SeatRelease(
@@ -118,13 +118,13 @@ def scenarios(
         until_close = (
             opening
             + timedelta(seconds=settings.round_window_seconds)
-            - (start + timedelta(seconds=skew))
+            - (start + timedelta(seconds=offset))
         ).total_seconds()
         for_seconds = max(for_seconds, until_close + 5)
     system = AcademicSystem(
         clock,
         releases=releases,
-        skew_seconds=skew,
+        offset_seconds=offset,
         latency=Latency(low, low + draw(st.floats(min_value=0.0, max_value=0.6))),
         busy_ratio=draw(st.floats(min_value=0.0, max_value=0.3)) if busy else 0.0,
         undelivered_ratio=(
@@ -200,7 +200,7 @@ def _launched_at(report: SimulationReport, record: RequestRecord) -> datetime:
     return (
         report.started_at
         + timedelta(seconds=record.sent_at)
-        + timedelta(seconds=report.skew_seconds)
+        + timedelta(seconds=report.offset_seconds)
     )
 
 
@@ -208,7 +208,7 @@ def _server_time(report: SimulationReport, local_elapsed: float) -> datetime:
     return (
         report.started_at
         + timedelta(seconds=local_elapsed)
-        + timedelta(seconds=report.skew_seconds)
+        + timedelta(seconds=report.offset_seconds)
     )
 
 
@@ -367,7 +367,7 @@ async def test_a_seat_released_mid_round_is_won_in_that_round(
 
     assert report.selected == ["wanted"], (
         f"seat released at {release.at} was not taken; run started "
-        f"{report.started_at} (skew {report.skew_seconds:.2f}s), ran for "
+        f"{report.started_at} (offset {report.offset_seconds:.2f}s), ran for "
         f"{report.elapsed:.1f}s of {scenario.for_seconds:.1f}s, sent "
         f"{len(report.requests)} requests, last arriving "
         f"{report.requests[-1].arrived_at if report.requests else None}"

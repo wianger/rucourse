@@ -134,7 +134,7 @@ async def test_a_round_of_not_found_puts_the_run_into_closure(
                 client,
                 settings=CourseSettings(silent=True, requests_per_second=2),
                 clock=clock,
-                deadline=clock.now() + timedelta(hours=7),
+                stop_time=clock.now() + timedelta(hours=7),
             )
         ),
         timeout=30,

@@ -67,7 +67,7 @@ def runner_for(
     settings: CourseSettings,
     clock: Clock | None = None,
     session: object | None = None,
-    deadline: datetime | None = None,
+    stop_time: datetime | None = None,
 ) -> CourseRunner:
     paths = CoursePaths.create(tmp_path)
     paths.ensure()
@@ -80,7 +80,7 @@ def runner_for(
         clock=clock,
         session=cast(Any, session or QuietSession()),
         client_factory=_factory_for(client),
-        deadline=deadline,
+        stop_time=stop_time,
     )
 
 
@@ -92,7 +92,7 @@ async def drive(
     settings: CourseSettings,
     clock: Clock | None = None,
     session: object | None = None,
-    deadline: datetime | None = None,
+    stop_time: datetime | None = None,
     burst: bool = False,
 ) -> RunOutcome:
     runner = runner_for(
@@ -102,6 +102,6 @@ async def drive(
         settings=settings,
         clock=clock,
         session=session,
-        deadline=deadline,
+        stop_time=stop_time,
     )
     return await runner.run(burst=burst)

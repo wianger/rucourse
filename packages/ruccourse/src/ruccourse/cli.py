@@ -160,7 +160,7 @@ def run(
     settings = load_settings(paths, settings_overrides(requests_per_second))
     configure_logging(paths.log_file, verbose=verbose, debug=debug, console=console)
     if simulate:
-        run_async(rehearse(paths, settings, deadline=parse_until(until)))
+        run_async(rehearse(paths, settings, stop_time=parse_until(until)))
         return
     # --verbose/--debug mean the user wants the raw log stream, not a table.
     dashboard = RunDashboard(
@@ -174,7 +174,7 @@ def run(
             assume_yes=yes,
             force=force,
             dash=dashboard,
-            deadline=parse_until(until),
+            stop_time=parse_until(until),
         )
     )
 

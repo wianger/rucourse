@@ -101,7 +101,7 @@ def _view(**overrides: object) -> RunView:
         session_lost=False,
         offset=1.3,
         elapsed=3725.0,
-        stop_at=datetime(2026, 9, 12, 6, 0),
+        stop_time=datetime(2026, 9, 12, 6, 0),
         total_requests=539,
         round_index=7,
         round_sent=42,

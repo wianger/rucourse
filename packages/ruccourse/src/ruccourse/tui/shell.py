@@ -379,7 +379,7 @@ class Shell:
             runner = CourseRunner.create(
                 paths=self.paths,
                 dashboard=dashboard,
-                deadline=until,
+                stop_time=until,
                 voice=LineVoice(line),
             )
             await runner.run(burst="--burst" in args)

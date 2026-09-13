@@ -68,7 +68,7 @@ class RunView:
     offset: float
     """Server clock minus Local clock, in seconds."""
     elapsed: float
-    stop_at: datetime | None
+    stop_time: datetime | None
     total_requests: int
     round_index: int
     round_sent: int

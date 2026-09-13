@@ -260,8 +260,8 @@ def _second_line(view: RunView) -> Text:
         text.append(f", checked {view.session_checked_at:%H:%M}")
     else:
         text.append("Session unchecked", style=theme.STYLE_DIM)
-    if view.stop_at is not None:
-        text.append(f" · stop {view.stop_at:%H:%M}")
+    if view.stop_time is not None:
+        text.append(f" · stop {view.stop_time:%H:%M}")
     text.append(f" · {view.total_requests} requests in {format_duration(view.elapsed)}")
     return text
 

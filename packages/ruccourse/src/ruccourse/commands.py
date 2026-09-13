@@ -96,7 +96,7 @@ def parse_until(value: str | None, clock: Clock | None = None) -> datetime | Non
             hour=parsed.hour, minute=parsed.minute, second=0, microsecond=0
         )
         # A bare time that has already passed means the coming one, not a
-        # deadline in the past that would stop the run immediately.
+        # stop_time in the past that would stop the run immediately.
         return today if today > now else today + timedelta(days=1)
     msg = f"--until must be HH:MM or YYYY-MM-DD HH:MM, got {value!r}"
     raise typer.BadParameter(msg)
@@ -116,7 +116,7 @@ async def run_night(
     assume_yes: bool = False,
     force: bool = False,
     dash: RunDashboard | None = None,
-    deadline: datetime | None = None,
+    stop_time: datetime | None = None,
 ) -> None:
     # Before the confirmation, not after: there is no point asking someone to
     # accept a risk on a run that cannot win anything.
@@ -136,7 +136,7 @@ async def run_night(
     confirm_the_risk(console, assume_yes=assume_yes)
     console.print("Press Ctrl+C at any time to stop; progress is summarised on exit.")
     runner = CourseRunner.create(
-        paths=paths, settings=settings, dashboard=dash, deadline=deadline
+        paths=paths, settings=settings, dashboard=dash, stop_time=stop_time
     )
     await runner.run(burst=burst)
 
@@ -145,14 +145,14 @@ async def rehearse(
     paths: CoursePaths,
     settings: CourseSettings,
     *,
-    deadline: datetime | None = None,
+    stop_time: datetime | None = None,
 ) -> None:
     """Rehearse a night in a few seconds, against a university that is not there.
 
     Answers a stranger's two questions at the two moments they arise: did
     this install, and would my night have worked.
     """
-    rehearsal = Rehearsal.plan(paths, settings, until=deadline)
+    rehearsal = Rehearsal.plan(paths, settings, until=stop_time)
     console.print(f"[dim]{rehearsal.describe}[/dim]")
     # The same screen a real run shows, fast-forwarded: what you read in a
     # rehearsal is literally what you will read at night. The dashboard ticks

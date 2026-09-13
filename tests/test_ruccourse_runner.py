@@ -151,7 +151,7 @@ async def test_a_run_overlaps_requests(tmp_path: Path) -> None:
     assert client.max_inflight <= 4
 
 
-def test_deadline_caps_the_idle(tmp_path: Path) -> None:
+def test_the_stop_time_caps_the_interlude(tmp_path: Path) -> None:
     """--until 08:00 means 08:00, not the next round opening after it."""
     interlude = _runner(tmp_path).interlude
     capped = interlude._capped  # pyright: ignore[reportPrivateUsage]
