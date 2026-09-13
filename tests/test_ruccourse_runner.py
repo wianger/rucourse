@@ -16,7 +16,7 @@ from ruccourse.course import Course
 from ruccourse.interlude import Interlude
 from ruccourse.ledger import Ledger
 from ruccourse.outcome import REJECT_ERROR_CODES, read_reply
-from ruccourse.pacing import RateController, RateLimiter
+from ruccourse.pacing import RateLimiter
 from ruccourse.paths import CoursePaths
 from ruccourse.reporting import RunReporter
 from ruccourse.round import CourseSelector
@@ -91,7 +91,6 @@ def _fast(**overrides: Any) -> CourseSettings:
     return CourseSettings(
         silent=True,
         requests_per_second=500,
-        request_speed_hard_limit=500,
         burst_seconds=3600,
         **overrides,
     )
@@ -322,7 +321,6 @@ def test_a_runner_can_be_built_from_fakes_without_reaching_in(
             settings=settings,
             ledger=ledger,
             dashboard=dashboard,
-            controller=RateController(limiter, settings),
             known_error_codes=REJECT_ERROR_CODES,
             player=cast(Any, player),
         ),
@@ -389,7 +387,6 @@ def _runner_with_client(
     settings = CourseSettings(
         silent=True,
         requests_per_second=500,
-        request_speed_hard_limit=500,
         **overrides,
     )
     return CourseRunner.create(

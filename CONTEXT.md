@@ -57,7 +57,7 @@ _Avoid_: slot, opening
 
 **Peak**:
 The few seconds of a Window centred on the Seat release, when requests go out
-as fast as the hard limit allows and as many as that needs in flight. The part
+as fast as the Hard limit allows and as many as that needs in flight. The part
 of a Round that can win; everything else is there to serve it.
 _Avoid_: burst (that is a startup check), spike, surge
 
@@ -94,6 +94,14 @@ Sending live selection requests immediately at startup, ignoring the Window, to
 prove the pipeline works before the Round that matters. Real requests against a
 real account, not a rehearsal.
 _Avoid_: warmup, test, dry run
+
+**Hard limit**:
+The request rate no setting may exceed: ten a second. Inherited from the
+ancestor project, which capped its speed so that the tool could not be made
+abusive without editing its source. The Peak runs at it; nothing runs above
+it; and it is not a setting, because a cap that a config file can raise is
+not a cap.
+_Avoid_: rate limit (that is the pacing), ceiling, max rate
 
 **Warm-up**:
 Opening pooled connections ahead of a Window so the first requests of a Round do

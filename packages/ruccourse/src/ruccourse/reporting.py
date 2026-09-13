@@ -9,7 +9,6 @@ from . import theme
 from .frame import closing_panel, format_duration, timeline_line
 from .ledger import ENOUGH_TO_JUDGE, Ledger
 from .outcome import SERVER_ERROR_PREFIX, Outcome, Reply
-from .pacing import RateController
 from .player import Player
 from .settings import CourseSettings
 from .ui import RunDashboard
@@ -49,14 +48,12 @@ class RunReporter:
         settings: CourseSettings,
         ledger: Ledger,
         dashboard: RunDashboard,
-        controller: RateController,
         known_error_codes: set[str],
         player: Player,
     ) -> None:
         self.settings = settings
         self.ledger = ledger
         self.dashboard = dashboard
-        self.controller = controller
         self.player = player
         # Purely a dedupe for the "unknown errorCode" warning: the Outcome
         # itself is decided by read_reply, not by this set.
@@ -148,7 +145,6 @@ class RunReporter:
                 true_reqs,
                 self.ledger.total_requests,
             )
-        self.controller.adjust(true_reqs, this_round.requests)
 
     def _warn_about_losses(
         self,

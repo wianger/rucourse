@@ -54,7 +54,7 @@ def test_set_setting_reads_each_value_as_its_type(tmp_path: Path) -> None:
         ("round_interval_minutes", "abc", "whole number"),
         ("requests_per_second", "fast", "a number"),
         ("round_interval_minutes", "7", "divide 60"),
-        ("requests_per_second", "99", "hard_limit"),
+        ("requests_per_second", "99999", "hard limit"),
         ("gap", "3", "Unknown config key"),
     ],
 )

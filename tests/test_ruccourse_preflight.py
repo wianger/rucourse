@@ -133,7 +133,7 @@ def test_a_rate_near_the_hard_limit_is_only_advised_against(tmp_path: Path) -> N
     paths = _paths(tmp_path, [{"ktmc_name": "a", "jczy013id": CURRENT_SEMESTER}])
 
     report = _preflight(
-        paths, requests_per_second=9.5, request_speed_hard_limit=10
+        paths, requests_per_second=CourseSettings.HARD_LIMIT * 0.95
     ).offline()
 
     assert _finding(report, "request rate").blocks_a_run is False

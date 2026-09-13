@@ -8,7 +8,6 @@ from rich.console import Console
 from ruccourse.course import Course
 from ruccourse.ledger import Ledger
 from ruccourse.outcome import REJECT_ERROR_CODES, read_reply
-from ruccourse.pacing import RateController, RateLimiter
 from ruccourse.reporting import RunReporter
 from ruccourse.runner import RunOutcome
 from ruccourse.settings import CourseSettings
@@ -48,7 +47,6 @@ def _reporter(**overrides: Any) -> tuple[RunReporter, Tally]:
         settings=settings,
         ledger=ledger,
         dashboard=RunDashboard(Console(), enabled=False),
-        controller=RateController(RateLimiter(settings.requests_per_second), settings),
         known_error_codes=REJECT_ERROR_CODES,
         player=cast(Any, SilentPlayer()),
     )
@@ -198,33 +196,6 @@ def test_an_undelivered_request_is_not_blamed_on_the_server(
         reporter.note(read_reply("c", {"errorCode": "transport_error:ReadTimeout"}))
 
     assert caplog.records == []
-
-
-def test_the_rate_controller_never_exceeds_the_hard_limit() -> None:
-    settings = CourseSettings(
-        enabled_dynamic_requests=True,
-        requests_per_second=5,
-        request_speed_hard_limit=6,
-        peak_requests_per_second=6,
-    )
-    limiter = RateLimiter(5.9)
-    controller = RateController(limiter, settings)
-
-    for _ in range(20):
-        controller.adjust(true_reqs=0.0, round_requests=50)
-
-    assert limiter.rate <= settings.request_speed_hard_limit
-
-
-def test_the_rate_controller_ignores_a_round_too_small_to_read() -> None:
-    """Under five requests the rate is noise, and acting on noise oscillates."""
-    settings = CourseSettings(enabled_dynamic_requests=True, requests_per_second=5)
-    limiter = RateLimiter(5.0)
-    controller = RateController(limiter, settings)
-
-    controller.adjust(true_reqs=0.0, round_requests=4)
-
-    assert limiter.rate == 5.0
 
 
 def test_summary_says_what_the_academic_system_said(

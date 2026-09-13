@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 from datetime import time
-from typing import Any
+from typing import Any, ClassVar
 
 import tomli_w
 from pydantic import Field, ValidationError, field_validator, model_validator
@@ -18,8 +18,15 @@ PEAK_LEAD_SECONDS = 2
 
 
 class CourseSettings(BaseSettings):
+    HARD_LIMIT: ClassVar[float] = 10.0
+    """The Hard limit: the request rate no setting may exceed.
+
+    The ancestor project capped its speed so that the tool could not be made
+    abusive without editing its source, and students have been penalised for
+    less. A config key would be no cap at all, so this is not one.
+    """
+
     requests_per_second: float = Field(default=2.0, gt=0)
-    enabled_dynamic_requests: bool = False
     log_interval_seconds: float = Field(default=2.0, gt=0)
     round_interval_minutes: int = Field(default=5, ge=2, le=60)
     # The sending window used to be an accident of two magic numbers. It opens
@@ -65,7 +72,6 @@ class CourseSettings(BaseSettings):
     pool_timeout_seconds: float = Field(default=15.0, gt=0)
     max_request_retries: int = Field(default=1, ge=0)
     burst_seconds: int = Field(default=20, ge=0)
-    request_speed_hard_limit: float = Field(default=10.0, gt=0)
     # One check per Interlude, right after the round, where there is the most
     # slack. Ten seconds produced 322 "did not complete" warnings across
     # twenty real runs; with a single check there is room to be patient.
@@ -129,18 +135,13 @@ class CourseSettings(BaseSettings):
 
     @model_validator(mode="after")
     def peak_fits_in_the_window(self) -> CourseSettings:
-        if self.requests_per_second > self.request_speed_hard_limit:
-            msg = (
-                f"requests_per_second={self.requests_per_second} exceeds "
-                f"request_speed_hard_limit={self.request_speed_hard_limit}"
-            )
-            raise ValueError(msg)
-        if self.peak_requests_per_second > self.request_speed_hard_limit:
-            msg = (
-                f"peak_requests_per_second={self.peak_requests_per_second} exceeds "
-                f"request_speed_hard_limit={self.request_speed_hard_limit}"
-            )
-            raise ValueError(msg)
+        for key in ("requests_per_second", "peak_requests_per_second"):
+            if getattr(self, key) > self.HARD_LIMIT:
+                msg = (
+                    f"{key}={getattr(self, key)} exceeds the hard limit of "
+                    f"{self.HARD_LIMIT:g} req/s, which no setting may"
+                )
+                raise ValueError(msg)
         after_mark = self.round_window_seconds - self.round_lead_seconds
         if self.peak_seconds and (
             self.round_lead_seconds < PEAK_LEAD_SECONDS

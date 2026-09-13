@@ -156,9 +156,9 @@ A run performs it every time and **refuses to start** when the answer is no —
 because the faults that matter here are the ones you would not otherwise learn
 about until morning. Blocking: no saved session, a session the server rejects, an
 empty course list, a course missing the fields a request needs, a list that mixes
-semesters, a list for a semester that is no longer being selected, and a request
-rate above the hard limit. Advisory, and stepped over: no captured headers,
-Playwright not installed, an unwritable log directory, a rate close to the limit.
+semesters, and a list for a semester that is no longer being selected. Advisory,
+and stepped over: no captured headers, Playwright not installed, an unwritable
+log directory, a rate close to the hard limit.
 
 `--force` starts anyway. It exists for the case where the pre-flight is the thing
 that is wrong — most plausibly the semester calendar.
@@ -249,20 +249,23 @@ uv run ruccourse config list
 uv run ruccourse config set requests_per_second 3
 ```
 
+The **hard limit** of 10 requests per second is not a key. No rate setting may
+exceed it, and the settings refuse to load if one does; it is there so that
+the tool cannot be made abusive without editing its source, and students have
+been penalised for less.
+
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `requests_per_second` | `2.0` | Target launch rate, bounded by `request_speed_hard_limit`. |
+| `requests_per_second` | `2.0` | Target launch rate on the shoulders. At most the hard limit. |
 | `max_concurrent_requests` | `8` | In-flight request cap on the shoulders. Requests are issued concurrently, so throughput is not limited by a single round trip. |
 | `priority_weight` | `1.0` | Below 1 aims more requests at the top of the course list; `0.5` gives the first choice twice the share of the second. |
 | `round_interval_minutes` | `5` | Minutes between selection rounds. Must be `>= 2` and divide 60, since rounds are placed by `minute % round_interval_minutes` and that resets on the hour. |
 | `round_lead_seconds` | `15` | Open the sending window this long before each round mark. |
 | `round_window_seconds` | `31` | How long the window stays open. With the defaults it runs from `:45` to `:16` around every 5-minute mark. |
 | `peak_seconds` | `6` | The peak: how long the fast stretch around the mark lasts. It begins 2s before the mark. `0` disables it. |
-| `peak_requests_per_second` | `10.0` | Launch rate inside the peak. At most `request_speed_hard_limit`. The in-flight cap during the peak is `peak_requests_per_second × peak_seconds`, and the pool is warmed to that size. |
+| `peak_requests_per_second` | `10.0` | Launch rate inside the peak. At most the hard limit. The in-flight cap during the peak is `peak_requests_per_second × peak_seconds`, and the pool is warmed to that size. |
 | `connection_warmup_seconds` | `8.0` | Open the connection pool this long before the window. A cold pool costs a DNS + TCP + TLS handshake on the first requests of a round; opening eight connections measured 3.2-5.2s here, and the pool is now sixty. `0` disables. |
 | `burst_seconds` | `20` | With `--burst`, send immediately for this long at startup instead of waiting for a window. These are real selection requests. |
-| `enabled_dynamic_requests` | `false` | Nudge the launch rate toward the accepted rate; never exceeds the hard limit. Ignores rounds of fewer than five requests, which are too small a sample to steer on. |
-| `request_speed_hard_limit` | `10.0` | Ceiling on requests per second. A run refuses to start if `requests_per_second` is above it, and dynamic pacing never crosses it. |
 | `loss_warning_threshold` | `0.5` | Warn when the slowest course is accepted at less than this fraction of its share of `requests_per_second`. |
 | `request_timeout_seconds` | `10.0` | Read/write timeout. A request still waiting holds one of the concurrency slots, so this trades throughput against giving a slow server time to answer; the academic system has been measured taking up to 3.6s on a warm connection. |
 | `connect_timeout_seconds` | `15.0` | Budget for opening a connection. DNS + TCP + TLS to `jw.ruc.edu.cn` measures 2-3s when idle and longer under load, which is why it is not shared with the read timeout. |

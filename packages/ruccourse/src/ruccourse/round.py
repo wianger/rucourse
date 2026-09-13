@@ -89,9 +89,9 @@ class Round:
         self.client = client
         self.settings = settings
         self.limiter = limiter
-        """Paces the Shoulders; the rate controller may move it."""
+        """Paces the Shoulders."""
         self.peak_limiter = RateLimiter(settings.peak_requests_per_second, clock)
-        """Paces the Peak. Fixed: nothing steers the hard limit."""
+        """Paces the Peak, at the Hard limit or the setting below it."""
         self.selector = selector
         self.phase = phase
         self.on_reply = on_reply

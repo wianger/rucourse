@@ -14,8 +14,7 @@ from .tally import Tally
 from .view import CourseRow, RoundRow
 
 # Below this many replies in a round, a pattern is noise. One "not found" is
-# not a closed system; one refusal is not a loss rate. The reporter and the
-# rate controller draw the same line for the same reason.
+# not a closed system; one refusal is not a loss rate.
 ENOUGH_TO_JUDGE = 5
 
 

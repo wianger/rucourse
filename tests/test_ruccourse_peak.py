@@ -57,8 +57,8 @@ def test_the_peak_cap_is_what_the_peak_can_launch() -> None:
 
 
 def test_a_peak_cannot_outrun_the_hard_limit_or_the_window() -> None:
-    with pytest.raises(ValueError, match="exceeds request_speed_hard_limit"):
-        CourseSettings(peak_requests_per_second=11)
+    with pytest.raises(ValueError, match="exceeds the hard limit"):
+        CourseSettings(peak_requests_per_second=CourseSettings.HARD_LIMIT + 1)
     with pytest.raises(ValueError, match="does not fit in the window"):
         CourseSettings(round_lead_seconds=1)
     with pytest.raises(ValueError, match="does not fit in the window"):
@@ -68,7 +68,6 @@ def test_a_peak_cannot_outrun_the_hard_limit_or_the_window() -> None:
 async def _in_flight_under(*, peak: bool) -> int:
     settings = CourseSettings(
         requests_per_second=1000,
-        request_speed_hard_limit=1000,
         peak_requests_per_second=1000,
         max_concurrent_requests=3,
         peak_seconds=1,

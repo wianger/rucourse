@@ -22,7 +22,7 @@ from .outcome import (
     REJECT_ERROR_CODES,
     Reply,
 )
-from .pacing import RateController, RateLimiter
+from .pacing import RateLimiter
 from .paths import CoursePaths
 from .player import Player
 from .reporting import RunReporter
@@ -211,7 +211,6 @@ class CourseRunner:
                 settings=settings,
                 ledger=ledger,
                 dashboard=dashboard,
-                controller=RateController(limiter, settings),
                 known_error_codes=REJECT_ERROR_CODES,
                 player=Player(paths.package_ring_file, silent=settings.silent),
             ),
@@ -498,7 +497,7 @@ class CourseRunner:
         started_at: float,
     ) -> None:
         # The dashboard wants a quick tick for its countdown and spinner; the
-        # numbers and the rate controller only need log_interval_seconds.
+        # numbers only need log_interval_seconds.
         tick = min(self.settings.log_interval_seconds, 0.5)
         since_report = 0.0
         while not stop_signal.is_set():

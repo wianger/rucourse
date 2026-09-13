@@ -4,6 +4,17 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ## Unreleased
 
+### Removed
+
+- **Dynamic pacing is gone, and the hard limit is no longer a setting.**
+  `enabled_dynamic_requests` nudged the Shoulder rate toward the accepted
+  rate; it was off by default, never turned on in any recorded run, and the
+  Peak answers the question it was asked. `request_speed_hard_limit` was
+  the cap the ancestor project put in so the tool could not be made abusive
+  without editing its source -- and a config key is no such cap. It is now
+  a constant, 10 requests per second; a `config.toml` naming either key is
+  refused by name, as any unknown key is.
+
 ### Changed
 
 - **The state files are replaced whole, never rewritten in place.** The
