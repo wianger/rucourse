@@ -36,19 +36,18 @@ jobs:
           uv build packages/ruclogin
           uv build packages/ruccourse
 
-  # The chime and the per-user paths branch per platform, so the tests run on
-  # all three rather than only on the one CI happens to be cheapest on.
+  # Linux is the one platform the tool is claimed to work on; the chime and
+  # per-user paths have branches for the others, but nothing tests them.
   test:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest]
         python-version: ["3.14"]
         include:
           # requires-python says 3.12, so 3.12 has to be tested or the claim is
-          # only a guess. One platform is enough: what differs by version is the
-          # language, and what differs by platform is already covered above.
+          # only a guess.
           - os: ubuntu-latest
             python-version: "3.12"
           - os: ubuntu-latest

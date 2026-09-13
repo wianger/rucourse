@@ -16,6 +16,9 @@
 
 ## 安装 uv
 
+开发和测试都在 Linux 上。代码里有 macOS 和 Windows 的分支，`uv` 也能装，
+但没有在那两个平台上跑过，请当作未经测试。
+
 下面的一切都由 [uv](https://docs.astral.sh/uv/) 驱动：它负责 Python 解释器、虚拟环境和锁文件。装一次即可：
 
 ```bash

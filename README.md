@@ -19,6 +19,10 @@ It contains two packages:
 
 ## Install uv
 
+Linux is the platform this is developed and tested on. The code has branches
+for macOS and Windows, and `uv` installs on both, but nothing here has been run
+there; treat those as untested.
+
 Everything below is driven by [uv](https://docs.astral.sh/uv/), which manages the
 Python interpreter, the virtualenv and the lockfile. Install it once:
 

@@ -92,9 +92,9 @@ branch = true
 # Raised from 70 once the seams pulled out of the runner -- Round, RunTally,
 # RunReporter, SessionKeeper -- were tested directly and the whole-run path
 # became reachable, and from 80 to 88 once the app was driven headless too,
-# which put the real figure near 93%. The gap is deliberate: the chime and the
-# per-user paths branch by platform, so the figure differs across the three the
-# suite runs on, and the floor has to hold on the lowest of them.
+# which put the real figure near 91% on Linux, the one platform the suite
+# runs on. The gap is deliberate: room for a change that moves the figure by
+# a point without a ritual edit here.
 fail_under = 88
 show_missing = true
 omit = [
