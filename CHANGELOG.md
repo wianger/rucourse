@@ -14,6 +14,25 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
   first and are renamed over the original, which the filesystem does whole
   or not at all.
 
+- **`config set` reads a value as the type the setting has, or says why
+  not.** A bool read anything unfamiliar as false, so `config silent maybe`
+  muted the chime without a word; a number that was not one answered with
+  Python's `invalid literal`, and a value the settings refuse -- an interval
+  that does not divide 60 -- with pydantic's whole report. Each is now one
+  line naming the key, and nothing is written.
+
+- **`--until` refuses a date that is already past.** A run that stops the
+  moment it starts is a mistyped date, not a wish; the bare `HH:MM` form
+  still rolls to the coming one. The app also skips the automatic sign-in
+  when the session merely could not be checked -- a browser opened on a
+  network that is down is a second failure in place of the one the
+  pre-flight is about to explain.
+
+- **`tune` gives one `peak_seconds` command, not two, and none that would
+  change nothing.** Late seats and slow replies each asked for a longer
+  Peak with their own figure; the reader was left to choose. A refusal rate
+  at the floor rate names the finding without a command.
+
 - **A broken `courses.json` is reported as broken.** The pre-flight read it
   as "No captured courses"; it now says which file and that re-capturing
   replaces it. A `selected.json` that cannot be read -- it is read on the

@@ -347,7 +347,11 @@ class Shell:
     async def run(self, args: list[str]) -> None:
         """The whole evening from one word: whatever is missing is done first."""
         until = _until(args)
-        if await self.session_state() is not SessionState.VALID:
+        state = await self.session_state()
+        # Not on UNREACHABLE: the session was never given a chance to prove
+        # itself, and a browser opened on a network that is down is a second
+        # failure in place of the one the pre-flight is about to explain.
+        if state in (None, SessionState.EXPIRED):
             self._say("No working session, so first:", style=theme.STYLE_DIM)
             await self.login([])
         if not load_courses(self.paths):

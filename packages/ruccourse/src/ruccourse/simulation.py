@@ -14,6 +14,7 @@ from ruclogin import Voice, gen_semester_codes
 from .clock import Clock, FakeClock, ServerClock
 from .course import NAME_FIELD, SEMESTER_FIELD, Course
 from .courses import load_courses, load_headers, save_courses, save_headers
+from .frame import format_countdown
 from .outcome import (
     FULL_ERROR_CODE,
     REJECT_ERROR_CODES,
@@ -493,8 +494,8 @@ class Rehearsal:
     def describe(self) -> str:
         which = "your captured courses" if self.captured else "a demonstration list"
         return (
-            f"Rehearsing {self.for_seconds / 60:.0f} minutes against a fake academic "
-            f"system with {which}. Nothing reaches the university."
+            f"Rehearsing {format_countdown(self.for_seconds)} against a fake "
+            f"academic system with {which}. Nothing reaches the university."
         )
 
     async def run(

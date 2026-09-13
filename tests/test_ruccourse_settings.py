@@ -30,3 +30,42 @@ def test_an_unknown_key_is_an_error_naming_the_file(tmp_path: Path) -> None:
     assert "gap" in message
     assert str(paths.config_file) in message
     assert "round_interval_minutes" in message
+
+
+def test_set_setting_reads_each_value_as_its_type(tmp_path: Path) -> None:
+    from ruccourse.settings import set_setting
+
+    paths = CoursePaths.create(tmp_path)
+    assert set_setting(paths, "silent", "off") is False
+    assert set_setting(paths, "silent", "Yes") is True
+    assert set_setting(paths, "round_interval_minutes", "10") == 10
+    assert set_setting(paths, "requests_per_second", "3") == 3.0
+    assert str(load_settings(paths).reopens_at) == "06:00:00"
+    set_setting(paths, "reopens_at", "06:30")
+    assert str(load_settings(paths).reopens_at) == "06:30:00"
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "reason"),
+    [
+        # A bool that read anything unfamiliar as false stored `silent =
+        # false` for a typed "maybe" without a word, and the chime woke someone.
+        ("silent", "maybe", "true or false"),
+        ("round_interval_minutes", "abc", "whole number"),
+        ("requests_per_second", "fast", "a number"),
+        ("round_interval_minutes", "7", "divide 60"),
+        ("requests_per_second", "99", "hard_limit"),
+        ("gap", "3", "Unknown config key"),
+    ],
+)
+def test_set_setting_refuses_a_bad_value_naming_the_key(
+    tmp_path: Path, key: str, value: str, reason: str
+) -> None:
+    from ruccourse.settings import set_setting
+
+    paths = CoursePaths.create(tmp_path)
+    with pytest.raises(ValueError, match=reason) as caught:
+        set_setting(paths, key, value)
+    assert key in str(caught.value)
+    # Nothing was written: the value the run reads is the one from before.
+    assert load_settings(paths) == load_settings(CoursePaths.create(tmp_path))

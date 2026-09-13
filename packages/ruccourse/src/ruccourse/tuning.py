@@ -87,6 +87,9 @@ def advise(evidence: Evidence, settings: CourseSettings) -> list[Advice]:
     advice: list[Advice] = []
     peak_from = -PEAK_LEAD_SECONDS
     peak_to = peak_from + settings.peak_seconds
+    longer_peak = 0
+    """The longest Peak any finding below asks for: two findings that each
+    named a different `peak_seconds` left the reader to pick one."""
     if evidence.sightings:
         seen = sorted(evidence.sightings)
         first, last = seen[0], seen[-1]
@@ -99,12 +102,11 @@ def advise(evidence: Evidence, settings: CourseSettings) -> list[Advice]:
             )
         )
         if last >= peak_to:
-            wanted = int(last - peak_from) + 2
+            longer_peak = max(longer_peak, int(last - peak_from) + 2)
             advice.append(
                 Advice(
                     f"Seats were still appearing {last:+.1f}s past the mark, after "
-                    f"the Peak ended at {peak_to:+d}s.",
-                    f"config peak_seconds {wanted}",
+                    f"the Peak ended at {peak_to:+d}s."
                 )
             )
     else:
@@ -118,13 +120,20 @@ def advise(evidence: Evidence, settings: CourseSettings) -> list[Advice]:
         p50 = median(evidence.latencies_p50)
         advice.append(Advice(f"Typical reply took {p50 * 1000:.0f}ms."))
         if p50 > 1.0:
+            longer_peak = max(longer_peak, settings.peak_seconds + 2)
             advice.append(
                 Advice(
                     "Replies take over a second, so a request aimed at the mark "
-                    "lands well after it; open the Peak a little earlier.",
-                    f"config peak_seconds {settings.peak_seconds + 2}",
+                    "lands well after it; open the Peak a little earlier."
                 )
             )
+    if longer_peak > settings.peak_seconds:
+        advice.append(
+            Advice(
+                f"A Peak of {longer_peak}s would cover what was seen.",
+                f"config peak_seconds {longer_peak}",
+            )
+        )
     if len(evidence.offsets) >= 2:
         spread = max(evidence.offsets) - min(evidence.offsets)
         advice.append(
@@ -147,7 +156,11 @@ def advise(evidence: Evidence, settings: CourseSettings) -> list[Advice]:
             Advice(
                 f"{refused / total:.0%} of replies were refusals: the academic system "
                 "is pushing back on the rate.",
-                f"config requests_per_second {slower:g}",
+                # Never a command that changes nothing: at the floor already,
+                # the finding stands on its own.
+                f"config requests_per_second {slower:g}"
+                if slower < settings.requests_per_second
+                else None,
             )
         )
     return advice

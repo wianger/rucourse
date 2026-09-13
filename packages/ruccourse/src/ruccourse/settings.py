@@ -5,11 +5,11 @@ from datetime import time
 from typing import Any
 
 import tomli_w
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from ruclogin.toml_settings import build, read_table
 
-from .paths import CoursePaths
+from .paths import CoursePaths, write_atomically
 
 # How long before the mark the Peak begins. A request takes a moment to
 # arrive, and the server's clock is known to within about half a second, so a
@@ -165,6 +165,10 @@ def load_settings(
     return build(CourseSettings, data, overrides, paths.config_file)
 
 
+TRUE_WORDS = frozenset({"1", "true", "yes", "y", "on"})
+FALSE_WORDS = frozenset({"0", "false", "no", "n", "off"})
+
+
 def set_setting(paths: CoursePaths, key: str, value: str) -> object:
     """Change one setting from its text form, as typed, and save. Returns
     the value as stored."""
@@ -172,24 +176,56 @@ def set_setting(paths: CoursePaths, key: str, value: str) -> object:
     if key not in data:
         msg = f"Unknown config key: {key}"
         raise ValueError(msg)
-    current = data[key]
-    if isinstance(current, bool):
-        data[key] = value.lower() in {"1", "true", "yes", "y", "on"}
-    elif isinstance(current, int):
-        data[key] = int(value)
-    elif isinstance(current, float):
-        data[key] = float(value)
-    else:
-        data[key] = value
-    write_settings(CourseSettings(**data), paths)
+    data[key] = _parse_like(data[key], key, value)
+    try:
+        settings = CourseSettings(**data)
+    except ValidationError as exc:
+        # The one key that was typed, and what is wrong with it -- not the
+        # whole report pydantic writes for a model.
+        reasons = "; ".join(_reason(error["msg"]) for error in exc.errors())
+        msg = f"{key} cannot be {value!r}: {reasons}"
+        raise ValueError(msg) from None
+    write_settings(settings, paths)
     return data[key]
+
+
+def _parse_like(current: object, key: str, value: str) -> object:
+    """Read *value* as the type the setting has now, or say why not.
+
+    A bool that read anything unfamiliar as false stored `silent = false`
+    for a typed "maybe" without a word, and the chime woke someone.
+    """
+    if isinstance(current, bool):
+        word = value.strip().lower()
+        if word in TRUE_WORDS:
+            return True
+        if word in FALSE_WORDS:
+            return False
+        msg = f"{key} must be true or false, got {value!r}"
+        raise ValueError(msg)
+    try:
+        if isinstance(current, int):
+            return int(value)
+        if isinstance(current, float):
+            return float(value)
+    except ValueError:
+        kind = "a whole number" if isinstance(current, int) else "a number"
+        msg = f"{key} must be {kind}, got {value!r}"
+        raise ValueError(msg) from None
+    return value
+
+
+def _reason(message: str) -> str:
+    """Pydantic's message without its "Value error, " preamble."""
+    return message.removeprefix("Value error, ")
 
 
 def write_settings(settings: CourseSettings, paths: CoursePaths | None = None) -> None:
     paths = paths or CoursePaths.create()
     paths.ensure()
-    with paths.config_file.open("wb") as file:
-        tomli_w.dump({"course": settings.model_dump()}, file)
+    write_atomically(
+        paths.config_file, tomli_w.dumps({"course": settings.model_dump()})
+    )
 
 
 def migrate_settings(paths: CoursePaths | None = None) -> bool:

@@ -124,6 +124,12 @@ def test_until_accepts_a_bare_time_and_a_full_timestamp() -> None:
     assert soon - datetime.now() < timedelta(days=1)
 
 
+def test_until_refuses_a_date_already_past() -> None:
+    """A run that stops the moment it starts is a mistyped date, not a wish."""
+    with pytest.raises(Exception, match="already past"):
+        parse_until("2020-01-01 06:00")
+
+
 def test_until_rejects_nonsense() -> None:
     with pytest.raises(Exception, match="HH:MM"):
         parse_until("half past nine")

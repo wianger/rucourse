@@ -72,3 +72,37 @@ def test_refusals_ask_for_a_lower_rate(tmp_path: Path) -> None:
     advice = advise(gather(runs), CourseSettings(requests_per_second=4))
     assert "config requests_per_second 2" in [a.command for a in advice]
     assert any("No seat sighted" in a.finding for a in advice)
+
+
+def test_two_reasons_for_a_longer_peak_give_one_command(tmp_path: Path) -> None:
+    """Late seats and slow replies both ask for `peak_seconds`; the reader
+    must not be handed two commands for one key and left to choose."""
+    runs = tmp_path / "runs"
+    _write(
+        runs,
+        "2026-09-11T23-00-00.jsonl",
+        [
+            _round(1, p50=1.4, no_seats=100),
+            {"kind": "reply", "outcome": "selected", "seconds_in": 6.4},
+            _round(2, p50=1.4, no_seats=99, selected=1),
+            _round(3, p50=1.4, no_seats=98),
+        ],
+    )
+    advice = advise(gather(runs), CourseSettings())
+    commands = [a.command for a in advice if a.command]
+    assert commands == ["config peak_seconds 10"]
+    assert any("over a second" in a.finding for a in advice)
+
+
+def test_refusals_at_the_floor_rate_are_a_finding_without_a_command(
+    tmp_path: Path,
+) -> None:
+    runs = tmp_path / "runs"
+    _write(
+        runs,
+        "2026-09-11T23-00-00.jsonl",
+        [_round(i, no_seats=50, refused=50) for i in (1, 2, 3)],
+    )
+    advice = advise(gather(runs), CourseSettings(requests_per_second=0.5))
+    refusals = next(a for a in advice if "refusals" in a.finding)
+    assert refusals.command is None

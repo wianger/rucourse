@@ -78,14 +78,20 @@ def parse_until(value: str | None, clock: Clock | None = None) -> datetime | Non
     if value is None:
         return None
     clock = clock or SystemClock()
+    now = clock.now()
     for pattern in ["%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M", "%H:%M"]:
         try:
             parsed = datetime.strptime(value, pattern)
         except ValueError:
             continue
         if pattern != "%H:%M":
+            if parsed <= now:
+                # Refused here rather than obeyed: a run that stops the
+                # moment it starts is the sign of a mistyped date, and the
+                # night it was meant to cover is still ahead.
+                msg = f"--until {value!r} is already past (it is {now:%Y-%m-%d %H:%M})"
+                raise typer.BadParameter(msg)
             return parsed
-        now = clock.now()
         today = now.replace(
             hour=parsed.hour, minute=parsed.minute, second=0, microsecond=0
         )
