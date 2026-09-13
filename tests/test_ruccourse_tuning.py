@@ -38,6 +38,25 @@ def test_too_few_rounds_says_so_and_nothing_else(tmp_path: Path) -> None:
     assert advice[0].command is None
 
 
+def test_a_course_already_taken_is_not_called_no_seats_or_a_refusal(
+    tmp_path: Path,
+) -> None:
+    """On a real record one Round consisted of a single "already taken" reply
+    -- the course was Resolved before the Round began -- and `tune` called
+    it "every reply was no seats or a refusal", which is untrue of it."""
+    runs = tmp_path / "runs"
+    _write(runs, "a.jsonl", [_round(1, no_seats=50), _round(2, no_seats=50)])
+    _write(runs, "b.jsonl", [_round(1, already_taken=1)])
+
+    advice = advise(gather(runs), CourseSettings())
+
+    finding = advice[0].finding
+    assert "No seat sighted in 3 Rounds" in finding
+    assert '1 "already taken" reply ended' in finding
+    assert "the rest were" in finding
+    assert advice[0].command is None
+
+
 def test_a_seat_seen_after_the_peak_asks_for_a_longer_one(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
     _write(

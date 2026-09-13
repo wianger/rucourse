@@ -74,6 +74,32 @@ class Advice:
     """The `config` line that acts on it, when one does."""
 
 
+def _nothing_sighted(evidence: Evidence) -> str:
+    """No seat was seen; say what the replies were instead, because a Round
+    that ended on "already taken" or "quota full" was Resolved before it
+    began, and calling that "no seats or a refusal" sends the reader looking
+    for a release that was never the question."""
+    resolved = {
+        outcome: count
+        for outcome in ("already taken", "quota full")
+        if (count := evidence.outcomes.get(outcome, 0))
+    }
+    if not resolved:
+        return (
+            f"No seat sighted in {evidence.rounds} Rounds: every reply was "
+            '"no seats" or a refusal. Nothing to aim at yet; nothing to change.'
+        )
+    said = " and ".join(
+        f'{count} "{outcome}" {"reply" if count == 1 else "replies"}'
+        for outcome, count in resolved.items()
+    )
+    return (
+        f"No seat sighted in {evidence.rounds} Rounds: {said} "
+        "ended a course before any release could be seen, and the rest were "
+        '"no seats" or a refusal. Nothing to aim at yet; nothing to change.'
+    )
+
+
 def advise(evidence: Evidence, settings: CourseSettings) -> list[Advice]:
     """At most a few sentences. Each names its evidence; each that can be
     acted on gives the command. Never applied for the user."""
@@ -110,12 +136,7 @@ def advise(evidence: Evidence, settings: CourseSettings) -> list[Advice]:
                 )
             )
     else:
-        advice.append(
-            Advice(
-                f"No seat sighted in {evidence.rounds} Rounds: every reply was "
-                '"no seats" or a refusal. Nothing to aim at yet; nothing to change.'
-            )
-        )
+        advice.append(Advice(_nothing_sighted(evidence)))
     if evidence.latencies_p50:
         p50 = median(evidence.latencies_p50)
         advice.append(Advice(f"Typical reply took {p50 * 1000:.0f}ms."))
