@@ -149,9 +149,7 @@ def closing_panel(outcome: RunOutcome) -> RenderableType:
                 Text(name, style=theme.STYLE_COURSE), str(requests), breakdown
             )
         lines.append(table)
-    if outcome.record_file is not None and not outcome.rehearsal:
-        # A rehearsal's record lives in a scratch directory that is gone by
-        # the time this is read.
+    if outcome.record_file is not None:
         lines.append(
             Text(f"Round record: {outcome.record_file}", style=theme.STYLE_DIM)
         )

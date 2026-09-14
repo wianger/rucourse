@@ -33,13 +33,31 @@ class Evidence:
     latencies_p50: list[float] = field(default_factory=list[float])
     offsets: list[float] = field(default_factory=list[float])
     outcomes: Counter[str] = field(default_factory=Counter[str])
+    rehearsed: bool = False
+    """Read from Simulated runs, because there is no real Round on record:
+    it shows what this report looks like, not what the academic system does."""
 
     @property
     def enough(self) -> bool:
         return self.rounds >= 3
 
 
-def gather(runs_dir: Path) -> Evidence:
+def gather(runs_dir: Path, rehearsals_dir: Path | None = None) -> Evidence:
+    """The real Rounds; or, while there are none at all, the rehearsed ones,
+    said to be so -- never both, since one is evidence about the academic
+    system and the other is not, and never rehearsed over real, however few
+    the real ones are."""
+    evidence = _gather(runs_dir)
+    if evidence.rounds or rehearsals_dir is None:
+        return evidence
+    rehearsed = _gather(rehearsals_dir)
+    if rehearsed.rounds == 0:
+        return evidence
+    rehearsed.rehearsed = True
+    return rehearsed
+
+
+def _gather(runs_dir: Path) -> Evidence:
     evidence = Evidence()
     for path in sorted(runs_dir.glob("*.jsonl")):
         seen_a_round = False

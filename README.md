@@ -342,8 +342,13 @@ Won 经济学原理I07班 at +3.2s from the 13:00 mark (Round 14 of 27, 71 reque
 
 Seats are released on the mark, so where in the round a reply landed is the
 one number worth tuning by. Nothing from a payload, cookie or token is written
-to a record; they are kept indefinitely (a night is a few kilobytes), and
-`--simulate` writes the same file into its throwaway directory.
+to a record, and they are kept indefinitely (a night is a few kilobytes).
+
+`--simulate` writes the same file, under `records/rehearsals` rather than
+among the real ones. `ruccourse tune` reads rehearsals only while no real
+round is on record, and says so at the top when it does — so the whole loop,
+`run --simulate` then `tune`, can be tried before a night is spent, and a
+rehearsal is never mistaken for evidence about the academic system.
 
 ## Runtime paths
 

@@ -422,7 +422,7 @@ class Shell:
 
     @command("tune", "What the Round records say about the aim", quick=True)
     async def tune(self, _args: list[str]) -> None:
-        evidence = gather(self.paths.runs_dir)
+        evidence = gather(self.paths.runs_dir, self.paths.rehearsals_dir)
         advice = advise(evidence, load_settings(self.paths))
         self.out.say(tuning_report(evidence, advice))
 

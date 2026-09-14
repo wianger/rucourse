@@ -11,7 +11,7 @@ from ruccourse.tuning import advise, gather
 
 
 def _write(runs: Path, name: str, lines: list[dict[str, Any]]) -> None:
-    runs.mkdir(exist_ok=True)
+    runs.mkdir(parents=True, exist_ok=True)
     (runs / name).write_text(
         "".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8"
     )
@@ -125,3 +125,24 @@ def test_refusals_at_the_floor_rate_are_a_finding_without_a_command(
     advice = advise(gather(runs), CourseSettings(requests_per_second=0.5))
     refusals = next(a for a in advice if "refusals" in a.finding)
     assert refusals.command is None
+
+
+def test_rehearsals_stand_in_only_while_no_real_round_is_on_record(
+    tmp_path: Path,
+) -> None:
+    """A rehearsal's record is what lets `tune` be tried before a real night;
+    it is said to be a rehearsal, and never summed with real Rounds."""
+    runs = tmp_path / "runs"
+    rehearsals = runs / "rehearsals"
+    _write(rehearsals, "r.jsonl", [_round(i, no_seats=50) for i in (1, 2, 3)])
+
+    evidence = gather(runs, rehearsals)
+    assert evidence.rehearsed is True
+    assert evidence.rounds == 3
+
+    # Real Rounds, however few, are neither hidden behind rehearsed ones nor
+    # padded out with them.
+    _write(runs, "a.jsonl", [_round(1, no_seats=50)])
+    evidence = gather(runs, rehearsals)
+    assert evidence.rehearsed is False
+    assert evidence.rounds == 1

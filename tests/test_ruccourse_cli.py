@@ -79,6 +79,14 @@ def test_simulate_rehearses_a_night_without_a_captured_course(
     # way the morning will.
     assert "What came back" in result.output
     assert "no seats" in result.output
+    # The record is the one thing a rehearsal leaves behind, and it is kept
+    # apart from real Rounds; `tune` reads it, and says what it is.
+    paths = CoursePaths.create(tmp_path)
+    assert list(paths.rehearsals_dir.glob("*.jsonl"))
+    assert not list(paths.runs_dir.glob("*.jsonl"))
+    tuned = CliRunner().invoke(app, ["tune", "--config-dir", str(tmp_path)])
+    assert tuned.exit_code == 0
+    assert "From rehearsals, not real Rounds" in tuned.output
 
 
 def test_courses_list_shows_the_order_requests_will_follow(tmp_path: Path) -> None:

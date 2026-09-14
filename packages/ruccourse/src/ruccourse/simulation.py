@@ -392,6 +392,7 @@ async def run_simulation(
     headers: Mapping[str, str] | None = None,
     session: SimulatedSession | None = None,
     start_time: datetime | None = None,
+    record_path: Path | None = None,
     burst: bool = False,
     handshake_seconds: float = 2.4,
     dashboard: RunDashboard | None = None,
@@ -446,6 +447,7 @@ async def run_simulation(
         client_factory=client_factory,
         stop_time=started_at + timedelta(seconds=for_seconds),
         start_time=start_time,
+        record_path=record_path,
         dashboard=dashboard,
         rehearsal=True,
         voice=voice,
@@ -484,6 +486,9 @@ class Rehearsal:
     clock: FakeClock
     for_seconds: float
     start_time: datetime | None = None
+    record_path: Path | None = None
+    """Where this rehearsal's Round record goes: in the real state directory,
+    under `rehearsals`, where `tune` can read it as what it is."""
 
     @classmethod
     def plan(
@@ -516,6 +521,7 @@ class Rehearsal:
             clock=clock,
             for_seconds=for_seconds,
             start_time=start,
+            record_path=paths.rehearsal_record_file(clock.now()),
         )
 
     @property
@@ -534,7 +540,8 @@ class Rehearsal:
         voice: Voice | None = None,
     ) -> SimulationReport:
         """Against a throwaway state directory: the real `courses.json` is
-        never written to by a rehearsal."""
+        never written to by a rehearsal. The Round record is the exception,
+        and goes where the plan said."""
         with TemporaryDirectory(prefix="ruccourse-simulate-") as scratch:
             return await run_simulation(
                 paths=CoursePaths.create(scratch),
@@ -545,6 +552,7 @@ class Rehearsal:
                 for_seconds=self.for_seconds,
                 headers=self.headers,
                 start_time=self.start_time,
+                record_path=self.record_path,
                 dashboard=dashboard,
                 voice=voice,
             )

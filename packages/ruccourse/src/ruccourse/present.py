@@ -82,6 +82,7 @@ def paths_table(paths: CoursePaths) -> RenderableType:
     table.add_row("headers", str(paths.headers_file))
     table.add_row("log", str(paths.log_file))
     table.add_row("records", str(paths.runs_dir))
+    table.add_row("rehearsals", str(paths.rehearsals_dir))
     table.add_row("login config", str(paths.login_paths.config_file))
     table.add_row("login state", str(paths.login_paths.state_dir))
     table.add_row("ring", str(paths.package_ring_file))
@@ -131,6 +132,16 @@ def tuning_report(evidence: Evidence, advice: list[Advice]) -> RenderableType:
         style=theme.STYLE_DIM,
     )
     lines: list[RenderableType] = [head]
+    if evidence.rehearsed:
+        lines.insert(
+            0,
+            Text(
+                "From rehearsals, not real Rounds: none is on record yet. This "
+                "shows what the report will look like, not what the academic "
+                "system does.",
+                style=theme.STYLE_WARNING,
+            ),
+        )
     for item in advice:
         lines.append(
             Text.assemble((f"{theme.PENDING} ", theme.STYLE_NAME), item.finding)

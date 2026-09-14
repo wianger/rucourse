@@ -327,7 +327,7 @@ def tune(
     that would.
     """
     paths = CoursePaths.create(config_dir)
-    evidence = gather(paths.runs_dir)
+    evidence = gather(paths.runs_dir, paths.rehearsals_dir)
     console.print(tuning_report(evidence, advise(evidence, load_settings(paths))))
 
 

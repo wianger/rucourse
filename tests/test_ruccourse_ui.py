@@ -305,11 +305,13 @@ def test_closing_panel_says_why_and_what_was_won() -> None:
     assert "rehearsal" not in text
 
 
-def test_closing_panel_for_a_rehearsal_says_so_and_hides_the_scratch_record() -> None:
+def test_closing_panel_for_a_rehearsal_says_so_and_names_its_record() -> None:
+    """The record is the one thing a rehearsal leaves behind: it used to be
+    hidden because it lived in a scratch directory that was gone by now."""
     text = _panel(_outcome(rehearsal=True))
     assert "ruccourse rehearsal" in text
     assert "A rehearsal only" in text
-    assert "Round record" not in text
+    assert "Round record: /state/runs/2026-09-11.jsonl" in text
 
 
 def test_closing_panel_default_reason_is_interrupted() -> None:

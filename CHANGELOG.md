@@ -102,6 +102,15 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Added
 
+- **A rehearsal leaves its Round record behind, and `tune` can read it.**
+  A Simulated run wrote its record into a scratch directory that was gone
+  by the time the panel was read, so the quick start's loop -- `run
+  --simulate`, then `tune` -- did not close until a real night had been
+  spent. The record now goes under `records/rehearsals`, beside the real
+  ones and never among them; `tune` reads rehearsals only while there is
+  no real Round on record, and says so at the top when it does. The
+  closing panel names the file for a rehearsal as it does for a run.
+
 - **`run --from HH:MM`: a Start time, to match `--until`.** The night that
   matters most is selection opening, and the only ways to be there were to
   sit at the keyboard until 08:59 or to start early and spend requests on a

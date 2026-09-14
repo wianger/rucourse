@@ -68,6 +68,15 @@ class CoursePaths:
         return self.runs_dir / f"{started:%Y-%m-%dT%H-%M-%S}.jsonl"
 
     @property
+    def rehearsals_dir(self) -> Path:
+        """Where a Simulated run's Round records go: beside the real ones,
+        never among them, so that nothing reading `runs_dir` can sum the two."""
+        return self.runs_dir / "rehearsals"
+
+    def rehearsal_record_file(self, started: datetime) -> Path:
+        return self.rehearsals_dir / f"{started:%Y-%m-%dT%H-%M-%S}.jsonl"
+
+    @property
     def package_ring_file(self) -> Path:
         return Path(__file__).with_name("ring.wav")
 

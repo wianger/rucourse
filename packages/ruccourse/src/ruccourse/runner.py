@@ -159,6 +159,7 @@ class CourseRunner:
         session: SessionKeeper | None = None,
         client_factory: ClientFactory | None = None,
         rehearsal: bool = False,
+        record_path: Path | None = None,
         voice: Voice | None = None,
     ) -> CourseRunner:
         """Wire up a runner the ordinary way, for the CLI.
@@ -178,7 +179,10 @@ class CourseRunner:
         ledger = Ledger(
             clock=clock,
             server_clock=server_clock,
-            record_path=paths.run_record_file(clock.now()),
+            # A rehearsal names its own: its `paths` is a scratch directory
+            # that is gone by morning, and the record is the one thing it
+            # should leave behind.
+            record_path=record_path or paths.run_record_file(clock.now()),
         )
         limiter = RateLimiter(settings.requests_per_second, clock)
         # One Console for everything on screen: a second one would draw its own
