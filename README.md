@@ -294,6 +294,11 @@ been penalised for less.
 | `session_check_timeout_seconds` | `30.0` | Timeout for the one session check between rounds. It runs at the start of the wait, and only when it and a sign-in would both fit before the window. |
 | `silent` | `false` | Set to `true` to mute the chime played when a course is won. |
 | `notify_url` | *(off)* | Where to tell a phone what the chime tells the room: a seat won, a run that could not sign back in, and the summary. With `{text}` in the URL the message goes there and the URL is fetched (Bark, ServerChan); without, the message is the body of a POST (ntfy, a webhook). `off` clears it. |
+| `notify_email` | *(off)* | The same three messages by email, to this address. Needs the three `smtp_*` keys below; `doctor` says which is still missing. |
+| `smtp_host` | | The mail provider's SMTP server, e.g. `smtp.qq.com`, `smtp.163.com`. |
+| `smtp_port` | `465` | `465` is implicit TLS, `587` STARTTLS — whichever the provider says. |
+| `smtp_user` | | The account to send from; usually the same address as `notify_email`. |
+| `smtp_password` | | For QQ Mail and 163 this is the SMTP **authorisation code** (授权码) from the mailbox's settings, not the account password. Shown masked by `config`. |
 | `reopens_at` | `06:00` | When the academic system comes back after a night of "not found". A run in closure resumes rounds here, on the server's clock. |
 | `log_interval_seconds` | `2.0` | How often progress is logged while requests are going out. |
 
@@ -312,11 +317,23 @@ uv run ruccourse config set notify_url "https://sctapi.ftqq.com/YOUR_KEY.send?ti
 uv run ruccourse config set notify_url "https://ntfy.sh/your-topic"                 # ntfy, or any webhook
 ```
 
-Three messages a night at most — `Won 经济学原理I07班`, the reason a run gave up
-(a session it could not renew), and the closing summary — and nothing else: no
-payload, cookie or token, only course names, times and counts. A notification
-that fails is one warning in the log, never a stopped run. `doctor` shows the
-host it would go to, and never the key. A rehearsal sends none.
+Or by email, which needs nothing installed on the phone. Send to yourself
+from the same mailbox; for QQ Mail and 163 the password is the SMTP
+authorisation code (授权码) from the mailbox's settings, not the account password:
+
+```bash
+uv run ruccourse config set notify_email you@qq.com
+uv run ruccourse config set smtp_host smtp.qq.com      # smtp.163.com, smtp.ruc.edu.cn, …
+uv run ruccourse config set smtp_user you@qq.com
+uv run ruccourse config set smtp_password YOUR_AUTH_CODE
+```
+
+Either route, or both. Three messages a night at most — `Won 经济学原理I07班`,
+the reason a run gave up (a session it could not renew), and the closing summary
+— and nothing else: no payload, cookie or token, only course names, times and
+counts. A notification that fails is one warning in the log, never a stopped
+run. `doctor` shows where they would go — the host, the address — and never a
+key or a password. A rehearsal sends none.
 
 ## Privacy
 

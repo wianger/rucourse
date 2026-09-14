@@ -191,6 +191,11 @@ uv run ruccourse config set requests_per_second 3
 | `reopens_at` | `06:00` | 一晚 404 之后教务系统恢复的时刻（服务器时钟）。 |
 | `silent` | `false` | 设为 `true` 关闭选到课时的提示音。 |
 | `notify_url` | *(关)* | 把提示音的内容推到手机上：选到课、会话失效且无法重新登录、结束摘要。URL 里有 `{text}` 就把消息放进去后 GET（Bark、Server酱）；没有就把消息作为 POST 正文（ntfy、任意 webhook）。设为 `off` 清除。 |
+| `notify_email` | *(关)* | 同样三条消息改发邮件，发到这个地址。需要下面三个 `smtp_*`；`doctor` 会说还缺哪个。 |
+| `smtp_host` | | 邮箱的 SMTP 服务器，如 `smtp.qq.com`、`smtp.163.com`。 |
+| `smtp_port` | `465` | `465` 是 SSL，`587` 是 STARTTLS，按邮箱说明填。 |
+| `smtp_user` | | 发件账号，通常就是 `notify_email` 那个地址。 |
+| `smtp_password` | | QQ 邮箱和 163 填的是邮箱设置里的 SMTP **授权码**，不是登录密码。`config` 里显示为掩码。 |
 
 `ruclogin` 有自己的 `config.toml`，包含 `username`、`browser`（`chromium` / `chrome` / `msedge`）、`headless` 和超时。
 密码存在系统钥匙串里，绝不进配置文件——除非你明确传了 `--allow-plaintext-password`。
@@ -205,9 +210,19 @@ uv run ruccourse config set notify_url "https://sctapi.ftqq.com/你的KEY.send?t
 uv run ruccourse config set notify_url "https://ntfy.sh/你的主题"                     # ntfy 或任意 webhook
 ```
 
-一晚最多三条——`Won 经济学原理I07班`、运行放弃的原因（会话无法续期）、结束摘要——此外没有别的：
+也可以发邮件，手机上什么都不用装。用同一个邮箱发给自己就行；QQ 邮箱和 163 填的是邮箱设置里开启 SMTP 后给的授权码，
+不是登录密码：
+
+```bash
+uv run ruccourse config set notify_email you@qq.com
+uv run ruccourse config set smtp_host smtp.qq.com      # smtp.163.com、smtp.ruc.edu.cn……
+uv run ruccourse config set smtp_user you@qq.com
+uv run ruccourse config set smtp_password 你的授权码
+```
+
+两条路任选，也可以都开。一晚最多三条——`Won 经济学原理I07班`、运行放弃的原因（会话无法续期）、结束摘要——此外没有别的：
 不含 payload、cookie、token，只有课程名、时间和计数。推送失败只在日志里记一条警告，绝不会让运行停下。
-`doctor` 只显示推送到哪个主机，不显示 key。排练不推送。
+`doctor` 只显示发到哪个主机、哪个地址，不显示 key 和密码。排练不推送。
 
 ## 隐私
 

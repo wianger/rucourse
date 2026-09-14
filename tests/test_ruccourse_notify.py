@@ -150,3 +150,108 @@ def test_summary_text_leaves_out_what_there_is_none_of() -> None:
         )
     )
     assert text == "Stopped: interrupted · 0 requests in 9s"
+
+
+class _FakeSMTP:
+    """Records what would have gone over the wire; nothing is connected."""
+
+    sent: ClassVar[list[dict[str, str]]] = []
+    logins: ClassVar[list[tuple[str, str]]] = []
+    started_tls: ClassVar[int] = 0
+
+    def __init__(self, host: str, port: int, timeout: float = 0) -> None:
+        del timeout
+        _FakeSMTP.sent.append({"host": f"{host}:{port}"})
+
+    def __enter__(self) -> _FakeSMTP:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        return None
+
+    def starttls(self) -> None:
+        _FakeSMTP.started_tls += 1
+
+    def login(self, user: str, password: str) -> None:
+        _FakeSMTP.logins.append((user, password))
+
+    def send_message(self, message: Any) -> None:
+        _FakeSMTP.sent[-1].update(
+            {
+                "from": message["From"],
+                "to": message["To"],
+                "subject": message["Subject"],
+                "body": message.get_content(),
+            }
+        )
+
+
+@pytest.fixture
+def smtp(monkeypatch: pytest.MonkeyPatch) -> type[_FakeSMTP]:
+    import smtplib
+
+    _FakeSMTP.sent, _FakeSMTP.logins, _FakeSMTP.started_tls = [], [], 0
+    monkeypatch.setattr(smtplib, "SMTP_SSL", _FakeSMTP)
+    monkeypatch.setattr(smtplib, "SMTP", _FakeSMTP)
+    return _FakeSMTP
+
+
+def test_email_goes_from_the_account_to_the_address_with_the_first_line_as_subject(
+    smtp: type[_FakeSMTP],
+) -> None:
+    from ruccourse.notify import EmailRoute
+
+    route = EmailRoute(
+        host="smtp.qq.com",
+        port=465,
+        user="me@qq.com",
+        password="authcode",
+        to="me@qq.com",
+    )
+    notifier = Notifier(email=route)
+    notifier.send("Stopped: every course resolved\nWon 算法")
+    notifier.wait()
+
+    assert smtp.logins == [("me@qq.com", "authcode")]
+    assert smtp.started_tls == 0  # 465 is implicit TLS
+    assert smtp.sent == [
+        {
+            "host": "smtp.qq.com:465",
+            "from": "me@qq.com",
+            "to": "me@qq.com",
+            "subject": "ruccourse: Stopped: every course resolved",
+            "body": "Stopped: every course resolved\nWon 算法\n",
+        }
+    ]
+
+
+def test_port_587_starts_tls(smtp: type[_FakeSMTP]) -> None:
+    from ruccourse.notify import EmailRoute
+
+    route = EmailRoute(
+        host="smtp.163.com", port=587, user="u@163.com", password="p", to="u@163.com"
+    )
+    Notifier(email=route).send("Won 算法")
+    Notifier(email=route).wait()
+    assert smtp.started_tls == 1
+
+
+def test_a_half_configured_email_route_sends_nothing_and_says_what_is_missing() -> None:
+    from ruccourse.notify import email_route
+
+    settings = CourseSettings(notify_email="me@qq.com", smtp_host="smtp.qq.com")
+    route = email_route(settings)
+    assert route is not None
+    assert route.complete is False
+    assert route.missing == ["smtp_user", "smtp_password"]
+    assert Notifier.from_settings(settings).enabled is False
+
+
+def test_both_routes_are_named_and_neither_secret_is(server: str) -> None:
+    from ruccourse.notify import EmailRoute
+
+    notifier = Notifier(
+        f"{server}/SECRET/{{text}}",
+        email=EmailRoute("smtp.qq.com", 465, "me@qq.com", "authcode", "me@qq.com"),
+    )
+    assert notifier.destinations == [server.removeprefix("http://"), "me@qq.com"]

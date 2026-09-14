@@ -19,7 +19,7 @@ from ruclogin import (
 
 from .course import NAME_FIELD, SEMESTER_FIELD, Course
 from .courses import load_courses
-from .notify import Notifier
+from .notify import Notifier, email_route
 from .paths import CoursePaths
 from .settings import CourseSettings
 
@@ -268,7 +268,9 @@ class PreFlight:
 
     def _settings_findings(self) -> list[Finding]:
         limit = self.settings.HARD_LIMIT
-        notifier = Notifier(self.settings.notify_url)
+        notifier = Notifier.from_settings(self.settings)
+        email = email_route(self.settings)
+        half_done = email is not None and not email.complete
         rate = self.settings.requests_per_second
         # A rate *above* the limit never gets this far: the settings refuse
         # to load. Close to it is worth a word.
@@ -301,13 +303,24 @@ class PreFlight:
             ),
             Finding(
                 name="notifications",
-                ok=True,
+                ok=not half_done,
                 severity=Severity.ADVISORY,
-                # The host only: a Bark key is the rest of the URL.
+                # Hosts and addresses only: a Bark key is the rest of the URL,
+                # and the SMTP password is never anyone's business here.
                 detail=(
-                    f"a seat won, a lost session and the summary go to {notifier.host}"
+                    f"notify_email is set but {', '.join(email.missing)} "
+                    "is not; no email will be sent"
+                    if half_done and email is not None
+                    else "a seat won, a lost session and the summary go to "
+                    + " and ".join(notifier.destinations)
                     if notifier.enabled
-                    else "none; the chime is the only signal (config notify_url …)"
+                    else "none; the chime is the only signal "
+                    "(config notify_url … or notify_email …)"
+                ),
+                remedy=(
+                    f"config {email.missing[0]} …"
+                    if half_done and email is not None
+                    else ""
                 ),
             ),
         ]

@@ -223,7 +223,7 @@ class CourseRunner:
                 known_error_codes=REJECT_ERROR_CODES,
                 player=Player(paths.package_ring_file, silent=settings.silent),
                 # A rehearsal sends nothing, and that includes to a phone.
-                notifier=Notifier("" if rehearsal else settings.notify_url),
+                notifier=Notifier() if rehearsal else Notifier.from_settings(settings),
             ),
             client_factory=client_factory or CourseClient,
             stop_time=stop_time,

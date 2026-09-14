@@ -92,7 +92,9 @@ def paths_table(paths: CoursePaths) -> RenderableType:
 def settings_table(settings: dict[str, object]) -> RenderableType:
     table = theme.table("Setting", "Value")
     for key, value in settings.items():
-        table.add_row(key, Text(str(value), style=theme.STYLE_NUMBER))
+        # A password is shown to be set, never shown.
+        shown = "••••••••" if "password" in key and value else str(value)
+        table.add_row(key, Text(shown, style=theme.STYLE_NUMBER))
     return theme.frame(table, "Settings")
 
 

@@ -93,3 +93,10 @@ def test_paths_are_folded_rather_than_cropped(tmp_path: Path) -> None:
     out = _plain(paths_table(CoursePaths.create(deep)), width=60)
     assert "…" not in out
     assert "".join(line.strip("│ ") for line in out.splitlines()).count("state") >= 5
+
+
+def test_a_password_is_shown_to_be_set_and_never_shown() -> None:
+    out = _plain(settings_table({"smtp_password": "AUTHCODE", "smtp_user": "me"}))
+    assert "AUTHCODE" not in out
+    assert "••••" in out
+    assert "me" in out

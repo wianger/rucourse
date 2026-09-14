@@ -145,6 +145,28 @@ def test_doctor_names_where_notifications_go_but_never_the_key(
     assert "api.day.app" in loud.detail
     assert "SECRET" not in loud.detail
 
+    half = _finding(
+        _preflight(paths, notify_email="me@qq.com", smtp_host="smtp.qq.com").offline(),
+        "notifications",
+    )
+    assert half.ok is False
+    assert half.blocks_a_run is False
+    assert "smtp_user, smtp_password" in half.detail
+
+    both = _finding(
+        _preflight(
+            paths,
+            notify_url="https://api.day.app/SECRET/{text}",
+            notify_email="me@qq.com",
+            smtp_host="smtp.qq.com",
+            smtp_user="me@qq.com",
+            smtp_password="AUTHCODE",
+        ).offline(),
+        "notifications",
+    )
+    assert "api.day.app and me@qq.com" in both.detail
+    assert "AUTHCODE" not in both.detail
+
 
 def test_a_rate_near_the_hard_limit_is_only_advised_against(tmp_path: Path) -> None:
     paths = _paths(tmp_path, [{"ktmc_name": "a", "jczy013id": CURRENT_SEMESTER}])

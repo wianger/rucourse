@@ -55,6 +55,16 @@ class CourseSettings(BaseSettings):
     # ServerChan); without, the message is the body of a POST (ntfy, a
     # webhook). Empty means off.
     notify_url: str = ""
+    # The same three messages by email. `notify_email` is the address they
+    # go to and the setting that turns it on; the `smtp_*` keys are the
+    # account they go from. For QQ Mail and 163 the password is the SMTP
+    # authorisation code (授权码), not the account password. Port 465 is
+    # implicit TLS, 587 STARTTLS.
+    notify_email: str = ""
+    smtp_host: str = ""
+    smtp_port: int = Field(default=465, ge=1, le=65535)
+    smtp_user: str = ""
+    smtp_password: str = ""
     # When the academic system comes back after answering "not found" all
     # night. A run in Closure resumes rounds here on the server's clock. The
     # default is the observed fact; it is a setting because facts change.
@@ -105,6 +115,21 @@ class CourseSettings(BaseSettings):
             return ""
         if not value.lower().startswith(("http://", "https://")):
             msg = "must be an http(s) URL, or off"
+            raise ValueError(msg)
+        return value
+
+    @field_validator("notify_email", "smtp_host", "smtp_user", "smtp_password")
+    @classmethod
+    def _off_means_empty(cls, value: str) -> str:
+        """A config key cannot hold nothing; "off" is the word for it."""
+        value = value.strip()
+        return "" if value.lower() in ("off", "none") else value
+
+    @field_validator("notify_email")
+    @classmethod
+    def _an_address_has_an_at(cls, value: str) -> str:
+        if value and "@" not in value:
+            msg = "must be an email address, or off"
             raise ValueError(msg)
         return value
 

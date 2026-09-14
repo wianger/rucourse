@@ -48,6 +48,8 @@ def test_set_setting_reads_each_value_as_its_type(tmp_path: Path) -> None:
     )
     # "off" is the word for none, because a config key cannot hold nothing.
     assert set_setting(paths, "notify_url", "off") == ""
+    assert set_setting(paths, "notify_email", "me@qq.com") == "me@qq.com"
+    assert set_setting(paths, "notify_email", "off") == ""
 
 
 @pytest.mark.parametrize(
@@ -61,6 +63,7 @@ def test_set_setting_reads_each_value_as_its_type(tmp_path: Path) -> None:
         ("round_interval_minutes", "7", "divide 60"),
         ("requests_per_second", "99999", "hard limit"),
         ("notify_url", "api.day.app/key", "URL, or off"),
+        ("notify_email", "me-at-qq", "email address"),
         ("gap", "3", "Unknown config key"),
     ],
 )

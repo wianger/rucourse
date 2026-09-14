@@ -111,6 +111,11 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
   a slow one cannot stall a Round; a failure is one warning, never a stop.
   Course names, times and counts only -- nothing from a payload, cookie or
   token. `doctor` shows the host, never the key. A rehearsal sends none.
+  `notify_email` sends the same three by mail, from an SMTP account given
+  by `smtp_host`, `smtp_port`, `smtp_user` and `smtp_password` -- for QQ
+  Mail and 163 the authorisation code, not the account password -- and
+  `config` shows the password masked. Half a mail setup is a `doctor`
+  warning naming the missing key, and sends nothing.
 
 - **A rehearsal leaves its Round record behind, and `tune` can read it.**
   A Simulated run wrote its record into a scratch directory that was gone
