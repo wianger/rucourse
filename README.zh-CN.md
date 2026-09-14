@@ -201,7 +201,7 @@ uv run ruccourse config set requests_per_second 3
 
 ```bash
 uv run ruccourse config set notify_url "https://api.day.app/你的KEY/{text}"          # Bark
-uv run ruccourse config set notify_url "https://sctapi.ftqq.com/你的KEY.send?title={text}"  # Server酱
+uv run ruccourse config set notify_url "https://sctapi.ftqq.com/你的KEY.send?title=ruccourse&desp={text}"  # Server酱 → 微信
 uv run ruccourse config set notify_url "https://ntfy.sh/你的主题"                     # ntfy 或任意 webhook
 ```
 

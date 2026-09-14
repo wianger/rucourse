@@ -308,7 +308,7 @@ The chime only reaches the room the laptop is in. `notify_url` reaches a phone:
 
 ```bash
 uv run ruccourse config set notify_url "https://api.day.app/YOUR_KEY/{text}"       # Bark
-uv run ruccourse config set notify_url "https://sctapi.ftqq.com/YOUR_KEY.send?title={text}"  # ServerChan
+uv run ruccourse config set notify_url "https://sctapi.ftqq.com/YOUR_KEY.send?title=ruccourse&desp={text}"  # ServerChan → WeChat
 uv run ruccourse config set notify_url "https://ntfy.sh/your-topic"                 # ntfy, or any webhook
 ```
 
