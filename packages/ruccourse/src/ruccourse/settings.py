@@ -49,6 +49,12 @@ class CourseSettings(BaseSettings):
     # A run is meant to be left alone; the chime is the only thing that says a
     # seat was won while you were doing something else. Set true to mute it.
     silent: bool = False
+    # The chime only reaches the room. This URL reaches a phone: a seat won,
+    # a run that could not sign back in, and the summary are sent to it. With
+    # `{text}` in it the message is put there and the URL fetched (Bark,
+    # ServerChan); without, the message is the body of a POST (ntfy, a
+    # webhook). Empty means off.
+    notify_url: str = ""
     # When the academic system comes back after answering "not found" all
     # night. A run in Closure resumes rounds here on the server's clock. The
     # default is the observed fact; it is a setting because facts change.
@@ -90,6 +96,17 @@ class CourseSettings(BaseSettings):
         env_prefix="RUCCOURSE_",
         extra="forbid",
     )
+
+    @field_validator("notify_url")
+    @classmethod
+    def _notify_url_is_http_or_off(cls, value: str) -> str:
+        value = value.strip()
+        if value.lower() in ("", "off", "none"):
+            return ""
+        if not value.lower().startswith(("http://", "https://")):
+            msg = "must be an http(s) URL, or off"
+            raise ValueError(msg)
+        return value
 
     @field_validator("round_interval_minutes")
     @classmethod
@@ -187,7 +204,8 @@ def set_setting(paths: CoursePaths, key: str, value: str) -> object:
         msg = f"{key} cannot be {value!r}: {reasons}"
         raise ValueError(msg) from None
     write_settings(settings, paths)
-    return data[key]
+    # As stored, not as typed: a validator may have normalised it.
+    return getattr(settings, key)
 
 
 def _parse_like(current: object, key: str, value: str) -> object:

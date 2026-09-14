@@ -293,6 +293,7 @@ been penalised for less.
 | `max_request_retries` | `1` | Retries per request on transport errors. Connect and pool timeouts are never retried: the connection layer is already saturated, and retrying from inside the slot only lengthens the queue. |
 | `session_check_timeout_seconds` | `30.0` | Timeout for the one session check between rounds. It runs at the start of the wait, and only when it and a sign-in would both fit before the window. |
 | `silent` | `false` | Set to `true` to mute the chime played when a course is won. |
+| `notify_url` | *(off)* | Where to tell a phone what the chime tells the room: a seat won, a run that could not sign back in, and the summary. With `{text}` in the URL the message goes there and the URL is fetched (Bark, ServerChan); without, the message is the body of a POST (ntfy, a webhook). `off` clears it. |
 | `reopens_at` | `06:00` | When the academic system comes back after a night of "not found". A run in closure resumes rounds here, on the server's clock. |
 | `log_interval_seconds` | `2.0` | How often progress is logged while requests are going out. |
 
@@ -301,12 +302,28 @@ been penalised for less.
 in the system keyring, never in the config file, unless you explicitly pass
 `--allow-plaintext-password`.
 
+### Notifications
+
+The chime only reaches the room the laptop is in. `notify_url` reaches a phone:
+
+```bash
+uv run ruccourse config set notify_url "https://api.day.app/YOUR_KEY/{text}"       # Bark
+uv run ruccourse config set notify_url "https://sctapi.ftqq.com/YOUR_KEY.send?title={text}"  # ServerChan
+uv run ruccourse config set notify_url "https://ntfy.sh/your-topic"                 # ntfy, or any webhook
+```
+
+Three messages a night at most — `Won 经济学原理I07班`, the reason a run gave up
+(a session it could not renew), and the closing summary — and nothing else: no
+payload, cookie or token, only course names, times and counts. A notification
+that fails is one warning in the log, never a stopped run. `doctor` shows the
+host it would go to, and never the key. A rehearsal sends none.
+
 ## Privacy
 
 Everything stays on your machine. There is no telemetry, no usage reporting and no
-remote kill switch — the only hosts contacted are `v.ruc.edu.cn` and
-`jw.ruc.edu.cn`. Captured headers pass through an allowlist, and cookies and tokens
-are never written to the log.
+remote kill switch — the only hosts contacted are `v.ruc.edu.cn`, `jw.ruc.edu.cn`,
+and whatever you put in `notify_url`. Captured headers pass through an allowlist,
+and cookies and tokens are never written to the log.
 
 The saved session grants full access to your academic account, so the state
 directory, the cookie cache and the config file are written owner-only (`0600`).

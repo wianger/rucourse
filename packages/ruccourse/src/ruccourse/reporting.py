@@ -8,6 +8,7 @@ from rich.text import Text
 from . import theme
 from .frame import closing_panel, format_duration, timeline_line
 from .ledger import ENOUGH_TO_JUDGE, Ledger
+from .notify import Notifier
 from .outcome import SERVER_ERROR_PREFIX, Outcome, Reply
 from .player import Player
 from .settings import CourseSettings
@@ -50,11 +51,13 @@ class RunReporter:
         dashboard: RunDashboard,
         known_error_codes: set[str],
         player: Player,
+        notifier: Notifier | None = None,
     ) -> None:
         self.settings = settings
         self.ledger = ledger
         self.dashboard = dashboard
         self.player = player
+        self.notifier = notifier or Notifier()
         # Purely a dedupe for the "unknown errorCode" warning: the Outcome
         # itself is decided by read_reply, not by this set.
         self.warned_error_codes = set(known_error_codes)
@@ -108,6 +111,7 @@ class RunReporter:
         if won:
             self.dashboard.say(won_line(reply.course_name))
             self.player.play()
+            self.notifier.send(f"Won {reply.course_name}")
 
     def alarm(self, message: str) -> None:
         """Something has gone wrong that needs a person.
@@ -118,6 +122,7 @@ class RunReporter:
         """
         LOGGER.error(message)
         self.player.play()
+        self.notifier.send(message)
 
     def report(self, course_count: int) -> None:
         reqs, true_reqs, unproductive_ratio, worst_reqs = self.ledger.rates()
@@ -201,8 +206,25 @@ class RunReporter:
             LOGGER.info(line)
         if outcome.pending:
             LOGGER.info("Still unselected: %s", ", ".join(outcome.pending))
+        self.notifier.send(summary_text(outcome))
+        # The run is over: nothing is left to stall, and the summary is the
+        # one message worth waiting a few seconds for.
+        self.notifier.wait()
         # The same facts, once more, as the thing a person actually reads:
         # the frame has just stopped moving, and this goes under it. Not
         # through `say`, which needs the frame to be live -- and by now it is
         # not, which is the point.
         self.dashboard.finish(closing_panel(outcome))
+
+
+def summary_text(outcome: RunOutcome) -> str:
+    """The closing panel's first lines, as a phone shows them."""
+    parts = [
+        f"Stopped: {outcome.reason} · {outcome.requests} requests in "
+        f"{format_duration(outcome.elapsed)}"
+    ]
+    if outcome.selected:
+        parts.append("Won " + ", ".join(outcome.selected))
+    if outcome.pending:
+        parts.append("Still wanted " + ", ".join(outcome.pending))
+    return "\n".join(parts)

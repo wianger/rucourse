@@ -129,6 +129,23 @@ def test_missing_headers_are_survivable(tmp_path: Path) -> None:
     assert finding.blocks_a_run is False
 
 
+def test_doctor_names_where_notifications_go_but_never_the_key(
+    tmp_path: Path,
+) -> None:
+    paths = _paths(tmp_path, [{"ktmc_name": "a", "jczy013id": CURRENT_SEMESTER}])
+
+    quiet = _finding(_preflight(paths).offline(), "notifications")
+    assert quiet.ok is True
+    assert "chime is the only signal" in quiet.detail
+
+    loud = _finding(
+        _preflight(paths, notify_url="https://api.day.app/SECRET/{text}").offline(),
+        "notifications",
+    )
+    assert "api.day.app" in loud.detail
+    assert "SECRET" not in loud.detail
+
+
 def test_a_rate_near_the_hard_limit_is_only_advised_against(tmp_path: Path) -> None:
     paths = _paths(tmp_path, [{"ktmc_name": "a", "jczy013id": CURRENT_SEMESTER}])
 

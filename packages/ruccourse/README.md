@@ -48,8 +48,10 @@ the menu.
   A night when the system goes away is waited out, not abandoned.
 - Every run leaves a **round record**; `ruccourse tune` reads it and says what
   to change.
-- Nothing leaves your machine but requests to the RUC hosts. No telemetry;
-  cookies and tokens never reach the log.
+- A seat won, a run that gave up, and the summary can be pushed to a phone
+  (`notify_url`: Bark, ServerChan, ntfy or any webhook).
+- Nothing leaves your machine but requests to the RUC hosts and, if you set
+  one, that URL. No telemetry; cookies and tokens never reach the log.
 
 The full account — every command, every setting, how rounds and the peak are
 timed, what the pre-flight checks — is in the

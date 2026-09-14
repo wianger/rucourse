@@ -43,6 +43,11 @@ def test_set_setting_reads_each_value_as_its_type(tmp_path: Path) -> None:
     assert str(load_settings(paths).reopens_at) == "06:00:00"
     set_setting(paths, "reopens_at", "06:30")
     assert str(load_settings(paths).reopens_at) == "06:30:00"
+    assert set_setting(paths, "notify_url", "https://api.day.app/k/{text}") == (
+        "https://api.day.app/k/{text}"
+    )
+    # "off" is the word for none, because a config key cannot hold nothing.
+    assert set_setting(paths, "notify_url", "off") == ""
 
 
 @pytest.mark.parametrize(
@@ -55,6 +60,7 @@ def test_set_setting_reads_each_value_as_its_type(tmp_path: Path) -> None:
         ("requests_per_second", "fast", "a number"),
         ("round_interval_minutes", "7", "divide 60"),
         ("requests_per_second", "99999", "hard limit"),
+        ("notify_url", "api.day.app/key", "URL, or off"),
         ("gap", "3", "Unknown config key"),
     ],
 )

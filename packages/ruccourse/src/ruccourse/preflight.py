@@ -19,6 +19,7 @@ from ruclogin import (
 
 from .course import NAME_FIELD, SEMESTER_FIELD, Course
 from .courses import load_courses
+from .notify import Notifier
 from .paths import CoursePaths
 from .settings import CourseSettings
 
@@ -267,6 +268,7 @@ class PreFlight:
 
     def _settings_findings(self) -> list[Finding]:
         limit = self.settings.HARD_LIMIT
+        notifier = Notifier(self.settings.notify_url)
         rate = self.settings.requests_per_second
         # A rate *above* the limit never gets this far: the settings refuse
         # to load. Close to it is worth a word.
@@ -296,6 +298,17 @@ class PreFlight:
                     f"{self.settings.round_window_seconds}s per round"
                 ),
                 remedy="set round_interval_minutes to a divisor of 60",
+            ),
+            Finding(
+                name="notifications",
+                ok=True,
+                severity=Severity.ADVISORY,
+                # The host only: a Bark key is the rest of the URL.
+                detail=(
+                    f"a seat won, a lost session and the summary go to {notifier.host}"
+                    if notifier.enabled
+                    else "none; the chime is the only signal (config notify_url …)"
+                ),
             ),
         ]
 

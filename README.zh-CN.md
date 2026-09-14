@@ -190,13 +190,29 @@ uv run ruccourse config set requests_per_second 3
 | `round_interval_minutes` | `5` | 轮次间隔（分钟）。必须 `>= 2` 且整除 60。 |
 | `reopens_at` | `06:00` | 一晚 404 之后教务系统恢复的时刻（服务器时钟）。 |
 | `silent` | `false` | 设为 `true` 关闭选到课时的提示音。 |
+| `notify_url` | *(关)* | 把提示音的内容推到手机上：选到课、会话失效且无法重新登录、结束摘要。URL 里有 `{text}` 就把消息放进去后 GET（Bark、Server酱）；没有就把消息作为 POST 正文（ntfy、任意 webhook）。设为 `off` 清除。 |
 
 `ruclogin` 有自己的 `config.toml`，包含 `username`、`browser`（`chromium` / `chrome` / `msedge`）、`headless` 和超时。
 密码存在系统钥匙串里，绝不进配置文件——除非你明确传了 `--allow-plaintext-password`。
 
+### 推送通知
+
+提示音只能传到笔记本所在的房间。`notify_url` 能传到手机：
+
+```bash
+uv run ruccourse config set notify_url "https://api.day.app/你的KEY/{text}"          # Bark
+uv run ruccourse config set notify_url "https://sctapi.ftqq.com/你的KEY.send?title={text}"  # Server酱
+uv run ruccourse config set notify_url "https://ntfy.sh/你的主题"                     # ntfy 或任意 webhook
+```
+
+一晚最多三条——`Won 经济学原理I07班`、运行放弃的原因（会话无法续期）、结束摘要——此外没有别的：
+不含 payload、cookie、token，只有课程名、时间和计数。推送失败只在日志里记一条警告，绝不会让运行停下。
+`doctor` 只显示推送到哪个主机，不显示 key。排练不推送。
+
 ## 隐私
 
-一切都留在你的机器上。没有遥测、没有使用统计、没有远程开关——唯一联系的主机是 `v.ruc.edu.cn` 和 `jw.ruc.edu.cn`。
+一切都留在你的机器上。没有遥测、没有使用统计、没有远程开关——唯一联系的主机是 `v.ruc.edu.cn`、`jw.ruc.edu.cn`，
+以及你自己填进 `notify_url` 的那一个。
 抓取的请求头经过白名单过滤，cookie 和 token 绝不会写进日志。
 
 保存的会话等于你教务账号的完整访问权，所以状态目录、cookie 缓存和配置文件都以仅本人可读写（`0600`）的方式写入。

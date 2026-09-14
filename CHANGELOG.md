@@ -102,6 +102,16 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Added
 
+- **`notify_url`: a seat won, a run that gave up, and the summary reach a
+  phone.** The chime was the only signal, and it reaches the room the
+  laptop is in; the point of a run is that nobody is in it. One setting:
+  with `{text}` in the URL the message is put there and the URL fetched
+  (Bark, ServerChan), without it the message is the body of a POST (ntfy,
+  a webhook). Three messages a night at most, from a thread of their own so
+  a slow one cannot stall a Round; a failure is one warning, never a stop.
+  Course names, times and counts only -- nothing from a payload, cookie or
+  token. `doctor` shows the host, never the key. A rehearsal sends none.
+
 - **A rehearsal leaves its Round record behind, and `tune` can read it.**
   A Simulated run wrote its record into a scratch directory that was gone
   by the time the panel was read, so the quick start's loop -- `run
