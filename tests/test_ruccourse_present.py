@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from io import StringIO
+from pathlib import Path
 
 from rich.console import Console, RenderableType
 from ruccourse import theme
+from ruccourse.paths import CoursePaths
 from ruccourse.preflight import Finding, PreFlightReport, Severity
 from ruccourse.present import (
     REORDER_NOTE,
     courses_table,
+    paths_table,
     print_report,
     settings_table,
 )
@@ -81,3 +84,12 @@ def test_settings_table_is_framed() -> None:
     assert "Settings" in out
     assert "requests_per_second" in out
     assert "2.0" in out
+
+
+def test_paths_are_folded_rather_than_cropped(tmp_path: Path) -> None:
+    """A path is only useful whole; one ending in an ellipsis cannot be
+    copied from, and the frame is narrow on purpose to force the choice."""
+    deep = tmp_path / ("a-directory-with-a-long-name-" * 3) / "state"
+    out = _plain(paths_table(CoursePaths.create(deep)), width=60)
+    assert "…" not in out
+    assert "".join(line.strip("│ ") for line in out.splitlines()).count("state") >= 5

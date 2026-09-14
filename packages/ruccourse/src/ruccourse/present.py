@@ -75,6 +75,9 @@ RISK = (
 
 def paths_table(paths: CoursePaths) -> RenderableType:
     table = theme.table("Item", "Path")
+    # The path is the whole point of the row; an ellipsis in it cannot be
+    # copied from. Fold rather than crop, as the pre-flight checklist does.
+    table.columns[1].overflow = "fold"
     table.add_row("config", str(paths.config_file))
     table.add_row("courses", str(paths.courses_file))
     table.add_row("headers", str(paths.headers_file))
