@@ -192,12 +192,24 @@ def collect(
     trace: Annotated[
         bool, typer.Option("--trace", help="Record a Playwright trace for debugging.")
     ] = False,
+    replace: Annotated[
+        bool,
+        typer.Option(
+            "--replace",
+            help="Start the list afresh instead of adding to the saved one.",
+        ),
+    ] = False,
     config_dir: ConfigDir = None,
 ) -> None:
-    """Capture course payloads by clicking each course once in a browser."""
+    """Capture course payloads by clicking each course once in a browser.
+
+    New courses are added after the ones already on the list; a course already
+    there is left where it is. A capture for another semester replaces the
+    list, as does `--replace`.
+    """
     paths = CoursePaths.create(config_dir)
     configure_logging(paths.log_file, verbose=True, console=console)
-    run_async(collect_courses_async(paths=paths, trace=trace))
+    run_async(collect_courses_async(paths=paths, trace=trace, replace=replace))
 
 
 @app.command()

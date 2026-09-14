@@ -12,6 +12,7 @@ from ruccourse.collector import (
     SELECTION_PAGE_URL,
     CourseCollector,
     collect_courses_async,
+    merged_list,
     open_the_selection_page,
     parse_selection_request,
     select_course_url,
@@ -71,6 +72,53 @@ def test_collector_keeps_one_entry_per_course() -> None:
 
     assert collector.payloads == [PAYLOAD]
     assert voice.names == [("Algorithms", False), ("Algorithms", True)]
+
+
+def test_a_course_already_on_file_is_not_collected_again() -> None:
+    """Adding a fourth course must not mean re-clicking the first three; and
+    clicking one of them anyway costs a request, not a doubled budget."""
+    voice = RecordingVoice()
+    collector = CourseCollector(voice=voice, known=[PAYLOAD])
+    other = {**PAYLOAD, "ktmc_name": "Compilers"}
+
+    assert collector.offer(SELECTION_URL, json.dumps(PAYLOAD), HEADERS) is True
+    assert collector.offer(SELECTION_URL, json.dumps(other), HEADERS) is True
+
+    assert collector.payloads == [other]
+    assert voice.names == [("Algorithms", True), ("Compilers", False)]
+
+
+OTHER = {**PAYLOAD, "ktmc_name": "Compilers"}
+NEXT_TERM = {"ktmc_name": "Databases", "jczy013id": "2024-2025-2"}
+
+
+def test_new_courses_join_the_saved_list_after_it() -> None:
+    voice = RecordingVoice()
+    saved = merged_list([PAYLOAD], [OTHER], replace=False, voice=voice)
+    assert saved == [PAYLOAD, OTHER]
+    assert "Added 1 course(s) after the 1 already on the list" in voice.lines[-1]
+
+
+def test_only_re_clicks_leaves_the_list_unchanged() -> None:
+    voice = RecordingVoice()
+    saved = merged_list([PAYLOAD], [], replace=False, voice=voice)
+    assert saved == [PAYLOAD]
+    assert "Left unchanged" in voice.lines[-1]
+
+
+def test_a_capture_for_another_semester_replaces_the_list() -> None:
+    """The saved list is for a term that is over; keeping it would only trip
+    the pre-flight's mixed-semester check."""
+    voice = RecordingVoice()
+    saved = merged_list([PAYLOAD], [NEXT_TERM], replace=False, voice=voice)
+    assert saved == [NEXT_TERM]
+    assert "new semester" in voice.lines[-1]
+
+
+def test_replace_starts_afresh() -> None:
+    voice = RecordingVoice()
+    saved = merged_list([PAYLOAD], [OTHER], replace=True, voice=voice)
+    assert saved == [OTHER]
 
 
 async def test_closing_the_window_is_the_only_way_to_say_done(

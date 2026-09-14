@@ -63,7 +63,7 @@ uv run ruccourse run
 ```bash
 uv run ruccourse setup      # 首次运行：login、collect、doctor
 uv run ruccourse login      # 登录；第一次会问学号密码
-uv run ruccourse collect    # 在浏览器里抓取选课请求
+uv run ruccourse collect    # 在浏览器里抓取选课请求；追加到已有列表
 uv run ruccourse courses    # 查看 / 调序 / 删除已抓取的课程
 uv run ruccourse doctor     # 离线：配置还缺什么
 uv run ruccourse check      # 在线：保存的会话还有效吗
@@ -79,6 +79,11 @@ uv run ruclogin reset       # 删除会话状态和凭据
 
 `ruclogin` 有自己的命令行（`ruclogin login`、`check`、`paths` 等），供单独安装它的人使用；
 `ruccourse login` 是同一个登录流程，只是指向 `ruccourse` 自己的状态目录。
+
+### 之后再加一门课
+
+`collect` 是往已有列表里追加：只点新的那门课，它会排在原有课程之后。点到已在列表里的课会提示"已抓取"，
+不会重复记录。若抓到的是另一个学期的课，旧列表就是上学期的，会被整个替换；`collect --replace` 则是主动从头开始。
 
 ### 登录
 

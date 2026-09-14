@@ -295,19 +295,21 @@ class Shell:
                     username, password, allow_plaintext_fallback=True, paths=login_paths
                 )
 
-    @command("collect", "Capture courses in a browser; close it when done")
-    async def collect(self, _args: list[str]) -> None:
+    @command("collect [--replace]", "Capture courses in a browser; close it when done")
+    async def collect(self, args: list[str]) -> None:
         action = self.out.action(
             "Opening a browser; click each course once, then close the window"
         )
         try:
-            captured = await collect_courses_async(
-                paths=self.paths, voice=CaptureVoice(action)
+            saved = await collect_courses_async(
+                paths=self.paths,
+                replace="--replace" in args,
+                voice=CaptureVoice(action),
             )
         except Exception:
             action.finish("Nothing captured", ok=False)
             raise
-        action.finish(f"Captured {len(captured)} course(s)")
+        action.finish(f"{len(saved)} course(s) on the list")
         await self.courses([])
 
     @command("courses [move A B | remove N]", "The course list, in order", quick=True)

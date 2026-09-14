@@ -211,7 +211,10 @@ async def test_collect_lands_each_click_under_the_action(
 
     paths = _paths(tmp_path)
 
-    async def fake_collect(*, paths: CoursePaths, voice: Any) -> list[dict[str, Any]]:
+    async def fake_collect(
+        *, paths: CoursePaths, replace: bool, voice: Any
+    ) -> list[dict[str, Any]]:
+        assert replace is False
         voice.captured("算法", again=False)
         voice.captured("算法", again=True)
         _seed_courses(paths, "算法")
@@ -225,7 +228,7 @@ async def test_collect_lands_each_click_under_the_action(
         text = _transcript(app)
         assert "captured 算法" in text
         assert "already captured 算法" in text
-        assert "Captured 1 course(s)" in text
+        assert "1 course(s) on the list" in text
         assert "1  算法" in text
 
 

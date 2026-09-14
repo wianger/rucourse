@@ -15,7 +15,7 @@ from ruclogin.paths import LoginPaths
 from ruclogin.settings import load_settings as load_login_settings
 
 from .client import filter_headers
-from .course import Course
+from .course import SEMESTER_FIELD, Course
 from .courses import load_courses
 from .paths import CoursePaths
 
@@ -138,9 +138,16 @@ class ConsoleCaptureVoice(ConsoleVoice):
 
 @dataclass(slots=True)
 class CourseCollector:
-    """Accumulates the selection requests seen while the user clicks."""
+    """Accumulates the selection requests seen while the user clicks.
+
+    *known* is the list already on file: a click on one of those is reported
+    as already captured and not collected again, so adding a fourth course
+    does not mean re-clicking the first three -- and a re-click by mistake is
+    only a real request, not a doubled request budget.
+    """
 
     voice: CaptureVoice = field(default_factory=ConsoleCaptureVoice)
+    known: list[dict[str, Any]] = field(default_factory=lambda: [])
     payloads: list[dict[str, Any]] = field(default_factory=lambda: [])
     headers: dict[str, str] = field(default_factory=lambda: {})
 
@@ -155,7 +162,7 @@ class CourseCollector:
             return False
         payload, allowed_headers = parsed
         self.headers = allowed_headers
-        if payload in self.payloads:
+        if payload in self.payloads or payload in self.known:
             # Clicking a course twice would otherwise store it twice, and the
             # runner would spend double the request budget on that one course.
             self.voice.captured(_name(payload), again=True)
@@ -215,15 +222,27 @@ async def collect_courses_async(
     *,
     paths: CoursePaths | None = None,
     trace: bool = False,
+    replace: bool = False,
     voice: CaptureVoice | None = None,
 ) -> list[dict[str, Any]]:
+    """Capture courses and return the list as saved.
+
+    New captures join the saved list, after it, unless *replace* -- or unless
+    they are for another semester, in which case the saved list is for a
+    term that is over and is replaced without being asked.
+    """
     paths = paths or CoursePaths.create()
     paths.ensure()
     voice = voice or ConsoleCaptureVoice()
     login = LoginSession(paths=paths.login_paths, voice=voice)
     await login.ensure_session("jw")
     state_path = paths.login_paths.storage_state_path("jw")
-    collector = CourseCollector(voice=voice)
+    # A previous capture knows which selection period this is; a first one
+    # can only get as far as the selection centre.
+    previous = load_courses(paths)
+    collector = CourseCollector(
+        voice=voice, known=[] if replace else [c.payload for c in previous]
+    )
 
     def on_request(request: Request) -> None:
         collector.offer(request.url, request.post_data, request.headers)
@@ -236,9 +255,6 @@ async def collect_courses_async(
             await context.tracing.start(screenshots=True, snapshots=True, sources=True)
         context.on("request", on_request)
         page = await context.new_page()
-        # A previous capture knows which selection period this is; a first one
-        # can only get as far as the selection centre.
-        previous = load_courses(paths)
         await open_the_selection_page(
             page, voice, previous=previous[0].payload if previous else None
         )
@@ -259,15 +275,53 @@ async def collect_courses_async(
             await browser.close()
     # Validate before writing: otherwise a run that captured nothing would
     # truncate an existing courses.json to [].
-    if not collector.payloads:
+    if not collector.payloads and not collector.headers:
         raise typer.BadParameter(
             "No course selection request was captured -- make sure you clicked the "
             f"selection button itself. Left unchanged: {paths.courses_file}"
         )
+    saved = merged_list(
+        [c.payload for c in previous], collector.payloads, replace=replace, voice=voice
+    )
     with paths.courses_file.open("w", encoding="utf-8") as file:
-        json.dump(collector.payloads, file, ensure_ascii=False, indent=2)
+        json.dump(saved, file, ensure_ascii=False, indent=2)
     with paths.headers_file.open("w", encoding="utf-8") as file:
         json.dump(collector.headers, file, ensure_ascii=False, indent=2)
-    names = ", ".join(_name(payload) for payload in collector.payloads)
-    voice.say(f"Captured {len(collector.payloads)} course(s): {names}")
-    return collector.payloads
+    return saved
+
+
+def merged_list(
+    previous: list[dict[str, Any]],
+    captured: list[dict[str, Any]],
+    *,
+    replace: bool,
+    voice: Voice,
+) -> list[dict[str, Any]]:
+    """The list to save, and a sentence about what happened to it."""
+    names = ", ".join(_name(payload) for payload in captured)
+    if not previous or replace:
+        voice.say(f"Captured {len(captured)} course(s): {names}")
+        return captured
+    if not captured:
+        voice.say(
+            f"Nothing new: every course clicked was already on the list of "
+            f"{len(previous)}. Left unchanged."
+        )
+        return previous
+    if _semesters(captured) != _semesters(previous):
+        # The saved list is for a term that is over; carrying it into this
+        # one would only trip the pre-flight's mixed-semester check.
+        voice.say(
+            f"Captured {len(captured)} course(s) for a new semester: {names}. "
+            f"The {len(previous)} from last time are replaced."
+        )
+        return captured
+    voice.say(
+        f"Added {len(captured)} course(s) after the {len(previous)} already "
+        f"on the list: {names}"
+    )
+    return [*previous, *captured]
+
+
+def _semesters(payloads: list[dict[str, Any]]) -> set[str]:
+    return {str(payload.get(SEMESTER_FIELD) or "") for payload in payloads}

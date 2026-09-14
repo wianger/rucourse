@@ -105,7 +105,7 @@ No working session, so first:
 ```bash
 uv run ruccourse setup      # first run: login, collect, doctor
 uv run ruccourse login      # sign in; asks for credentials the first time
-uv run ruccourse collect    # capture course payloads from the browser
+uv run ruccourse collect    # capture course payloads from the browser; adds to the list
 uv run ruccourse courses    # list / move / remove captured courses
 uv run ruccourse doctor     # offline: what the setup is missing
 uv run ruccourse check      # online: is the saved session still good?
@@ -122,6 +122,14 @@ uv run ruclogin reset       # delete session state and credentials
 `ruclogin` has its own CLI (`ruclogin login`, `check`, `paths`, ...) for anyone
 who installs that package alone; `ruccourse login` is the same sign-in aimed at
 `ruccourse`'s own state directory.
+
+### Adding a course later
+
+`collect` adds to the saved list: click only the new course, and it goes in
+after the ones already there. Clicking a course that is already on the list is
+reported and otherwise ignored. A capture for a different semester replaces the
+list, since the old one is for a term that is over; `collect --replace` starts
+afresh on demand.
 
 ### Signing in
 

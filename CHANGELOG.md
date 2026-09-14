@@ -17,6 +17,13 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Changed
 
+- **`ruccourse collect` adds to the list instead of replacing it.** Adding a
+  fourth course meant clicking the first three again, each click a real
+  selection request. A course already on file is now reported as already
+  captured and left where it is; new ones go in after. A capture for another
+  semester still replaces the list -- the saved one is for a term that is
+  over -- and `--replace` does so on demand.
+
 - **`ruccourse courses` and `ruccourse config` list on their own.** The
   README promised the first and the app did both; on the command line each
   answered with a usage error. `--json` works on the bare forms too.
