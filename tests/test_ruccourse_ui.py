@@ -314,3 +314,17 @@ def test_closing_panel_for_a_rehearsal_says_so_and_hides_the_scratch_record() ->
 
 def test_closing_panel_default_reason_is_interrupted() -> None:
     assert "Stopped: interrupted" in _panel(_outcome(reason="interrupted"))
+
+
+def test_a_hold_says_what_it_is_waiting_for_and_not_a_release() -> None:
+    """During `--from` the next mark is not the one being aimed at, so a
+    countdown to it would be a countdown to nothing."""
+    frame = _render(
+        _view(
+            release_at=None,
+            holding_for=NOW + timedelta(hours=1, minutes=12),
+        )
+    )
+    assert "INTERLUDE" in frame
+    assert "holding for 01:04, first round in 1h 12m" in frame
+    assert "release" not in frame

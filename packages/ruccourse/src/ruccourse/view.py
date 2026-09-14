@@ -84,6 +84,8 @@ class RunView:
     rehearsal: bool = False
     next_probe: datetime | None = None
     """When the Closure is next probed, while in one."""
+    holding_for: datetime | None = None
+    """The Start time, while the run is holding for `--from`."""
 
     @property
     def closed(self) -> bool:

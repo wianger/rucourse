@@ -89,6 +89,14 @@ When a run must stop, whatever is still pending. Given on the Local clock,
 because it is the user's evening that is ending, not the academic system's.
 _Avoid_: deadline, until, end time
 
+**Start time**:
+The earliest Seat release a run may aim at: the first Round is aimed at the
+first mark at or after it, and its Window opens the usual lead before that
+mark. Until then the run holds — one long Interlude, on the Local clock like
+the Stop time, because it is the user's morning. Not a Stop time in reverse:
+a Stop time cuts a Window short, a Start time never moves one.
+_Avoid_: delay, schedule, wait until, begin
+
 **Burst**:
 Sending live selection requests immediately at startup, ignoring the Window, to
 prove the pipeline works before the Round that matters. Real requests against a

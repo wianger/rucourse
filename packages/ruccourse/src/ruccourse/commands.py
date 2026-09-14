@@ -75,6 +75,18 @@ def parse_until(value: str | None, clock: Clock | None = None) -> datetime | Non
     A stop time is local: `--until 08:00` means eight o'clock here, not on the
     academic system's clock. See ADR-0002.
     """
+    return parse_clock_time(value, "--until", clock)
+
+
+def parse_from(value: str | None, clock: Clock | None = None) -> datetime | None:
+    """Read --from the same way: a Start time is on the same clock as a Stop
+    time, because both are about the user's evening."""
+    return parse_clock_time(value, "--from", clock)
+
+
+def parse_clock_time(
+    value: str | None, flag: str, clock: Clock | None = None
+) -> datetime | None:
     if value is None:
         return None
     clock = clock or SystemClock()
@@ -89,7 +101,7 @@ def parse_until(value: str | None, clock: Clock | None = None) -> datetime | Non
                 # Refused here rather than obeyed: a run that stops the
                 # moment it starts is the sign of a mistyped date, and the
                 # night it was meant to cover is still ahead.
-                msg = f"--until {value!r} is already past (it is {now:%Y-%m-%d %H:%M})"
+                msg = f"{flag} {value!r} is already past (it is {now:%Y-%m-%d %H:%M})"
                 raise typer.BadParameter(msg)
             return parsed
         today = now.replace(
@@ -98,8 +110,18 @@ def parse_until(value: str | None, clock: Clock | None = None) -> datetime | Non
         # A bare time that has already passed means the coming one, not a
         # stop_time in the past that would stop the run immediately.
         return today if today > now else today + timedelta(days=1)
-    msg = f"--until must be HH:MM or YYYY-MM-DD HH:MM, got {value!r}"
+    msg = f"{flag} must be HH:MM or YYYY-MM-DD HH:MM, got {value!r}"
     raise typer.BadParameter(msg)
+
+
+def check_order(start_time: datetime | None, stop_time: datetime | None) -> None:
+    """`--from` after `--until` is a night of nothing; say so before it."""
+    if start_time is not None and stop_time is not None and start_time >= stop_time:
+        msg = (
+            f"--from {start_time:%Y-%m-%d %H:%M} is not before "
+            f"--until {stop_time:%Y-%m-%d %H:%M}"
+        )
+        raise typer.BadParameter(msg)
 
 
 def settings_overrides(requests_per_second: float | None) -> dict[str, Any]:
@@ -117,6 +139,7 @@ async def run_night(
     force: bool = False,
     dash: RunDashboard | None = None,
     stop_time: datetime | None = None,
+    start_time: datetime | None = None,
 ) -> None:
     # Before the confirmation, not after: there is no point asking someone to
     # accept a risk on a run that cannot win anything.
@@ -136,7 +159,11 @@ async def run_night(
     confirm_the_risk(console, assume_yes=assume_yes)
     console.print("Press Ctrl+C at any time to stop; progress is summarised on exit.")
     runner = CourseRunner.create(
-        paths=paths, settings=settings, dashboard=dash, stop_time=stop_time
+        paths=paths,
+        settings=settings,
+        dashboard=dash,
+        stop_time=stop_time,
+        start_time=start_time,
     )
     await runner.run(burst=burst)
 
@@ -146,13 +173,14 @@ async def rehearse(
     settings: CourseSettings,
     *,
     stop_time: datetime | None = None,
+    start_time: datetime | None = None,
 ) -> None:
     """Rehearse a night in a few seconds, against a university that is not there.
 
     Answers a stranger's two questions at the two moments they arise: did
     this install, and would my night have worked.
     """
-    rehearsal = Rehearsal.plan(paths, settings, until=stop_time)
+    rehearsal = Rehearsal.plan(paths, settings, until=stop_time, start=start_time)
     console.print(f"[dim]{rehearsal.describe}[/dim]")
     # The same screen a real run shows, fast-forwarded: what you read in a
     # rehearsal is literally what you will read at night. The dashboard ticks

@@ -105,6 +105,7 @@ class CourseRunner:
         reporter: RunReporter,
         client_factory: ClientFactory = CourseClient,
         stop_time: datetime | None = None,
+        start_time: datetime | None = None,
         closure: Closure | None = None,
         rehearsal: bool = False,
     ) -> None:
@@ -130,6 +131,8 @@ class CourseRunner:
         # a fake here means a test can drive run() without a network.
         self.client_factory = client_factory
         self.stop_time = stop_time
+        self.start_time = start_time
+        """No Round is aimed before this; Local clock, like the Stop time."""
         self.pending: list[Course] = []
         self._burst_until: float | None = None
         """Monotonic time a Burst ends, while one is in progress."""
@@ -151,6 +154,7 @@ class CourseRunner:
         settings: CourseSettings | None = None,
         dashboard: RunDashboard | None = None,
         stop_time: datetime | None = None,
+        start_time: datetime | None = None,
         clock: Clock | None = None,
         session: SessionKeeper | None = None,
         client_factory: ClientFactory | None = None,
@@ -216,6 +220,7 @@ class CourseRunner:
             ),
             client_factory=client_factory or CourseClient,
             stop_time=stop_time,
+            start_time=start_time,
             rehearsal=rehearsal,
         )
 
@@ -299,7 +304,9 @@ class CourseRunner:
         for course in courses:
             LOGGER.info("Target course %s: %s", course.row, course.name)
         LOGGER.info("Rounds: %s", self.window.schedule())
-        if not burst:
+        if self.start_time is not None:
+            LOGGER.info("Holding until %s", f"{self.start_time:%Y-%m-%d %H:%M:%S}")
+        elif not burst:
             LOGGER.info(
                 "First round opens at %s", f"{self.window.next_open():%H:%M:%S}"
             )
@@ -345,6 +352,8 @@ class CourseRunner:
             clock=self.clock,
         )
         self._round = round_
+        if self.start_time is not None:
+            await self.interlude.hold(self.start_time, stop_time=self.stop_time)
         while courses:
             if self._past_stop_time():
                 LOGGER.info("Reached the configured stop time.")
@@ -396,6 +405,8 @@ class CourseRunner:
         # aimed at nothing and so has no Peak; then the Window's geometry.
         if self._finished or self.ledger.session_lost or self._past_stop_time():
             return Phase.FINISHED
+        if self.interlude.holding:
+            return Phase.INTERLUDE
         if self.bursting():
             return Phase.SHOULDER
         return self.window.phase()
@@ -404,7 +415,7 @@ class CourseRunner:
         """Everything the screen shows, taken now."""
         bursting = self.bursting()
         phase = self.phase()
-        if bursting or phase is Phase.FINISHED:
+        if bursting or phase is Phase.FINISHED or self.interlude.holding:
             release_at = None
         else:
             # The mark is on the Server clock; the screen is on ours.
@@ -420,6 +431,7 @@ class CourseRunner:
             release_at=release_at,
             resume_at=self.closure.resume_at,
             next_probe=self.closure.next_probe,
+            holding_for=self.interlude.holding_for,
             activity=self.interlude.activity,
             session_checked_at=self.session.checked_at,
             session_renewing=self.session.renewing,

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from ruccourse import cli as cli_module
 from ruccourse.cli import app
-from ruccourse.commands import parse_until
+from ruccourse.commands import check_order, parse_from, parse_until
 from ruccourse.paths import CoursePaths
 from typer.testing import CliRunner
 
@@ -144,6 +144,33 @@ def test_until_refuses_a_date_already_past() -> None:
 def test_until_rejects_nonsense() -> None:
     with pytest.raises(Exception, match="HH:MM"):
         parse_until("half past nine")
+
+
+def test_from_reads_like_until_and_must_come_first() -> None:
+    """A Start time is on the same clock and in the same forms as a Stop
+    time; one after the other is a night of nothing."""
+    assert parse_from("2027-01-02 08:30") == datetime(2027, 1, 2, 8, 30)
+    with pytest.raises(Exception, match=r"--from .* already past"):
+        parse_from("2020-01-01 06:00")
+    check_order(datetime(2027, 1, 2, 8, 30), datetime(2027, 1, 2, 12, 0))
+    with pytest.raises(Exception, match="not before"):
+        check_order(datetime(2027, 1, 2, 12, 0), datetime(2027, 1, 2, 8, 30))
+
+
+def test_run_refuses_burst_together_with_from(tmp_path: Path) -> None:
+    result = CliRunner().invoke(
+        app,
+        [
+            "run",
+            "--simulate",
+            "--burst",
+            "--from",
+            "2027-01-02 08:30",
+            *_with_courses(tmp_path),
+        ],
+    )
+    assert result.exit_code != 0
+    assert "Pick one" in result.output
 
 
 def test_an_actionable_failure_exits_cleanly_rather_than_raising(

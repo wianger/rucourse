@@ -164,7 +164,12 @@ uv run ruccourse run --simulate --until 23:59   # 到指定时间为止
 
 ```bash
 uv run ruccourse run --yes --until 08:00
+uv run ruccourse run --yes --from 09:00 --until 12:00   # 九点开放选课
 ```
+
+`--from` 让运行先等着，直到第一轮可以瞄准该时刻之后的第一个五分钟整点——发送窗口仍照常提前打开，
+所以 `--from 09:00` 的第一批请求在 08:59:45 发出。起飞前检查在启动时就做，会话失效在早饭时就能发现，
+不用等到九点；状态栏会倒计时到开始。两个参数都接受 `HH:MM`（今天或明天最近的那个）或 `YYYY-MM-DD HH:MM`，按本机时钟。
 
 ## 配置
 

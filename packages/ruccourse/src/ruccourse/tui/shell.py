@@ -24,7 +24,7 @@ from ruclogin import (
 from .. import theme
 from ..clock import Clock, ServerClock, SystemClock
 from ..collector import collect_courses_async
-from ..commands import parse_until
+from ..commands import check_order, parse_from, parse_until
 from ..courses import load_courses, move_course, remove_course
 from ..paths import CoursePaths
 from ..preflight import PreFlight, PreFlightReport
@@ -188,9 +188,14 @@ class Shell:
                     for c in load_courses(self.paths)
                 ]
             case (("run" | "simulate"), _):
-                flags = {"--until": "HH:MM", "--burst": "", "--yes": ""}
+                flags = {
+                    "--from": "HH:MM",
+                    "--until": "HH:MM",
+                    "--burst": "",
+                    "--yes": "",
+                }
                 if name == "simulate":
-                    flags = {"--until": "HH:MM"}
+                    flags = {"--from": "HH:MM", "--until": "HH:MM"}
                 choices = [Choice(f, f, h) for f, h in flags.items() if f not in given]
             case _:
                 choices = []
@@ -336,19 +341,27 @@ class Shell:
         self.out.say(courses_table(rows))
         self.out.say(REORDER_NOTE)
 
-    @command("simulate [--until HH:MM]", "Rehearse a night in seconds")
+    @command("simulate [--from HH:MM] [--until HH:MM]", "Rehearse a night in seconds")
     async def simulate(self, args: list[str]) -> None:
         settings = load_settings(self.paths)
-        rehearsal = Rehearsal.plan(self.paths, settings, until=_until(args))
+        until, start = _until(args), _from(args)
+        check_order(start, until)
+        rehearsal = Rehearsal.plan(self.paths, settings, until=until, start=start)
         self._say(rehearsal.describe, style=theme.STYLE_DIM)
         dashboard, line = self._screen(rehearsal.clock)
         self.on_status("rehearsing")
         await rehearsal.run(settings, dashboard=dashboard, voice=LineVoice(line))
 
-    @command("run [--burst] [--until HH:MM] [--yes]", "Sign in, capture, run")
+    @command(
+        "run [--burst] [--from HH:MM] [--until HH:MM] [--yes]", "Sign in, capture, run"
+    )
     async def run(self, args: list[str]) -> None:
         """The whole evening from one word: whatever is missing is done first."""
-        until = _until(args)
+        until, start = _until(args), _from(args)
+        check_order(start, until)
+        if "--burst" in args and start is not None:
+            msg = "--burst sends at startup; --from says not to. Pick one."
+            raise ValueError(msg)
         state = await self.session_state()
         # Not on UNREACHABLE: the session was never given a chance to prove
         # itself, and a browser opened on a network that is down is a second
@@ -382,6 +395,7 @@ class Shell:
                 paths=self.paths,
                 dashboard=dashboard,
                 stop_time=until,
+                start_time=start,
                 voice=LineVoice(line),
             )
             await runner.run(burst="--burst" in args)
@@ -464,13 +478,21 @@ class Shell:
 
 
 def _until(args: list[str]) -> datetime | None:
-    if "--until" not in args:
+    return parse_until(_flag_value(args, "--until"))
+
+
+def _from(args: list[str]) -> datetime | None:
+    return parse_from(_flag_value(args, "--from"))
+
+
+def _flag_value(args: list[str], flag: str) -> str | None:
+    if flag not in args:
         return None
-    index = args.index("--until")
+    index = args.index(flag)
     if index + 1 >= len(args):
-        msg = "--until needs a time: HH:MM or YYYY-MM-DD HH:MM"
+        msg = f"{flag} needs a time: HH:MM or YYYY-MM-DD HH:MM"
         raise ValueError(msg)
-    return parse_until(args[index + 1])
+    return args[index + 1]
 
 
 def _number(word: str) -> int:

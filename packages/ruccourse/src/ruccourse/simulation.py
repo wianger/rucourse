@@ -391,6 +391,7 @@ async def run_simulation(
     for_seconds: float,
     headers: Mapping[str, str] | None = None,
     session: SimulatedSession | None = None,
+    start_time: datetime | None = None,
     burst: bool = False,
     handshake_seconds: float = 2.4,
     dashboard: RunDashboard | None = None,
@@ -444,6 +445,7 @@ async def run_simulation(
         session=cast(Any, session),
         client_factory=client_factory,
         stop_time=started_at + timedelta(seconds=for_seconds),
+        start_time=start_time,
         dashboard=dashboard,
         rehearsal=True,
         voice=voice,
@@ -481,6 +483,7 @@ class Rehearsal:
     headers: Mapping[str, str] | None
     clock: FakeClock
     for_seconds: float
+    start_time: datetime | None = None
 
     @classmethod
     def plan(
@@ -489,6 +492,7 @@ class Rehearsal:
         settings: CourseSettings,
         *,
         until: datetime | None,
+        start: datetime | None = None,
         rounds: int = 3,
     ) -> Rehearsal:
         """The real course list when one has been captured, a demonstration
@@ -496,10 +500,12 @@ class Rehearsal:
         to have worked yet."""
         captured = load_courses(paths)
         clock = FakeClock(datetime.now().replace(microsecond=0))
+        # A Start time is a hold before the night; the rounds come after it.
+        hold = (start - clock.now()).total_seconds() if start is not None else 0.0
         for_seconds = (
             (until - clock.now()).total_seconds()
             if until is not None
-            else rounds * settings.round_interval_minutes * 60
+            else hold + rounds * settings.round_interval_minutes * 60
         )
         return cls(
             courses=captured or demo_courses(),
@@ -509,6 +515,7 @@ class Rehearsal:
             headers=load_headers(paths) if paths.headers_file.exists() else None,
             clock=clock,
             for_seconds=for_seconds,
+            start_time=start,
         )
 
     @property
@@ -537,6 +544,7 @@ class Rehearsal:
                 system=plausible_system(self.clock, self.courses, settings=settings),
                 for_seconds=self.for_seconds,
                 headers=self.headers,
+                start_time=self.start_time,
                 dashboard=dashboard,
                 voice=voice,
             )

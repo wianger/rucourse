@@ -83,6 +83,8 @@ def window_title(view: RunView) -> str:
         parts.append(f"closed until {view.resume_at:%H:%M}")
     elif label == "FINISHED":
         parts.append("finished")
+    elif view.holding_for is not None:
+        parts.append(f"holding for {view.holding_for:%H:%M}")
     elif view.release_at is not None:
         left = (view.release_at - view.now).total_seconds()
         parts.append(f"release in {format_countdown(max(left, 0))}")
@@ -240,6 +242,10 @@ def status_line(view: RunView, *, tick: int = 0) -> Text:
         return text
     if label == "BURST":
         text.append(" sending at startup, aimed at nothing")
+    elif view.holding_for is not None:
+        left = (view.holding_for - view.now).total_seconds()
+        text.append(f" holding for {view.holding_for:%H:%M}, first round in ")
+        text.append(format_countdown(max(left, 0)), style=theme.STYLE_NUMBER)
     elif view.release_at is not None:
         left = (view.release_at - view.now).total_seconds()
         if left >= 0:

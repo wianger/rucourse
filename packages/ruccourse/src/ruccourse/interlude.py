@@ -51,6 +51,9 @@ class Interlude:
         self.session = session
         self.idle_until: datetime | None = None
         """Local wall-clock time the next round opens, while waiting for it."""
+        self.holding_for: datetime | None = None
+        """The Start time, while the run is holding for it: no Round is aimed
+        before this Local-clock instant."""
         self.activity: str | None = None
         """Which of the Interlude's two jobs is running, while one is. The
         answer to "is it stuck?", which is what a watcher asks of a wait."""
@@ -58,6 +61,48 @@ class Interlude:
     @property
     def waiting(self) -> bool:
         return self.idle_until is not None
+
+    @property
+    def holding(self) -> bool:
+        return self.holding_for is not None
+
+    async def hold(
+        self,
+        start_time: datetime,
+        *,
+        stop_time: datetime | None = None,
+    ) -> None:
+        """One long Interlude before the first Window: sit out `--from`.
+
+        The hold ends a lead and a warm-up before the Start time, so that the
+        ordinary wait can open the pool and the Window for the first mark at
+        or after it, the way it does for every other Round. No session check
+        here: a Session does not outlive a long hold, and the Round will find
+        that out for itself (ADR-0005).
+        """
+        release = start_time - timedelta(
+            seconds=self.settings.round_lead_seconds
+            + self.settings.connection_warmup_seconds
+        )
+        wait_seconds = self._capped(
+            (release - self.clock.now()).total_seconds(), stop_time
+        )
+        if wait_seconds <= 0:
+            return
+        LOGGER.info(
+            "Holding for %.0fs: the first round is aimed at %s",
+            wait_seconds,
+            start_time.strftime("%Y-%m-%d %H:%M"),
+        )
+        self.holding_for = start_time
+        try:
+            # On the Local clock, unlike a Window wait: a Start time is the
+            # user's morning, not the academic system's.
+            deadline = self.clock.now() + timedelta(seconds=wait_seconds)
+            while (remaining := (deadline - self.clock.now()).total_seconds()) > 0:
+                await self.clock.sleep(remaining)
+        finally:
+            self.holding_for = None
 
     async def wait(
         self,

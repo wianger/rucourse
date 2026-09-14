@@ -233,3 +233,38 @@ async def test_a_wait_too_short_for_a_warm_up_does_not_start_one() -> None:
 
     assert client.warmed_at == []
     assert 3 <= clock.elapsed <= 4
+
+
+async def test_a_hold_ends_a_lead_and_a_warm_up_before_the_start_time() -> None:
+    """`--from 09:00` aims the first Round at the 09:00 mark, so the ordinary
+    wait must still have room to warm the pool and open the Window for it."""
+    interlude, clock, _client, session = _interlude(
+        start=BETWEEN_ROUNDS,
+        round_lead_seconds=15,
+        connection_warmup_seconds=8.0,
+    )
+    start_time = BETWEEN_ROUNDS + timedelta(hours=2)
+
+    assert interlude.holding is False
+    await clock.run(interlude.hold(start_time))
+
+    assert clock.now() == start_time - timedelta(seconds=23)
+    assert interlude.holding is False
+    assert session.checked_at == []
+
+
+async def test_a_hold_never_outlasts_the_stop_time() -> None:
+    interlude, clock, _client, _session = _interlude(start=BETWEEN_ROUNDS)
+    stop_time = BETWEEN_ROUNDS + timedelta(minutes=10)
+
+    await clock.run(
+        interlude.hold(BETWEEN_ROUNDS + timedelta(hours=5), stop_time=stop_time)
+    )
+
+    assert clock.now() == stop_time
+
+
+async def test_a_start_time_already_here_holds_nothing() -> None:
+    interlude, clock, _client, _session = _interlude(start=BETWEEN_ROUNDS)
+    await clock.run(interlude.hold(BETWEEN_ROUNDS - timedelta(minutes=1)))
+    assert clock.now() == BETWEEN_ROUNDS

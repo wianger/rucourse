@@ -102,6 +102,17 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Added
 
+- **`run --from HH:MM`: a Start time, to match `--until`.** The night that
+  matters most is selection opening, and the only ways to be there were to
+  sit at the keyboard until 08:59 or to start early and spend requests on a
+  closed system. The run now holds -- one long Interlude, on the Local
+  clock -- and aims its first Round at the first mark at or after the Start
+  time, warming the pool and opening the Window the usual lead before it.
+  The pre-flight still runs at startup, so a dead session is found before
+  the hold rather than after it. `--from` after `--until` is refused, as is
+  `--burst` alongside it. The app takes the same flag on `run` and
+  `simulate`.
+
 - **A Chinese README.** The audience is RUC students, and the ancestor's
   most-read paragraph was its warning that the registrar has penalised users
   of scripts like this. `README.zh-CN.md` sits beside `README.md`, each

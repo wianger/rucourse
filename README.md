@@ -249,7 +249,15 @@ courses nearer the top.
 
 ```bash
 uv run ruccourse run --yes --until 08:00
+uv run ruccourse run --yes --from 09:00 --until 12:00   # selection opens at nine
 ```
+
+`--from` holds the run until the first round can be aimed at the first
+five-minute mark at or after that time — the window still opens its usual lead
+before the mark, so `--from 09:00` sends its first requests at 08:59:45. The
+pre-flight runs at once, so a dead session is found at breakfast rather than at
+nine; the status bar counts down to the start. Both flags take `HH:MM` (the
+coming one, today or tomorrow) or `YYYY-MM-DD HH:MM`, on this machine's clock.
 
 ## Configuration
 

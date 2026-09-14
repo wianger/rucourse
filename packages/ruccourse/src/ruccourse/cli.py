@@ -14,7 +14,9 @@ from .clock import ServerClock
 from .collector import collect_courses_async
 from .commands import (
     EXPECTED_FAILURES,
+    check_order,
     console,
+    parse_from,
     parse_until,
     rehearse,
     run_async,
@@ -139,6 +141,14 @@ def run(
             help="Stop at this time (HH:MM or YYYY-MM-DD HH:MM) instead of running on.",
         ),
     ] = None,
+    start: Annotated[
+        str | None,
+        typer.Option(
+            "--from",
+            help="Aim the first round at the first mark at or after this time "
+            "(HH:MM or YYYY-MM-DD HH:MM) instead of the next one.",
+        ),
+    ] = None,
     yes: Annotated[
         bool, typer.Option("--yes", "-y", help="Skip the risk confirmation prompt.")
     ] = False,
@@ -167,8 +177,13 @@ def run(
     paths = CoursePaths.create(config_dir)
     settings = load_settings(paths, settings_overrides(requests_per_second))
     configure_logging(paths.log_file, verbose=verbose, debug=debug, console=console)
+    stop_time, start_time = parse_until(until), parse_from(start)
+    check_order(start_time, stop_time)
+    if burst and start_time is not None:
+        msg = "--burst sends at startup; --from says not to. Pick one."
+        raise typer.BadParameter(msg)
     if simulate:
-        run_async(rehearse(paths, settings, stop_time=parse_until(until)))
+        run_async(rehearse(paths, settings, stop_time=stop_time, start_time=start_time))
         return
     # --verbose/--debug mean the user wants the raw log stream, not a table.
     dashboard = RunDashboard(
@@ -182,7 +197,8 @@ def run(
             assume_yes=yes,
             force=force,
             dash=dashboard,
-            stop_time=parse_until(until),
+            stop_time=stop_time,
+            start_time=start_time,
         )
     )
 
