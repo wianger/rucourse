@@ -18,7 +18,7 @@ from rich.console import Console
 from .clock import Clock, SystemClock
 from .paths import CoursePaths
 from .preflight import PreFlight
-from .present import confirm_the_risk, print_report, print_simulation
+from .present import confirm_the_risk, print_report
 from .runner import CourseRunner
 from .settings import CourseSettings
 from .simulation import Rehearsal
@@ -160,5 +160,4 @@ async def rehearse(
     dashboard = RunDashboard(
         console, enabled=console.is_terminal, clock=rehearsal.clock
     )
-    report = await rehearsal.run(settings, dashboard=dashboard)
-    print_simulation(console, report)
+    await rehearsal.run(settings, dashboard=dashboard)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import random
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -13,7 +14,13 @@ from ruclogin import Voice, gen_semester_codes
 
 from .clock import Clock, FakeClock, ServerClock
 from .course import NAME_FIELD, SEMESTER_FIELD, Course
-from .courses import load_courses, load_headers, save_courses, save_headers
+from .courses import (
+    DEFAULT_USER_AGENT,
+    load_courses,
+    load_headers,
+    save_courses,
+    save_headers,
+)
 from .frame import format_countdown
 from .outcome import (
     FULL_ERROR_CODE,
@@ -29,6 +36,8 @@ from .runner import CourseRunner, RunOutcome
 from .session import SessionLostError
 from .settings import CourseSettings
 from .ui import RunDashboard
+
+LOGGER = logging.getLogger("ruccourse")
 
 
 # An arbitrary but fixed wall-clock origin. Simulated runs must not drift with
@@ -395,10 +404,11 @@ async def run_simulation(
     this code has had lived in how those three interact over hours.
     """
     save_courses(paths, courses)
-    # The scratch directory needs the real headers too, or a rehearsal warns
-    # about a headers.json the user does in fact have.
-    if headers is not None:
-        save_headers(paths, headers)
+    # The scratch directory needs a headers.json, or the runner warns about a
+    # missing one: the real headers when the user has them, and otherwise the
+    # default -- nothing is sent, so which User-Agent is moot, and the
+    # pre-flight is where a missing capture is said.
+    save_headers(paths, headers or {"User-Agent": DEFAULT_USER_AGENT})
     session = session or SimulatedSession(clock)
     if system.is_signed_in is None:
         system.is_signed_in = session.alive
@@ -439,7 +449,7 @@ async def run_simulation(
         voice=voice,
     )
     outcome = await clock.run(runner.run(burst=burst))
-    return SimulationReport(
+    report = SimulationReport(
         settings=settings,
         started_at=started_at,
         outcome=outcome,
@@ -450,6 +460,15 @@ async def run_simulation(
         elapsed=clock.monotonic(),
         offset_seconds=system.offset_seconds,
     )
+    # A diagnostic, not a result: the closing panel has the result, and the
+    # last thing on the screen should be it.
+    LOGGER.info(
+        "Rehearsal: %d round(s) warmed, %d session check(s), %d sign-in(s).",
+        max(len(report.warm_ups) - 1, 0),
+        len(report.checks),
+        len(report.reauths),
+    )
+    return report
 
 
 @dataclass(frozen=True, slots=True)
@@ -485,7 +504,9 @@ class Rehearsal:
         return cls(
             courses=captured or demo_courses(),
             captured=bool(captured),
-            headers=load_headers(paths) if captured else None,
+            # Read directly: `load_headers` warns when there is nothing to
+            # load, and a rehearsal is not the place to hear it.
+            headers=load_headers(paths) if paths.headers_file.exists() else None,
             clock=clock,
             for_seconds=for_seconds,
         )

@@ -10,7 +10,6 @@ from rich.text import Text
 from . import theme
 from .paths import CoursePaths
 from .preflight import Finding, PreFlightReport, Severity
-from .simulation import SimulationReport
 from .tuning import Advice, Evidence
 
 
@@ -122,22 +121,6 @@ def courses_table(courses: list[tuple[int, str, str]]) -> Panel:
         "Courses" if mixed or not semesters else f"Courses · {next(iter(semesters))}"
     )
     return theme.frame(table, title)
-
-
-def print_simulation(console: Console, report: SimulationReport) -> None:
-    """What a rehearsal knows that a real run does not: the closing panel has
-    already said the rest, in the same words a real run will use."""
-    console.print(
-        f"[{theme.STYLE_DIM}]{max(len(report.warm_ups) - 1, 0)} round(s) warmed, "
-        f"{len(report.checks)} session check(s)"
-        f"{f', {len(report.reauths)} sign-in(s)' if report.reauths else ''}."
-        f"[/{theme.STYLE_DIM}]"
-    )
-    if report.selected:
-        console.print(
-            f"[{theme.STYLE_DIM}]A seat was released mid-round and taken in the "
-            f"same round -- the simulator's doing, not a promise.[/{theme.STYLE_DIM}]"
-        )
 
 
 def tuning_report(evidence: Evidence, advice: list[Advice]) -> RenderableType:

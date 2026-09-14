@@ -154,10 +154,17 @@ def closing_panel(outcome: RunOutcome) -> RenderableType:
             Text(f"Round record: {outcome.record_file}", style=theme.STYLE_DIM)
         )
     if outcome.rehearsal:
+        # A win here was the simulator releasing a seat on cue; said in the
+        # same breath as the caveat, so that the panel is the whole story.
+        won = (
+            "The seat it won was released by the simulator, not promised. "
+            if outcome.selected
+            else ""
+        )
         lines.append(
             Text(
-                "A rehearsal only. The real academic system is slower, less "
-                "predictable, and counts what you send.",
+                f"A rehearsal only. {won}The real academic system is slower, "
+                "less predictable, and counts what you send.",
                 style=theme.STYLE_WARNING,
             )
         )
