@@ -77,3 +77,9 @@ def test_a_busy_server_is_refused_not_undelivered() -> None:
 def test_every_refusal_the_system_speaks_is_recognised() -> None:
     for code in REJECT_ERROR_CODES:
         assert _classify(code).outcome is Outcome.REFUSED
+
+
+def test_an_unauthorised_code_is_a_lost_session() -> None:
+    """The academic system can say it with HTTP 200 and this in the body."""
+    reply = read_reply("算法", {"errorCode": "security.httpstatu.401.1006"})
+    assert reply.outcome is Outcome.SESSION_LOST
