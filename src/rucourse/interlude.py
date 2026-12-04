@@ -3,15 +3,17 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta
 
+from ruclogin import AUTOMATIC_SIGN_IN_SECONDS
+
 from .client import CourseClient
 from .clock import Clock, ServerClock
-from .session import CHECK_TIMEOUT_SECONDS, MID_RUN_SIGN_IN_SECONDS, SessionKeeper
+from .session import CHECK_TIMEOUT_SECONDS, SessionKeeper
 from .window import OPENS_BEFORE_MARK, RoundWindow
 
 LOGGER = logging.getLogger("rucourse")
 
 # What a check may cost at worst: its own timeout, then a sign-in.
-CHECK_BUDGET = CHECK_TIMEOUT_SECONDS + MID_RUN_SIGN_IN_SECONDS
+CHECK_BUDGET = CHECK_TIMEOUT_SECONDS + AUTOMATIC_SIGN_IN_SECONDS
 
 
 class Interlude:

@@ -13,12 +13,6 @@ LOGGER = logging.getLogger("rucourse")
 DOMAIN = "jw"
 
 CHECK_TIMEOUT_SECONDS = 30.0
-# What `ruclogin` waits for a sign-in before giving up, when it will not say.
-# What a mid-run sign-in may cost. Not `login_timeout_seconds`: that is how
-# long to wait for a *person*, and nobody is there. This is the bound on the
-# automatic attempt -- three submissions and the reads around them -- which is
-# the only kind of sign-in that means anything at three in the morning.
-MID_RUN_SIGN_IN_SECONDS = 60.0
 
 
 class SessionLostError(RuntimeError):
