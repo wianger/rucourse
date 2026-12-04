@@ -6,6 +6,11 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Removed
 
+- **The full-screen app is gone; the command line is the whole tool.**
+  `ruccourse` on its own now prints its help. `textual` is no longer a
+  dependency, and `selected.json`, which only the sidebar read, is no longer
+  written.
+
 - **Dynamic pacing is gone, and the hard limit is no longer a setting.**
   `enabled_dynamic_requests` nudged the Shoulder rate toward the accepted
   rate; it was off by default, never turned on in any recorded run, and the

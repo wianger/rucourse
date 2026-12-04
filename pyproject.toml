@@ -91,7 +91,7 @@ branch = true
 #
 # Raised from 70 once the seams pulled out of the runner -- Round, RunTally,
 # RunReporter, SessionKeeper -- were tested directly and the whole-run path
-# became reachable, and from 80 to 88 once the app was driven headless too,
+# became reachable, and from 80 to 88 as the tests grew,
 # which put the real figure near 91% on Linux, the one platform the suite
 # runs on. The gap is deliberate: room for a change that moves the figure by
 # a point without a ritual edit here.

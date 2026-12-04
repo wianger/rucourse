@@ -1,13 +1,11 @@
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated
 
 import typer
-from rich.console import Console
 from ruclogin.cli import sign_in
 
 from .clock import ServerClock
@@ -69,37 +67,24 @@ def _show_version(value: bool) -> None:
 
 
 app = typer.Typer(
-    help=(
-        "Automated RUC course selection. `ruccourse` alone opens the app; "
-        "every subcommand also works on its own."
-    ),
+    help="Automated RUC course selection.",
     add_completion=False,
-    invoke_without_command=True,
+    no_args_is_help=True,
     context_settings={"help_option_names": ["-h", "--help"]},
 )
 
 
 @app.callback()
 def main(
-    ctx: typer.Context,
-    config_dir: ConfigDir = None,
     _version: Annotated[
         bool,
         typer.Option("--version", callback=_show_version, is_eager=True),
     ] = False,
 ) -> None:
-    """The front door for a person: sign in, capture, run, all in one window."""
-    if ctx.invoked_subcommand is not None:
-        return
-    from .tui import RuccourseApp
-
-    paths = CoursePaths.create(config_dir)
-    # The app has its own log pane; the console handler would draw over it.
-    configure_logging(paths.log_file, console=Console(file=open(os.devnull, "w")))  # noqa: SIM115
-    RuccourseApp(paths).run()
+    pass
 
 
-# Bare `config` and `courses` list, as they do in the app: a person who types
+# Bare `config` and `courses` list: a person who types
 # the noun wants to see the thing, not a usage error.
 config_app = typer.Typer(
     help="Read and change settings. Alone, lists them.",

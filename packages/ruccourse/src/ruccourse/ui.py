@@ -8,10 +8,9 @@ from types import TracebackType
 
 from rich.console import Console, RenderableType
 from rich.live import Live
-from rich.text import Text
 
 from .clock import Clock, SystemClock
-from .frame import render, status_line, window_title
+from .frame import render, window_title
 from .view import RunView
 
 
@@ -35,8 +34,7 @@ class RunDashboard:
         self.console = console
         self.clock: Clock = clock or SystemClock()
         self.enabled = enabled
-        """Drawing at all. The CLI turns it off for --verbose and where there
-        is no terminal to draw on; a subclass that draws elsewhere leaves it."""
+        """Drawing at all: off for --verbose and where there is no terminal."""
         self._live: Live | None = None
         self._frame = 0
 
@@ -91,8 +89,3 @@ class RunDashboard:
 
     def render(self, view: RunView) -> RenderableType:
         return render(view, tick=self._frame, width=self.console.width)
-
-    def status_line(self, view: RunView) -> Text:
-        """For a bar of its own, where the frame may have scrolled away."""
-        self._frame += 1
-        return status_line(view, tick=self._frame)

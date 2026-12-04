@@ -1,5 +1,5 @@
 """The run's frame, closing panel and timeline line: pure renderers of a
-`RunView` or a `RunOutcome`, drawn the same by a terminal and by the app."""
+`RunView` or a `RunOutcome`, drawn for a terminal."""
 
 from __future__ import annotations
 

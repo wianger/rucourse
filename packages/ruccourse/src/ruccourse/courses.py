@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Mapping, Sequence
-from datetime import datetime
 from typing import Any, cast
 
 from .client import filter_headers
@@ -77,39 +76,6 @@ def _check_position(index: int, entries: Sequence[Course]) -> None:
     if not 1 <= index <= len(entries):
         msg = f"No course at position {index}."
         raise ValueError(msg)
-
-
-def remember_selected(paths: CoursePaths, name: str, when: datetime) -> None:
-    """Note a seat won, so the sidebar can say so after the run is long over."""
-    paths.ensure()
-    won = load_selected(paths)
-    won.append({"name": name, "when": when.isoformat(timespec="seconds")})
-    write_atomically(paths.selected_file, json.dumps(won, ensure_ascii=False, indent=2))
-
-
-def load_selected(paths: CoursePaths) -> list[dict[str, str]]:
-    if not paths.selected_file.exists():
-        return []
-    try:
-        data = cast(object, json.loads(paths.selected_file.read_text(encoding="utf-8")))
-    except (OSError, ValueError) as exc:
-        # Read at the moment a seat is won, on the way to announcing it. A
-        # memo that cannot be read is worth a line, never the announcement.
-        LOGGER.warning(
-            "Could not read %s (%s); starting it afresh.", paths.selected_file, exc
-        )
-        return []
-    if not isinstance(data, list):
-        return []
-    entries = [
-        cast(Mapping[str, object], entry)
-        for entry in cast(list[object], data)
-        if isinstance(entry, dict)
-    ]
-    return [
-        {"name": str(entry.get("name", "")), "when": str(entry.get("when", ""))}
-        for entry in entries
-    ]
 
 
 def save_headers(paths: CoursePaths, headers: Mapping[str, str]) -> None:

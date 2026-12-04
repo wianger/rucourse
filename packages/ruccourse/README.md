@@ -32,10 +32,6 @@ ruccourse run              # the real thing
 ruccourse tune             # the morning after: what the records say
 ```
 
-`ruccourse` on its own opens the app: a transcript, a prompt, and a sidebar of
-your courses. Every subcommand works there without the prefix, and `/` opens
-the menu.
-
 ## What it does
 
 - Requests go out in **rounds**, aimed by the academic system's own clock at

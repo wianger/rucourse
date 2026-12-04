@@ -24,13 +24,6 @@ STOPPED = "■"
 
 SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
-# The app's transcript, after Claude Code's: a working line spins through
-# the asterisks, settles to a dot, and keeps its details under an elbow.
-ACCENT = "#d97757"
-THINKING_FRAMES = "·✢✳✶✻✽"
-ACTION = "⏺"
-RESULT = "⎿"
-
 STYLE_OK = "bold green"
 STYLE_BLOCKED = "bold red"
 STYLE_WARNING = "yellow"

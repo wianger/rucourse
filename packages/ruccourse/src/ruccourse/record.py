@@ -7,11 +7,11 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from statistics import quantiles
-from typing import IO, Any, cast
+from typing import IO, Any
 
 from .clock import Clock, ServerClock, SystemClock
 from .course import Course
-from .outcome import Outcome, Reply, describe_replies
+from .outcome import Outcome, Reply
 
 LOGGER = logging.getLogger("ruccourse")
 
@@ -213,61 +213,6 @@ class RunRecord:
             # line; stopping a night over it is not.
             LOGGER.warning("Could not write the round record (%s); continuing.", exc)
             self.path = None
-
-
-@dataclass(frozen=True, slots=True)
-class LastRun:
-    """A finished run, read back from its Round record: the morning glance."""
-
-    started: datetime
-    rounds: int
-    sent: int
-    outcomes: Counter[str]
-    won: list[str]
-
-    def describe(self) -> str:
-        won = ", ".join(self.won) if self.won else "nothing won"
-        return (
-            f"Last run {self.started:%Y-%m-%d %H:%M}: {self.rounds} round"
-            f"{'s' if self.rounds != 1 else ''}, {self.sent} sent — "
-            f"{describe_replies(self.outcomes)} · {won}"
-        )
-
-
-def last_run(runs_dir: Path) -> LastRun | None:
-    """The newest Round record with at least one Round in it."""
-    for path in sorted(runs_dir.glob("*.jsonl"), reverse=True):
-        summary = _read_record(path)
-        if summary is not None:
-            return summary
-    return None
-
-
-def _read_record(path: Path) -> LastRun | None:
-    rounds = sent = 0
-    outcomes: Counter[str] = Counter()
-    won: list[str] = []
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-        started = datetime.strptime(path.stem, "%Y-%m-%dT%H-%M-%S")
-    except (OSError, ValueError):
-        return None
-    for line in lines:
-        try:
-            entry = cast(dict[str, Any], json.loads(line))
-        except ValueError:
-            continue
-        if entry.get("kind") == "round":
-            rounds += 1
-            sent += int(entry.get("sent", 0))
-            outcomes.update(cast(dict[str, int], entry.get("outcomes", {})))
-        elif entry.get("kind") == "reply" and entry.get("outcome") == "selected":
-            course = str(entry.get("course", ""))
-            if course and course not in won:
-                won.append(course)
-    if rounds == 0:
-        return None
-    return LastRun(started, rounds, sent, outcomes, won)
 
 
 def _iso(moment: datetime | None) -> str | None:

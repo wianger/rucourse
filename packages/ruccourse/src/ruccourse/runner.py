@@ -9,13 +9,13 @@ from pathlib import Path
 from typing import Protocol
 
 from rich.console import Console
-from ruclogin import LoginSession, Voice
+from ruclogin import LoginSession
 
 from .client import CourseClient
 from .clock import Clock, ServerClock, SystemClock
 from .closure import Closure
 from .course import Course, renumber, validate_courses, warn_if_not_current
-from .courses import load_courses, load_headers, remember_selected, save_courses
+from .courses import load_courses, load_headers, save_courses
 from .interlude import Interlude
 from .ledger import Ledger
 from .notify import Notifier
@@ -161,7 +161,6 @@ class CourseRunner:
         client_factory: ClientFactory | None = None,
         rehearsal: bool = False,
         record_path: Path | None = None,
-        voice: Voice | None = None,
     ) -> CourseRunner:
         """Wire up a runner the ordinary way, for the CLI.
 
@@ -188,9 +187,7 @@ class CourseRunner:
         limiter = RateLimiter(settings.requests_per_second, clock)
         # One Console for everything on screen: a second one would draw its own
         # live region on top of the dashboard.
-        login_session = LoginSession(
-            paths=paths.login_paths, console=dashboard.console, voice=voice
-        )
+        login_session = LoginSession(paths=paths.login_paths, console=dashboard.console)
         window = RoundWindow(settings, server_clock, clock)
         keeper = session or SessionKeeper(
             login_session=login_session,
@@ -498,7 +495,6 @@ class CourseRunner:
         or a full course may well be worth asking about tomorrow."""
         kept = [c for c in load_courses(self.paths) if c.payload != won.payload]
         save_courses(self.paths, renumber(kept))
-        remember_selected(self.paths, won.name, self.clock.now())
 
     @staticmethod
     def _remove(course: Course, courses: list[Course]) -> bool:

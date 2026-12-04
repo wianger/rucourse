@@ -102,19 +102,3 @@ def test_saving_leaves_no_scratch_file_behind(tmp_path: Path) -> None:
     save_courses(paths, [_course("算法"), _course("编译", position=1)])
     assert [course.name for course in load_courses(paths)] == ["算法", "编译"]
     assert sorted(p.name for p in paths.data_dir.iterdir()) == ["courses.json"]
-
-
-def test_a_corrupt_selected_memo_is_a_warning_not_a_lost_win(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    """Read on the way to announcing a seat won; it must never get in the way."""
-    from datetime import datetime
-
-    from ruccourse.courses import load_selected, remember_selected
-
-    paths = _paths(tmp_path)
-    paths.selected_file.write_text("not json", encoding="utf-8")
-    assert load_selected(paths) == []
-    remember_selected(paths, "算法", datetime(2026, 9, 13, 3, 0))
-    assert [entry["name"] for entry in load_selected(paths)] == ["算法"]
-    assert "starting it afresh" in caplog.text

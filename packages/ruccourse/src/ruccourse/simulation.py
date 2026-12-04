@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, cast
 
-from ruclogin import Voice, gen_semester_codes
+from ruclogin import gen_semester_codes
 
 from .clock import Clock, FakeClock, ServerClock
 from .course import NAME_FIELD, SEMESTER_FIELD, Course
@@ -396,7 +396,6 @@ async def run_simulation(
     burst: bool = False,
     handshake_seconds: float = 2.4,
     dashboard: RunDashboard | None = None,
-    voice: Voice | None = None,
 ) -> SimulationReport:
     """Run the real runner, for real rounds, against a fake university.
 
@@ -450,7 +449,6 @@ async def run_simulation(
         record_path=record_path,
         dashboard=dashboard,
         rehearsal=True,
-        voice=voice,
     )
     outcome = await clock.run(runner.run(burst=burst))
     report = SimulationReport(
@@ -537,7 +535,6 @@ class Rehearsal:
         settings: CourseSettings,
         *,
         dashboard: RunDashboard,
-        voice: Voice | None = None,
     ) -> SimulationReport:
         """Against a throwaway state directory: the real `courses.json` is
         never written to by a rehearsal. The Round record is the exception,
@@ -554,7 +551,6 @@ class Rehearsal:
                 start_time=self.start_time,
                 record_path=self.record_path,
                 dashboard=dashboard,
-                voice=voice,
             )
 
 

@@ -199,35 +199,3 @@ async def test_a_rehearsal_writes_the_same_record_a_night_would(
     )
     assert len(report.wins) == 1
     assert report.wins[0].startswith("Won wanted at ")
-
-
-def test_the_last_run_is_read_back_from_its_record(tmp_path: Path) -> None:
-    from ruccourse.record import last_run
-
-    runs = tmp_path / "runs"
-    runs.mkdir()
-    lines = [
-        {"kind": "round", "index": 1, "sent": 100, "outcomes": {"no seats": 98}},
-        {"kind": "reply", "round": 2, "course": "算法", "outcome": "selected"},
-        {
-            "kind": "round",
-            "index": 2,
-            "sent": 90,
-            "outcomes": {"no seats": 80, "selected": 1},
-        },
-    ]
-    (runs / "2026-09-11T23-40-00.jsonl").write_text(
-        "".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines),
-        encoding="utf-8",
-    )
-    # Opened, but no Round in it: not evidence of anything.
-    (runs / "2026-09-12T01-00-00.jsonl").write_text("", encoding="utf-8")
-
-    last = last_run(runs)
-    assert last is not None
-    assert last.rounds == 2
-    assert last.sent == 190
-    assert last.won == ["算法"]
-    assert last.describe().startswith("Last run 2026-09-11 23:40: 2 rounds, 190 sent")
-    assert last.describe().endswith("178 no seats, 1 selected · 算法")
-    assert last_run(tmp_path / "nowhere") is None

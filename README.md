@@ -61,45 +61,6 @@ uv run ruccourse run
 uv run ruccourse tune             # the morning after: what the records say
 ```
 
-`uv run ruccourse` on its own opens the app. The subcommands below stay for
-scripting; the app is the front door for a person.
-
-## The app
-
-One screen, the way Claude Code works: a transcript, a prompt under it, and a
-sidebar of your courses -- `◌` before one still wanted, `✔` before one whose
-seat is won.
-
-```
-> run
-No working session, so first:
-? Student number
-> 2023000000
-? Password
-> ••••••••
-⏺ Signed in — …
-⏺ Pre-flight passed
-? I understand the risk. Continue? (Y/n)
->
-```
-
-- **`run`** does the whole evening: signs in if there is no working session,
-  opens the browser to capture courses if there are none, then runs. The
-  live frame stays at the bottom of the transcript; a status bar above the
-  prompt says the Phase and when the next release is.
-- **Every command below** works here without `uv run ruccourse` in front:
-  `doctor`, `login`, `collect`, `simulate`, `run --until 08:00`,
-  `courses move 2 1`, `config requests_per_second 3`, `tune`.
-- **`/`** opens the menu; keep typing to filter, Tab or Enter to complete a
-  command and then its arguments (`/config ` lists the settings with their
-  values, `/courses remove ` the courses by position).
-- **↑ ↓** recall earlier lines, across restarts. **Esc** stops what is running,
-  **ctrl+u** clears the line, **ctrl+l** the transcript, **ctrl+c** leaves.
-- Reading commands (`courses`, `config`, `doctor`, `tune`, `help`) work while a
-  run is on; a second run, or a browser, waits for it to stop.
-- The app draws in your terminal's own colours, so a transparent or themed
-  terminal shows through.
-
 ## Commands
 
 ```bash

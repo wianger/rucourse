@@ -76,7 +76,7 @@ def _browser_state() -> str | None:
     """What is missing for a browser to open, or None when nothing is.
 
     Read from the files, not by starting Playwright: its sync API refuses to
-    run inside an event loop, and the app's pre-flight is inside one.
+    run inside an event loop, and a run's pre-flight is inside one.
     """
     if find_spec("playwright") is None:
         return "playwright is not installed; a mid-run re-login would fail"

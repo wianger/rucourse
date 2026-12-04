@@ -46,12 +46,6 @@ class CoursePaths:
         return self.data_dir / "courses.json"
 
     @property
-    def selected_file(self) -> Path:
-        """The seats won, by course name and when: what a won course leaves
-        behind when it leaves the course list."""
-        return self.data_dir / "selected.json"
-
-    @property
     def headers_file(self) -> Path:
         return self.data_dir / "headers.json"
 
