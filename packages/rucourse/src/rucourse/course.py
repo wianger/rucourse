@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from ruclogin import code2semester, gen_semester_codes
+from ruclogin import code2semester, selectable_codes
 
 LOGGER = logging.getLogger("rucourse")
 
@@ -49,7 +49,7 @@ class Course:
         """
         try:
             return code2semester(self.semester_code)
-        except (IndexError, ValueError):
+        except (IndexError, KeyError):
             LOGGER.warning("Course payload has no usable semester code (jczy013id).")
             return self.semester_code or "<unknown>"
 
@@ -94,10 +94,10 @@ def validate_courses(courses: Sequence[Course]) -> None:
 
 
 def warn_if_not_current(courses: Sequence[Course]) -> None:
-    """A course list for last year passes every other check and wins nothing."""
-    current = gen_semester_codes().split(",")
+    """A list for another semester passes every other check and wins nothing."""
+    current = selectable_codes()
     for code in {course.semester_code for course in courses}:
         if code not in current:
             LOGGER.warning(
-                "Course list is for %s, which is not a current semester code.", code
+                "Course list is for %s, which is not being selected now.", code
             )

@@ -84,6 +84,9 @@ Notable changes to `rucourse` and `ruclogin`. Both packages share a version.
 
 ### Fixed
 
+- **The pre-flight refuses a list for another semester.** It accepted anything
+  from the last three years. Semester 1 is also labelled autumn now, not spring.
+
 - **One sign-in after a Closure, not two.** The second one ran across the first
   Peak of the morning.
 

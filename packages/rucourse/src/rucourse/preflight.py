@@ -14,7 +14,7 @@ from ruclogin import (
     LoginSession,
     SessionState,
     check_cookies_detailed,
-    gen_semester_codes,
+    selectable_codes,
 )
 
 from .course import NAME_FIELD, SEMESTER_FIELD, Course
@@ -222,11 +222,11 @@ class PreFlight:
                 remedy="rucourse collect",
             )
         )
-        # Fatal, not advisory. A list for last year passes every other check --
+        # Fatal, not advisory. A list for another semester passes every other check --
         # the session is good, the payloads are complete -- and is then refused
         # every request until morning. `--force` covers the other direction,
         # where the calendar is wrong about the term rather than the user.
-        current = gen_semester_codes().split(",")
+        current = selectable_codes()
         stale = [code for code in codes if code not in current]
         findings.append(
             Finding(
@@ -234,7 +234,7 @@ class PreFlight:
                 ok=not stale,
                 severity=Severity.FATAL,
                 detail=(
-                    f"{', '.join(stale)} is not a current semester code"
+                    f"{', '.join(stale)} is not being selected now"
                     if stale
                     else "the list is for a semester now being selected"
                 ),

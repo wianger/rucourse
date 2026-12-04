@@ -3,7 +3,7 @@ import stat
 import sys
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager, nullcontext
-from datetime import datetime
+from datetime import date, datetime
 from io import StringIO
 from pathlib import Path
 from typing import Any, cast
@@ -12,7 +12,7 @@ import httpx
 import pytest
 from playwright.async_api import Error as PlaywrightError
 from rich.console import Console
-from ruclogin import code2semester, gen_semester_codes, semester2code
+from ruclogin import code2semester, gen_semester_codes, selectable_codes
 from ruclogin.auth import (
     LoginSession,
     SessionState,
@@ -26,8 +26,25 @@ from ruclogin.settings import LoginSettings, write_settings
 
 
 def test_semester_conversion() -> None:
-    assert semester2code("2023-2024学年春季学期") == "2023-2024-1"
-    assert code2semester("2023-2024-2") == "2023-2024学年夏季学期"
+    assert code2semester("2026-2027-1") == "2026-2027学年秋季学期"
+    assert code2semester("2026-2027-2") == "2026-2027学年春季学期"
+
+
+@pytest.mark.parametrize(
+    ("today", "selectable", "over"),
+    [
+        (date(2026, 9, 12), "2026-2027-1", "2025-2026-1"),
+        (date(2026, 12, 5), "2026-2027-2", "2026-2027-1"),
+        (date(2027, 2, 20), "2026-2027-2", "2026-2027-1"),
+        (date(2027, 6, 10), "2027-2028-1", "2026-2027-2"),
+    ],
+)
+def test_only_the_semester_being_selected_is_current(
+    today: date, selectable: str, over: str
+) -> None:
+    codes = selectable_codes(today)
+    assert selectable in codes
+    assert over not in codes
 
 
 def test_semester_codes_reach_the_coming_academic_year() -> None:
