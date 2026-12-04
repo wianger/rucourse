@@ -77,9 +77,12 @@ def _gather(runs_dir: Path) -> Evidence:
                 if latency and "p50" in latency:
                     evidence.latencies_p50.append(float(latency["p50"]))
                 evidence.offsets.append(float(entry.get("offset", 0.0)))
-            elif kind == "reply" and entry.get("outcome") in SIGHTINGS:
-                if entry.get("seconds_in") is not None:
-                    evidence.sightings.append(float(entry["seconds_in"]))
+            elif (
+                kind == "reply"
+                and entry.get("outcome") in SIGHTINGS
+                and entry.get("seconds_in") is not None
+            ):
+                evidence.sightings.append(float(entry["seconds_in"]))
         if seen_a_round:
             evidence.runs += 1
     return evidence

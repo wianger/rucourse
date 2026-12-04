@@ -22,6 +22,9 @@ Notable changes to `rucourse` and `ruclogin`. Both packages share a version.
 
 ### Changed
 
+- **Dependencies are upgraded**; `pillow`, `cryptography` and `certifi` had known
+  vulnerabilities. Run `uv run playwright install chromium` again afterwards.
+
 - **`ruccourse` is now `rucourse`**, like the repository: the command, the
   package, the per-user directories and the `RUCOURSE_*` variables. Entries
   below this one use the old name.
