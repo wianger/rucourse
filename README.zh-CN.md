@@ -9,7 +9,7 @@
 
 这是一个 `uv` 工作区，包含两个包。它是对
 [panjd123/RUC-CourseSelectionTool](https://github.com/panjd123/RUC-CourseSelectionTool)
-的重写，维护于 [github.com/wianger/rucource](https://github.com/wianger/rucource)。
+的重写，维护于 [github.com/wianger/rucourse](https://github.com/wianger/rucourse)。
 
 - **`ruclogin`** —— 用 Playwright 打开真实的统一登录页面，保存登录后的会话。
 - **`ruccourse`** —— 用保存的会话，通过异步 HTTP 重放抓取到的选课请求。
@@ -42,8 +42,8 @@ uv --version
 ## 快速开始
 
 ```bash
-git clone https://github.com/wianger/rucource.git
-cd rucource
+git clone https://github.com/wianger/rucourse.git
+cd rucourse
 
 uv sync --all-packages
 uv run playwright install chromium

@@ -8,7 +8,7 @@
 
 A `uv` workspace with two packages. This is a rewrite of
 [panjd123/RUC-CourseSelectionTool](https://github.com/panjd123/RUC-CourseSelectionTool),
-maintained at [github.com/wianger/rucource](https://github.com/wianger/rucource).
+maintained at [github.com/wianger/rucourse](https://github.com/wianger/rucourse).
 
 It contains two packages:
 
@@ -49,8 +49,8 @@ have one.
 ## Quick start
 
 ```bash
-git clone https://github.com/wianger/rucource.git
-cd rucource
+git clone https://github.com/wianger/rucourse.git
+cd rucourse
 
 uv sync --all-packages
 uv run playwright install chromium

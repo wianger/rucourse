@@ -55,4 +55,4 @@ the menu.
 
 The full account — every command, every setting, how rounds and the peak are
 timed, what the pre-flight checks — is in the
-[workspace README](https://github.com/wianger/rucource#readme).
+[workspace README](https://github.com/wianger/rucourse#readme).

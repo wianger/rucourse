@@ -4,7 +4,7 @@
 
 ### Issue tracker
 
-GitHub Issues on `wianger/rucource` via the `gh` CLI — always with an explicit `--repo`, because `origin` here is the upstream project. See `docs/agents/issue-tracker.md`.
+GitHub Issues on `wianger/rucourse` via the `gh` CLI — always with an explicit `--repo`, because `origin` here is the upstream project. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
