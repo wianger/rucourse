@@ -6,16 +6,12 @@
 > course selection tools. If you do not understand what this script does or cannot
 > assess the risk yourself, do not use it. You assume all risk.
 
-A `uv` workspace with two packages. This is a rewrite of
+A rewrite of
 [panjd123/RUC-CourseSelectionTool](https://github.com/panjd123/RUC-CourseSelectionTool),
-maintained at [github.com/wianger/rucourse](https://github.com/wianger/rucourse).
-
-It contains two packages:
-
-- **`ruclogin`** — opens the real single sign-on page with Playwright and saves the
-  authenticated session.
-- **`rucourse`** — replays the captured selection request over async HTTP using
-  that saved session.
+maintained at [github.com/wianger/rucourse](https://github.com/wianger/rucourse). It
+replays the captured selection request, using the session that
+[`ruclogin`](https://github.com/wianger/ruclogin) signs in and keeps. Both
+repositories are private; `gh auth setup-git` lets `uv` read the second.
 
 ## Install uv
 
@@ -52,7 +48,7 @@ have one.
 git clone https://github.com/wianger/rucourse.git
 cd rucourse
 
-uv sync --all-packages
+uv sync
 uv run playwright install chromium
 
 uv run rucourse setup            # sign in, click each course you want, check the setup
@@ -97,8 +93,7 @@ has to. The first time, it asks for your student number
 and password, because it has nothing to submit without them — press Enter at
 either prompt to skip and sign in at the browser instead.
 
-The password goes to your system keyring. It is only written to the config file
-if you pass `--allow-plaintext-password`.
+The student number and password are kept in a config file only you can read.
 
 `ruclogin credentials` changes them later, or sets them without signing in.
 Both commands want a real terminal so the password is typed rather than passed
@@ -140,10 +135,9 @@ non-zero rather than opening a browser. They distinguish "the server said no" fr
 ### Rounds
 
 Seats are released on every five-minute mark of the academic system's clock, so
-requests go out only in the six seconds around it -- from two seconds before --
-at no more than ten a second, shared equally between the courses. Between rounds
-nothing is sent but one session check and, just before the next round, a few
-connections being opened.
+requests go out only in the ten seconds around it -- from three seconds before --
+at six a second by default and never more than ten, shared equally between the courses. Between rounds
+nothing is sent but one session check.
 
 ### Session loss
 
@@ -181,7 +175,7 @@ uv run rucourse run --yes --from 09:00 --until 12:00   # selection opens at nine
 
 `--from` holds the run until the first round can be aimed at the first
 five-minute mark at or after that time — the window still opens its usual lead
-before the mark, so `--from 09:00` sends its first requests at 08:59:58. The
+before the mark, so `--from 09:00` sends its first requests at 08:59:57. The
 pre-flight runs at once, so a dead session is found at breakfast rather than at
 nine; the status bar counts down to the start. Both flags take `HH:MM` (the
 coming one, today or tomorrow) or `YYYY-MM-DD HH:MM`, on this machine's clock.
@@ -203,7 +197,7 @@ been penalised for less.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `requests_per_second` | `10` | At most the hard limit. |
+| `requests_per_second` | `6` | At most the hard limit. |
 | `round_interval_minutes` | `5` | Minutes between selection rounds. Must be `>= 2` and divide 60, since rounds are placed by `minute % round_interval_minutes` and that resets on the hour. |
 | `silent` | `false` | Set to `true` to mute the chime played when a course is won. |
 | `notify_url` | *(off)* | Where to tell a phone what the chime tells the room: a seat won, a run that could not sign back in, and the summary. With `{text}` in the URL the message goes there and the URL is fetched (Bark, ServerChan); without, the message is the body of a POST (ntfy, a webhook). `off` clears it. |
@@ -214,9 +208,7 @@ been penalised for less.
 | `smtp_password` | | For QQ Mail and 163 this is the SMTP **authorisation code** (授权码) from the mailbox's settings, not the account password. Shown masked by `config`. |
 
 `ruclogin` has its own `config.toml` with `username`, `browser`
-(`chromium` / `chrome` / `msedge`), `headless` and timeouts. The password is stored
-in the system keyring, never in the config file, unless you explicitly pass
-`--allow-plaintext-password`.
+(`chromium` / `chrome` / `msedge`), `headless` and timeouts. 
 
 ### Notifications
 
@@ -255,8 +247,6 @@ and cookies and tokens are never written to the log.
 
 The saved session grants full access to your academic account, so the state
 directory, the cookie cache and the config file are written owner-only (`0600`).
-Passwords go to the system keyring, never to disk in plain text unless you pass
-`--allow-plaintext-password` yourself.
 
 ## Watching a run
 
@@ -282,13 +272,11 @@ uv run rucourse run --config-dir ./local-state
 ## Development
 
 ```bash
-uv sync --all-packages --dev
+uv sync
 uv run ruff check .
 uv run ruff format --check .
 uv run pyright
 uv run pytest
-uv run deptry packages/ruclogin/src/ruclogin --config packages/ruclogin/pyproject.toml
-uv run deptry packages/rucourse/src/rucourse --config packages/rucourse/pyproject.toml
-uv build packages/ruclogin
-uv build packages/rucourse
+uv run deptry src
+uv build
 ```

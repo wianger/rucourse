@@ -54,8 +54,8 @@ class StubClient:
     def update_cookies(self, cookies: Mapping[str, str]) -> None:
         self.cookies = dict(cookies)
 
-    async def warm_up(self) -> int:
-        return 1
+    async def read_clock(self) -> None:
+        return None
 
 
 class _Reusable:

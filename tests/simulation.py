@@ -10,7 +10,7 @@ from email.utils import format_datetime
 from typing import Any, cast
 
 from fake_clock import FakeClock
-from ruclogin import selectable_code
+
 from rucourse.clock import Clock, ServerClock
 from rucourse.course import NAME_FIELD, SEMESTER_FIELD, Course
 from rucourse.courses import (
@@ -29,6 +29,7 @@ from rucourse.outcome import (
 )
 from rucourse.paths import CoursePaths
 from rucourse.runner import CourseRunner, RunOutcome
+from rucourse.semesters import selectable_code
 from rucourse.session import SessionLostError
 from rucourse.settings import CourseSettings
 
@@ -153,7 +154,7 @@ class AcademicSystem:
         return body, format_datetime(arrived_at.astimezone(UTC), usegmt=True)
 
     async def ping(self) -> str:
-        """Answer an ordinary page request, as a pool warm-up makes.
+        """Answer an ordinary page request.
 
         It carries a `Date` like every other reply, which is how the first
         round of a run comes to be aimed correctly despite no selection request
@@ -197,13 +198,10 @@ class SimulatedClient:
         system: AcademicSystem,
         clock: Clock,
         server_clock: ServerClock,
-        handshake_seconds: float = 2.4,
     ) -> None:
         self.system = system
         self.clock = clock
         self.server_clock = server_clock
-        self.handshake_seconds = handshake_seconds
-        self.warm_ups: list[tuple[float, float]] = []
         self.cookies: dict[str, str] = {}
 
     async def __aenter__(self) -> SimulatedClient:
@@ -223,13 +221,7 @@ class SimulatedClient:
         )
         return read_reply(name, body)
 
-    async def warm_up(self) -> int:
-        started = self.clock.monotonic()
-        # Opening the pool costs a handshake, and the real client deliberately
-        # does not time those against the server's clock.
-        await self.clock.sleep(self.handshake_seconds)
-        await self.system.ping()
-        # Then one measured request on a connection that is already open.
+    async def read_clock(self) -> None:
         sent_at = self.server_clock.local_time()
         date_header = await self.system.ping()
         self.server_clock.observe(
@@ -237,8 +229,6 @@ class SimulatedClient:
             sent_at=sent_at,
             received_at=self.server_clock.local_time(),
         )
-        self.warm_ups.append((started, self.clock.monotonic()))
-        return 1
 
     def update_cookies(self, cookies: Mapping[str, str]) -> None:
         self.cookies = dict(cookies)
@@ -326,7 +316,6 @@ class SimulationReport:
     """What the run itself reports -- the same object a real night ends with."""
     requests: list[RequestRecord]
     """Every request as the academic system saw it, which the run cannot know."""
-    warm_ups: list[tuple[float, float]]
     checks: list[tuple[float, float]]
     reauths: list[tuple[float, float]]
     elapsed: float
@@ -370,7 +359,6 @@ async def run_simulation(
     for_seconds: float,
     session: SimulatedSession | None = None,
     start_time: datetime | None = None,
-    handshake_seconds: float = 2.4,
 ) -> SimulationReport:
     """Run the real runner, for real rounds, against a fake university.
 
@@ -384,7 +372,6 @@ async def run_simulation(
     session = session or SimulatedSession(clock)
     if system.is_signed_in is None:
         system.is_signed_in = session.alive
-    clients: list[SimulatedClient] = []
 
     def client_factory(
         *,
@@ -397,14 +384,11 @@ async def run_simulation(
         # Built here, like the real client, around the runner's own server
         # clock -- so the offset it aims by is the one learned from the `Date`
         # headers this run actually received.
-        client = SimulatedClient(
+        return SimulatedClient(
             system=system,
             clock=clock,
             server_clock=server_clock,
-            handshake_seconds=handshake_seconds,
         )
-        clients.append(client)
-        return client
 
     started_at = clock.now()
     runner = CourseRunner(
@@ -422,7 +406,6 @@ async def run_simulation(
         started_at=started_at,
         outcome=outcome,
         requests=system.requests,
-        warm_ups=[warm for client in clients for warm in client.warm_ups],
         checks=session.checks,
         reauths=session.reauths,
         elapsed=clock.monotonic(),

@@ -12,4 +12,4 @@ The five canonical roles, using their default label strings. See `docs/agents/tr
 
 ### Domain docs
 
-Single-context: one `CONTEXT.md` and one `docs/adr/` at the root, shared by both workspace packages. See `docs/agents/domain.md`.
+Single-context: one `CONTEXT.md` and one `docs/adr/` at the root. See `docs/agents/domain.md`.

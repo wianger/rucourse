@@ -1,8 +1,8 @@
 # RUC Course Selection
 
 Winning seats in Renmin University's academic system by replaying a captured
-selection request during the moments when seats are released. One context
-covering both packages: `ruclogin` acquires the session, `rucourse` spends it.
+selection request during the moments when seats are released. `ruclogin`, a
+repository of its own, acquires the session; this one spends it.
 
 ## Language
 
@@ -48,7 +48,7 @@ Finished.
 _Avoid_: state, mode, stage, idle, closed (that word belongs to Closure)
 
 **Window**:
-The six seconds around a Seat release when requests may be sent, opening two
+The ten seconds around a Seat release when requests may be sent, opening three
 seconds before the mark.
 _Avoid_: slot, opening
 
@@ -83,14 +83,9 @@ a Stop time cuts a Window short, a Start time never moves one.
 _Avoid_: delay, schedule, wait until, begin
 
 **Hard limit**:
-The request rate nothing may exceed: ten a second, retries and warm-ups included.
+The request rate nothing may exceed: ten a second, retries included.
 Not a setting, because a cap that a config file can raise is not a cap.
 _Avoid_: rate limit (that is the pacing), ceiling, max rate
-
-**Warm-up**:
-Opening pooled connections ahead of a Window so the first requests of a Round do
-not pay for DNS, TCP and TLS. Concerns connections only, never scheduling.
-_Avoid_: preheat, priming
 
 ### Outcomes
 

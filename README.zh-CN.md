@@ -45,7 +45,7 @@ uv --version
 git clone https://github.com/wianger/rucourse.git
 cd rucourse
 
-uv sync --all-packages
+uv sync
 uv run playwright install chromium
 
 uv run rucourse setup            # 登录、在浏览器里把想选的课各点一次、检查配置
@@ -112,8 +112,8 @@ uv run ruclogin reset       # 删除会话状态和凭据
 
 ### 轮次
 
-名额在教务系统时钟的每个五分钟整点放出，所以只在整点前后的六秒里（从整点前 2 秒开始）发请求，
-每秒最多十个，各门课平均分。两轮之间只检查一次会话，并在下一轮前打开几个连接。
+名额在教务系统时钟的每个五分钟整点放出，所以只在整点前后的十秒里（从整点前 3 秒开始）发请求，
+默认每秒六个，最多十个，各门课平均分。两轮之间只检查一次会话。
 
 ### 会话失效
 
@@ -140,7 +140,7 @@ uv run rucourse run --yes --from 09:00 --until 12:00   # 九点开放选课
 ```
 
 `--from` 让运行先等着，直到第一轮可以瞄准该时刻之后的第一个五分钟整点——发送窗口仍照常提前打开，
-所以 `--from 09:00` 的第一批请求在 08:59:58 发出。起飞前检查在启动时就做，会话失效在早饭时就能发现，
+所以 `--from 09:00` 的第一批请求在 08:59:57 发出。起飞前检查在启动时就做，会话失效在早饭时就能发现，
 不用等到九点；状态栏会倒计时到开始。两个参数都接受 `HH:MM`（今天或明天最近的那个）或 `YYYY-MM-DD HH:MM`，按本机时钟。
 
 ## 配置
@@ -154,7 +154,7 @@ uv run rucourse config set requests_per_second 3
 
 | 键 | 默认 | 含义 |
 | --- | --- | --- |
-| `requests_per_second` | `10` | 每秒请求数，不得超过硬上限（每秒 10 次，改不了）。 |
+| `requests_per_second` | `6` | 每秒请求数，不得超过硬上限（每秒 10 次，改不了）。 |
 | `round_interval_minutes` | `5` | 轮次间隔（分钟）。必须 `>= 2` 且整除 60。 |
 | `silent` | `false` | 设为 `true` 关闭选到课时的提示音。 |
 | `notify_url` | *(关)* | 把提示音的内容推到手机上：选到课、会话失效且无法重新登录、结束摘要。URL 里有 `{text}` 就把消息放进去后 GET（Bark、Server酱）；没有就把消息作为 POST 正文（ntfy、任意 webhook）。设为 `off` 清除。 |
@@ -223,11 +223,10 @@ uv run rucourse run --config-dir ./local-state
 ## 开发
 
 ```bash
-uv sync --all-packages --dev
+uv sync
 uv run ruff check .
 uv run ruff format --check .
 uv run pyright
 uv run pytest
-uv build packages/ruclogin
-uv build packages/rucourse
+uv build
 ```

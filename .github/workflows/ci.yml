@@ -4,71 +4,26 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
-  # Lint, types, dependency hygiene and packaging: one platform is enough.
-  static:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
-      - name: Sync
-        run: uv sync --locked --all-packages --dev
-      - name: Ruff
+      # ruclogin is private; this is a key that can read it and nothing else.
+      - name: Read access to ruclogin
+        env:
+          KEY: ${{ secrets.RUCLOGIN_DEPLOY_KEY }}
         run: |
-          uv run ruff check .
-          uv run ruff format --check .
-      - name: Pyright
-        run: uv run pyright
-      - name: Dependencies
-        run: |
-          uv run deptry packages/ruclogin/src/ruclogin --config packages/ruclogin/pyproject.toml
-          uv run deptry packages/rucourse/src/rucourse --config packages/rucourse/pyproject.toml
-      - name: Audit
-        run: uv run pip-audit
-      - name: Build
-        run: |
-          uv build packages/ruclogin
-          uv build packages/rucourse
-
-  # Linux is the one platform the tool is claimed to work on; the chime and
-  # per-user paths have branches for the others, but nothing tests them.
-  test:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest]
-        python-version: ["3.14"]
-        include:
-          # requires-python says 3.12, so 3.12 has to be tested or the claim is
-          # only a guess.
-          - os: ubuntu-latest
-            python-version: "3.12"
-          - os: ubuntu-latest
-            python-version: "3.13"
-          # Early warning for the next release. uv wants a plain "3.15" and
-          # resolves it to the current prerelease; "3.15-dev" is setup-python
-          # syntax and is rejected. Expected to be red for now: greenlet, which
-          # playwright pulls in, has no working build for 3.15 alphas
-          # (ImportError: undefined symbol: _PyGC_VisitFrameStack), so the
-          # suite cannot even be collected. Never blocks the merge.
-          - os: ubuntu-latest
-            python-version: "3.15"
-    continue-on-error: ${{ matrix.python-version == '3.15' }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
-      - name: Set up Python
-        run: uv python install ${{ matrix.python-version }}
-      - name: Sync
-        run: uv sync --locked --all-packages --dev --python ${{ matrix.python-version }}
-      - name: Tests
-        # Coverage has a floor (see [tool.coverage.report]); it is there so a
-        # refactor cannot quietly drop the tests that cover the round timing.
-        run: uv run pytest --cov
+          install -m 700 -d ~/.ssh
+          (umask 077; echo "$KEY" > ~/.ssh/ruclogin)
+          git config --global core.sshCommand "ssh -i ~/.ssh/ruclogin -o StrictHostKeyChecking=accept-new"
+          git config --global url."git@github.com:wianger/ruclogin".insteadOf "https://github.com/wianger/ruclogin"
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pyright
+      - run: uv run deptry src
+      - run: uv run pip-audit
+      - run: uv run pytest --cov

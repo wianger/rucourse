@@ -1,0 +1,153 @@
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timedelta
+from typing import Any
+
+import pytest
+from driving import drive  # type: ignore[import-untyped]
+from fake_clock import FakeClock  # type: ignore[import-untyped]
+
+from rucourse.course import Course
+from rucourse.outcome import read_reply
+from rucourse.runner import RunOutcome
+from rucourse.settings import CourseSettings
+from rucourse.window import LASTS, OPENS_BEFORE_MARK
+
+BASE = datetime(2026, 7, 27, 15, 0, 0)
+
+
+class RecordingClient:
+    """Answers instantly and remembers when each request was sent."""
+
+    def __init__(self, clock: FakeClock, *, succeed_after: int) -> None:
+        self.clock = clock
+        self.succeed_after = succeed_after
+        self.sent_at: list[float] = []
+        self.attempts: dict[str, int] = {}
+
+    async def select(self, name: str, _payload: dict[str, Any]) -> Any:
+        self.sent_at.append(self.clock.elapsed)
+        self.attempts[name] = self.attempts.get(name, 0) + 1
+        code = (
+            "success"
+            if self.attempts[name] >= self.succeed_after
+            else "eywxt.save.stuLimit.error"
+        )
+        return read_reply(name, {"errorCode": code})
+
+    def update_cookies(self, cookies: dict[str, str]) -> None:
+        del cookies
+
+    async def read_clock(self) -> None:
+        return None
+
+
+@pytest.fixture
+def clock() -> FakeClock:
+    return FakeClock(BASE)
+
+
+SETTINGS = CourseSettings(silent=True, requests_per_second=2)
+
+
+async def _run(
+    tmp_path: Any,
+    clock: FakeClock,
+    client: RecordingClient,
+    courses: list[Course],
+    *,
+    stop_time: datetime | None = None,
+) -> RunOutcome:
+    # Clock, session and client all handed in at the top, and the run driven
+    # through run() itself: nothing here reaches into the runner.
+    return await asyncio.wait_for(
+        clock.run(
+            drive(
+                tmp_path,
+                courses,
+                client,
+                settings=SETTINGS,
+                clock=clock,
+                stop_time=stop_time,
+            )
+        ),
+        timeout=30,
+    )
+
+
+def _position(elapsed: float) -> float:
+    """Where a request landed inside its round, in seconds after the opening."""
+    moment = BASE + timedelta(seconds=elapsed)
+    into_period = (
+        (moment.minute % SETTINGS.round_interval_minutes) * 60
+        + moment.second
+        + moment.microsecond / 1e6
+    )
+    return (into_period + OPENS_BEFORE_MARK) % (SETTINGS.round_interval_minutes * 60)
+
+
+def _courses(*names: str) -> list[Course]:
+    return [
+        Course.from_payload({"ktmc_name": name, "jczy013id": "2026-2027-1"}, position)
+        for position, name in enumerate(names)
+    ]
+
+
+async def test_requests_only_go_out_inside_the_window(
+    tmp_path: Any,
+    clock: FakeClock,
+) -> None:
+    """The whole point of the round machinery: nothing is sent between rounds.
+
+    Driven end to end rather than method by method -- every timing bug this
+    code has had lived in the seam between the window, the drain and the idle,
+    which the unit tests each pass individually.
+    """
+    client = RecordingClient(clock, succeed_after=25)
+
+    outcome = await _run(tmp_path, clock, client, _courses("first", "second"))
+
+    assert outcome.pending == []
+    positions = [_position(sent) for sent in client.sent_at]
+    assert positions, "the run sent nothing at all"
+    # The clock is read inside the request coroutine, which the event loop only
+    # gets to once the next pacing sleep has already moved it on -- hence one
+    # pacing interval of slack. The failure this guards against is a request
+    # landing in the ~270s quiet stretch between rounds, not a 0.5s tail.
+    slack = 1 / SETTINGS.requests_per_second
+    assert max(positions) <= LASTS + slack
+    # Fifty requests at two a second do not fit in one round.
+    assert clock.elapsed > LASTS
+
+
+async def test_the_run_crosses_the_gap_and_starts_the_next_round_on_time(
+    tmp_path: Any,
+    clock: FakeClock,
+) -> None:
+    client = RecordingClient(clock, succeed_after=40)
+
+    await _run(tmp_path, clock, client, _courses("first", "second"))
+
+    # An interval was crossed: some requests landed in a later round.
+    rounds = {int((BASE + timedelta(seconds=s)).minute // 5) for s in client.sent_at}
+    assert len(rounds) > 1
+
+
+async def test_a_deadline_stops_the_run_between_rounds(
+    tmp_path: Any,
+    clock: FakeClock,
+) -> None:
+    """--until has to be honoured without waiting out one more interval."""
+    client = RecordingClient(clock, succeed_after=10_000)
+
+    outcome = await _run(
+        tmp_path,
+        clock,
+        client,
+        _courses("first"),
+        stop_time=BASE + timedelta(seconds=45),
+    )
+
+    assert outcome.pending, "the course was never selected, so it must be pending"
+    assert clock.elapsed < 5 * 60

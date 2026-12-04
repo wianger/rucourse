@@ -27,6 +27,11 @@ Notable changes to `rucourse` and `ruclogin`. Both packages share a version.
 
 ### Changed
 
+- **`ruclogin` is a repository of its own**, wianger/ruclogin, for other tools to
+  use; this one is a single package again.
+- **Rounds last ten seconds**, from three before the mark, at six requests a
+  second by default. No connections are opened ahead of them: it takes 20ms.
+
 - **Dependencies are upgraded**; `pillow`, `cryptography` and `certifi` had known
   vulnerabilities. Run `uv run playwright install chromium` again afterwards.
 
