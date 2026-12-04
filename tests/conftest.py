@@ -1,6 +1,7 @@
 """What every test shares."""
 
 import pytest
+
 from rucourse.settings import CourseSettings
 
 
