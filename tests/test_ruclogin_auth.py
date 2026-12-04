@@ -1,7 +1,8 @@
 import asyncio
 import stat
 import sys
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable
+from contextlib import asynccontextmanager, nullcontext
 from datetime import datetime
 from io import StringIO
 from pathlib import Path
@@ -9,6 +10,7 @@ from typing import Any, cast
 
 import httpx
 import pytest
+from playwright.async_api import Error as PlaywrightError
 from rich.console import Console
 from ruclogin import code2semester, gen_semester_codes, semester2code
 from ruclogin.auth import (
@@ -309,4 +311,24 @@ async def test_a_closed_browser_is_its_own_kind_of_failure(tmp_path: Path) -> No
     with pytest.raises(_BrowserClosedError):
         await session._await_session(  # pyright: ignore[reportPrivateUsage]
             cast(Any, _FakeContext(after=1, closed=True)), {}, domain="jw", seconds=60
+        )
+
+
+async def test_a_network_failure_is_a_sign_in_that_did_not_finish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Playwright's own error used to escape, and ended a run in silence."""
+
+    @asynccontextmanager
+    async def offline(*_args: object, **_kwargs: object) -> AsyncGenerator[None]:
+        raise PlaywrightError("net::ERR_INTERNET_DISCONNECTED\nCall log: ...")
+        yield
+
+    monkeypatch.setattr("ruclogin.auth.async_playwright", nullcontext)
+    monkeypatch.setattr(LoginSession, "_browser", offline)
+    session = LoginSession(paths=LoginPaths.create(tmp_path))
+
+    with pytest.raises(RuntimeError, match="ERR_INTERNET_DISCONNECTED"):
+        await session.interactive_login(
+            username="u", password="p", wait_for_human=False
         )

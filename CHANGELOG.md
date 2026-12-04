@@ -80,6 +80,9 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Fixed
 
+- **A run never ends in silence.** A network failure during a mid-run sign-in
+  stopped the run without a chime or a notification. It now counts as a
+  sign-in that did not finish, and any other error sounds the alarm too.
 - **Retries and warm-ups obey the hard limit.** The warm-up opened sixty
   connections at once, and a server answering 503 was asked twice per launch:
   22 requests in a second. Every request now passes one limiter, and an

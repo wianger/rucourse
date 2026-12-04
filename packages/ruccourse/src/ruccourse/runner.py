@@ -278,6 +278,12 @@ class CourseRunner:
                         )
                         self.reporter.alarm(str(exc))
                         raise
+                    except Exception as exc:
+                        # Whatever it was, nobody is watching: a run that ends
+                        # on its own has to say so.
+                        self._stop_reason = "an unexpected error"
+                        self.reporter.alarm(f"The run stopped on an error: {exc!r}")
+                        raise
                     finally:
                         stop_signal.set()
                 # The log loop has stopped; one last frame, so the screen

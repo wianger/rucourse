@@ -485,3 +485,25 @@ async def test_a_won_course_leaves_the_list_on_disk(tmp_path: Path) -> None:
 
     assert pending == []
     assert [c.name for c in load_courses(paths)] == ["course-1"]
+
+
+async def test_a_run_that_breaks_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nobody is at the terminal; a run must never end without a word."""
+    said: list[str] = []
+    runner = _runner(tmp_path)
+    runner.paths.courses_file.write_text(json.dumps([c.payload for c in _courses(1)]))
+    runner.session = cast(Any, QuietSession())
+    runner.client_factory = _factory_for(StubClient())
+    monkeypatch.setattr(runner.reporter, "alarm", said.append)
+
+    async def broken(*_args: object, **_kwargs: object) -> None:
+        raise LookupError("boom")
+
+    monkeypatch.setattr(runner.interlude, "wait", broken)
+    with pytest.raises(ExceptionGroup):
+        await runner.run()
+
+    assert len(said) == 1
+    assert "boom" in said[0]
