@@ -483,6 +483,7 @@ class CourseRunner:
         course: Course,
         courses: list[Course],
     ) -> None:
+        reply = self.ledger.interpret(course, reply)
         already_lost = self.ledger.session_lost
         verdict = self.ledger.record_reply(course, reply)
         self.reporter.note(reply)

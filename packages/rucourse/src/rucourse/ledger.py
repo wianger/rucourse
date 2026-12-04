@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -56,6 +56,8 @@ class Ledger:
         )
         self.selected: list[str] = []
         """Course names won, in the order the news arrived."""
+        self._unanswered: set[int] = set()
+        """Courses with a request whose answer was lost on the way back."""
         self._session_lost = False
         self._round_replies = 0
         self._round_not_found = 0
@@ -70,6 +72,28 @@ class Ledger:
         self.record.start_round(mark=mark)
         self._round_replies = 0
         self._round_not_found = 0
+
+    def interpret(self, course: Course, reply: Reply) -> Reply:
+        """The reply, or the win it gives away.
+
+        When the answer to a winning request is lost, the next one says
+        "already taken" -- and the course used to be dropped as one that was
+        never ours to win, without a word to anybody.
+        """
+        if reply.unanswered:
+            self._unanswered.add(course.position)
+        if (
+            reply.outcome is Outcome.ALREADY_TAKEN
+            and course.position in self._unanswered
+            and course.name not in self.selected
+        ):
+            return replace(
+                reply,
+                outcome=Outcome.SELECTED,
+                message=f"Selected {course.name} (the first reply was lost)",
+                status="selected",
+            )
+        return reply
 
     def record_reply(self, course: Course, reply: Reply) -> Verdict:
         live = self.tally.record(course, reply)

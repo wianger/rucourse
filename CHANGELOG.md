@@ -84,6 +84,10 @@ Notable changes to `rucourse` and `ruclogin`. Both packages share a version.
 
 ### Fixed
 
+- **A seat won is announced even when the reply that said so was lost.** The
+  retry hears "already taken", which read as a course that was ours all along:
+  no chime, no notification, and the course stayed on the list.
+
 - **A run never ends in silence.** A network failure during a mid-run sign-in
   stopped the run without a chime or a notification. It now counts as a
   sign-in that did not finish, and any other error sounds the alarm too.

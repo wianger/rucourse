@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -13,6 +14,7 @@ from rich.console import Console
 from rucourse.client import CourseClient
 from rucourse.clock import ServerClock, SystemClock
 from rucourse.course import Course
+from rucourse.courses import load_courses, save_courses
 from rucourse.interlude import Interlude
 from rucourse.ledger import Ledger
 from rucourse.outcome import REJECT_ERROR_CODES, read_reply
@@ -470,8 +472,6 @@ async def test_a_won_course_leaves_the_list_on_disk(tmp_path: Path) -> None:
     quota may be worth asking about tomorrow, and stays on disk -- though it
     leaves this run's list, which it never used to: `Tally.record` returned
     None, so no reply ever counted as resolving."""
-    from rucourse.courses import load_courses, save_courses
-
     paths = CoursePaths.create(tmp_path)
     courses = _courses(2)
     save_courses(paths, courses)
@@ -507,3 +507,26 @@ async def test_a_run_that_breaks_says_so(
 
     assert len(said) == 1
     assert "boom" in said[0]
+
+
+@pytest.mark.parametrize("timed_out", [True, False])
+async def test_a_win_whose_reply_was_lost_is_still_a_win(
+    timed_out: bool, tmp_path: Path
+) -> None:
+    """The seat is ours, but only the retry's "already taken" says so. Without
+    a lost reply, "already taken" means what it says."""
+    courses = _courses(1)
+    runner = _runner(tmp_path)
+    save_courses(runner.paths, courses)
+    pending = list(courses)
+
+    taken = read_reply("course-0", {"errorCode": "eywxt.save.cantXkByCopy.error"})
+    if timed_out:
+        lost = read_reply("course-0", {"errorCode": "transport_error:ReadTimeout"})
+        lost = replace(lost, unanswered=True)
+        runner._handle_reply(lost, courses[0], pending)  # pyright: ignore[reportPrivateUsage]
+    runner._handle_reply(taken, courses[0], pending)  # pyright: ignore[reportPrivateUsage]
+
+    assert pending == []
+    assert runner.ledger.selected == (["course-0"] if timed_out else [])
+    assert len(load_courses(runner.paths)) == (0 if timed_out else 1)

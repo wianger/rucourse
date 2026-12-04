@@ -92,6 +92,9 @@ class Reply:
     """Local clock, when the request went out. Stamped by the Round."""
     latency: float | None = None
     """Seconds until the reply came back. Stamped by the Round."""
+    unanswered: bool = False
+    """An attempt before this answer may have reached the academic system
+    without its own answer coming back."""
 
     @property
     def resolved(self) -> bool:

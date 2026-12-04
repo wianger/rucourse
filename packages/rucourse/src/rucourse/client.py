@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping
 from contextlib import suppress
+from dataclasses import replace
 from typing import Any, cast
 
 import httpx
@@ -218,6 +219,7 @@ class CourseClient:
             }
         )
         last_error: Exception | None = None
+        unanswered = False
         attempts = self.settings.max_request_retries + 1
         for attempt in range(attempts):
             try:
@@ -247,9 +249,16 @@ class CourseClient:
                         "raw": raw_data,
                     }
                 )
-                return read_reply(name, data)
+                return replace(read_reply(name, data), unanswered=unanswered)
             except (httpx.HTTPError, ValueError) as exc:
                 last_error = exc
+                never_left = (
+                    httpx.ConnectError,
+                    httpx.ConnectTimeout,
+                    httpx.PoolTimeout,
+                )
+                if isinstance(exc, httpx.TransportError):
+                    unanswered = unanswered or not isinstance(exc, never_left)
                 if isinstance(exc, httpx.ConnectTimeout | httpx.PoolTimeout):
                     # The connection layer is already saturated; trying again
                     # from inside the slot only holds it longer and adds to the
@@ -261,7 +270,8 @@ class CourseClient:
                     break
                 if attempt < attempts - 1:
                     await self.clock.sleep(0.2 * 2**attempt)
-        return read_reply(name, {"errorCode": _failure_code(last_error)})
+        reply = read_reply(name, {"errorCode": _failure_code(last_error)})
+        return replace(reply, unanswered=unanswered)
 
 
 def _session_lost_reason(response: httpx.Response) -> str | None:

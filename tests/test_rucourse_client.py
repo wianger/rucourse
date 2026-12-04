@@ -304,3 +304,22 @@ async def test_nothing_exceeds_the_hard_limit(
     if failure == "status":
         # 40 to warm up, one to read the clock, 60 asked once each.
         assert len(sent) == 101
+
+
+@pytest.mark.parametrize(
+    ("error", "unanswered"),
+    [(httpx.ReadTimeout("slow"), True), (httpx.ConnectError("down"), False)],
+)
+async def test_a_reply_says_whether_an_earlier_answer_was_lost(
+    error: httpx.TransportError, unanswered: bool, httpx_mock: HTTPXMock
+) -> None:
+    httpx_mock.add_exception(error)
+    httpx_mock.add_response(json={"errorCode": "eywxt.save.cantXkByCopy.error"})
+    async with CourseClient(
+        cookies={"SESSION": "s", "token": "t"},
+        headers={"User-Agent": "ua"},
+        settings=CourseSettings(),
+    ) as client:
+        reply = await client.select("x", {})
+
+    assert reply.unanswered is unanswered
