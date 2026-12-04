@@ -19,8 +19,8 @@ class StubLoginSession:
         self.forced_relogin = False
         self.waited_for_a_human: bool | None = None
 
-    async def ensure_session(self, _domain: str = "v") -> Any:
-        return dict(self.cookies)
+    async def saved_session(self, _domain: str = "v") -> Any:
+        return dict(self.cookies) or None
 
     async def interactive_login(
         self, *, wait_for_human: bool = True, **_kwargs: Any
@@ -127,3 +127,10 @@ async def test_renewing_needs_no_check_first(
     assert login.forced_relogin is True
     assert login.waited_for_a_human is False
     assert client.cookies == {"SESSION": "fresh", "token": "fresh"}
+
+
+async def test_a_session_file_gone_mid_run_is_renewed_without_a_window() -> None:
+    """It used to open a browser and wait five minutes for somebody."""
+    login = StubLoginSession({})
+    await _keeper(login).check(cast(CourseClient, StubClient()))
+    assert login.waited_for_a_human is False

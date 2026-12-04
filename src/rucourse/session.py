@@ -67,7 +67,10 @@ class SessionKeeper:
         Only ever called where a sign-in would still fit before the Window:
         the Interlude knows that, and skips the check when it would not.
         """
-        cookies = await self.login_session.ensure_session(DOMAIN)
+        cookies = await self.login_session.saved_session(DOMAIN)
+        if cookies is None:
+            await self.renew(client)
+            return
         check = await check_cookies_detailed(
             cookies,
             DOMAIN,
