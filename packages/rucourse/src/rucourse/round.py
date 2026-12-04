@@ -15,6 +15,7 @@ from .settings import CourseSettings
 from .window import Phase
 
 SENDING = frozenset({Phase.SHOULDER, Phase.PEAK})
+SLOT_POLL_SECONDS = 0.05
 
 LOGGER = logging.getLogger("rucourse")
 
@@ -105,7 +106,6 @@ class Round:
         """The most requests in flight at once during the last round."""
         self._active = 0
         """Requests launched and not yet answered."""
-        self._slot_freed = asyncio.Condition()
 
     @property
     def active(self) -> int:
@@ -126,11 +126,11 @@ class Round:
             while courses and (phase := self.phase()) in SENDING:
                 peak = phase is Phase.PEAK
                 await (self.peak_limiter if peak else self.limiter).wait()
-                async with self._slot_freed:
-                    # The cap is re-read on every wake: a Peak that begins
-                    # while a Shoulder request is waiting for a slot should
-                    # not keep it waiting.
-                    await self._slot_freed.wait_for(lambda: self._active < self._cap())
+                # Asked again and again rather than woken by a reply: a Peak that
+                # begins while every slot is waiting on a slow server raises the
+                # cap, and no reply says so.
+                while self._active >= self._cap() and self.phase() in SENDING:
+                    await self.clock.sleep(SLOT_POLL_SECONDS)
                 if not courses or self.phase() not in SENDING:
                     # Waiting for the pacer or for a free slot can carry us past
                     # the close of the window; the check at the top of the loop
@@ -169,6 +169,4 @@ class Round:
         except Exception:
             LOGGER.exception("Unexpected error while requesting %s", course.name)
         finally:
-            async with self._slot_freed:
-                self._active -= 1
-                self._slot_freed.notify_all()
+            self._active -= 1

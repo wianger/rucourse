@@ -9,8 +9,10 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from driving import drive  # type: ignore[import-untyped]
 from rucourse.client import CourseClient
 from rucourse.clock import FakeClock, ServerClock
+from rucourse.outcome import read_reply
 from rucourse.pacing import RateLimiter
 from rucourse.paths import CoursePaths
 from rucourse.round import CourseSelector, Round
@@ -120,3 +122,32 @@ async def test_a_rehearsal_wins_its_seat_in_the_peak(tmp_path: Path) -> None:
     assert 0 <= win["seconds_in"] <= settings.peak_seconds - PEAK_LEAD_SECONDS
     winning_round = next(line for line in rounds if line["index"] == win["round"])
     assert winning_round["peak_sent"] > 0
+
+
+async def test_a_slow_server_does_not_delay_the_peak(tmp_path: Path) -> None:
+    """With every Shoulder slot waiting on a nine-second reply, the Peak used
+    to send its first request three seconds after the mark."""
+    clock = FakeClock(AT_THE_MARK - timedelta(minutes=4))
+    sent: list[float] = []
+
+    class Slow:
+        async def select(self, name: str, _payload: dict[str, Any]) -> Any:
+            sent.append((clock.now() - AT_THE_MARK).total_seconds())
+            await clock.sleep(9)
+            return read_reply(name, {"errorCode": "eywxt.save.stuLimit.error"})
+
+        async def warm_up(self) -> int:
+            return 1
+
+    await clock.run(
+        drive(
+            tmp_path,
+            simulated_courses(["wanted"]),
+            Slow(),
+            settings=CourseSettings(silent=True),
+            clock=clock,
+            stop_time=AT_THE_MARK + timedelta(minutes=1),
+        )
+    )
+
+    assert min(at for at in sent if at >= -PEAK_LEAD_SECONDS) < -1.5

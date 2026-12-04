@@ -84,6 +84,9 @@ Notable changes to `rucourse` and `ruclogin`. Both packages share a version.
 
 ### Fixed
 
+- **A slow server no longer delays the Peak.** With every slot waiting on a
+  reply, its first request went out only when one came back.
+
 - **The pre-flight refuses a list for another semester.** It accepted anything
   from the last three years. Semester 1 is also labelled autumn now, not spring.
 
