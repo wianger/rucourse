@@ -1359,7 +1359,7 @@ wheels = [
 [[package]]
 name = "ruclogin"
 version = "1.0.0a2"
-source = { git = "https://github.com/wianger/ruclogin#4897228420b56631555eb1916950801f88985905" }
+source = { git = "https://github.com/wianger/ruclogin#3e5e52d12e10be48d2356cb6ccf24be29fe0a6b1" }
 dependencies = [
     { name = "ddddocr" },
     { name = "httpx" },
