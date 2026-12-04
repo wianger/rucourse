@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, time, timedelta
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from driving import drive  # type: ignore[import-untyped]
+from driving import QuietSession, drive  # type: ignore[import-untyped]
 from rucourse.client import CourseClient
 from rucourse.clock import FakeClock, ServerClock
 from rucourse.closure import Closure
@@ -147,3 +148,53 @@ async def test_a_round_of_not_found_puts_the_run_into_closure(
     assert len(overnight) <= 26
     resumed = [sent for sent in client.sent_at if sent >= 6.5 * 3600 - 60]
     assert resumed, "rounds did not resume in the morning"
+
+
+async def test_a_session_lost_overnight_costs_one_sign_in_and_no_round(
+    tmp_path: Path,
+) -> None:
+    """The probe that ends a Closure finds the Session dead. The sign-in used
+    to happen twice, the second time across the first Peak of the morning."""
+    clock = FakeClock(LATE)
+    reopened = datetime(2026, 9, 12, 5, 10)
+    sign_ins: list[datetime] = []
+    sent: list[datetime] = []
+
+    class Session(QuietSession):
+        alive = True
+
+        async def check(self, client: object) -> None:
+            if not self.alive:
+                await self.renew(client)
+
+        async def renew(self, _client: object) -> None:
+            sign_ins.append(clock.now())
+            await clock.sleep(20)
+            self.alive = True
+
+    session = Session()
+
+    class Client(NightClient):
+        async def select(self, name: str, _payload: dict[str, Any]) -> Any:
+            sent.append(clock.now())
+            if clock.now() < reopened:
+                session.alive = False
+                return read_reply(name, {"errorCode": NOT_FOUND})
+            code = NO_SEATS if session.alive else "session_lost:HTTP 401"
+            return read_reply(name, {"errorCode": code})
+
+    await clock.run(
+        drive(
+            tmp_path,
+            [_course()],
+            Client(clock),
+            settings=CourseSettings(silent=True),
+            clock=clock,
+            session=session,
+            stop_time=datetime(2026, 9, 12, 5, 22),
+        )
+    )
+
+    assert len(sign_ins) == 1
+    mark = datetime(2026, 9, 12, 5, 20)
+    assert sum(abs((at - mark).total_seconds()) <= 2 for at in sent) >= 30

@@ -84,6 +84,9 @@ Notable changes to `rucourse` and `ruclogin`. Both packages share a version.
 
 ### Fixed
 
+- **One sign-in after a Closure, not two.** The second one ran across the first
+  Peak of the morning.
+
 - **A win is announced before the course list is saved.** A full disk used to
   swallow the news and leave the run asking for the seat all night.
 

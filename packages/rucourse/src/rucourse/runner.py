@@ -391,15 +391,15 @@ class CourseRunner:
                 peak_inflight=round_.peak_inflight,
             )
             self.reporter.end_round()
+            if self.ledger.closed_for_the_night() and courses:
+                await self._closure(client, courses)
             if self.ledger.session_lost:
-                # Every further request would say the same, so the rest of
-                # this round is already lost; the sooner the sign-in starts,
-                # the better the chance of being back for the next one -- or
-                # for what is left of this one. See ADR-0005.
+                # From the round, or from the probe that ended a Closure. Every
+                # further request would say the same, so the sooner the sign-in
+                # starts, the better the chance of being back for the next
+                # round -- or for what is left of this one. See ADR-0005.
                 self.ledger.session_renewed()
                 await self.session.renew(client)
-            elif self.ledger.closed_for_the_night() and courses:
-                await self._closure(client, courses)
         if not courses:
             LOGGER.info("All courses resolved")
             self._stop_reason = "every course resolved"
