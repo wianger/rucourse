@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from ruclogin import code2semester, selectable_codes
+from ruclogin import code2semester, selectable_code
 
 LOGGER = logging.getLogger("rucourse")
 
@@ -95,9 +95,9 @@ def validate_courses(courses: Sequence[Course]) -> None:
 
 def warn_if_not_current(courses: Sequence[Course]) -> None:
     """A list for another semester passes every other check and wins nothing."""
-    current = selectable_codes()
+    current = selectable_code()
     for code in {course.semester_code for course in courses}:
-        if code not in current:
+        if code != current:
             LOGGER.warning(
                 "Course list is for %s, which is not being selected now.", code
             )

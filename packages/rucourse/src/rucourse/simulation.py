@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, cast
 
-from ruclogin import selectable_codes
+from ruclogin import selectable_code
 
 from .clock import Clock, FakeClock, ServerClock
 from .course import NAME_FIELD, SEMESTER_FIELD, Course
@@ -371,7 +371,7 @@ class SimulationReport:
 
 def simulated_courses(names: Sequence[str]) -> list[Course]:
     """Courses in preference order, in a semester the run will not warn about."""
-    semester_code = selectable_codes()[0]
+    semester_code = selectable_code()
     return [
         Course.from_payload(
             {NAME_FIELD: name, SEMESTER_FIELD: semester_code},

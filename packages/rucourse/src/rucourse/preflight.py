@@ -14,7 +14,7 @@ from ruclogin import (
     LoginSession,
     SessionState,
     check_cookies_detailed,
-    selectable_codes,
+    selectable_code,
 )
 
 from .course import NAME_FIELD, SEMESTER_FIELD, Course
@@ -226,8 +226,8 @@ class PreFlight:
         # the session is good, the payloads are complete -- and is then refused
         # every request until morning. `--force` covers the other direction,
         # where the calendar is wrong about the term rather than the user.
-        current = selectable_codes()
-        stale = [code for code in codes if code not in current]
+        current = selectable_code()
+        stale = [code for code in codes if code != current]
         findings.append(
             Finding(
                 name="current semester",

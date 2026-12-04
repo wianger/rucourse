@@ -14,13 +14,13 @@ from typing import Any, cast
 
 import pytest
 from cookie_checks import always_invalid, always_valid, unreachable
-from ruclogin import selectable_codes
+from ruclogin import selectable_code
 from rucourse import preflight as preflight_module
 from rucourse.paths import CoursePaths
 from rucourse.preflight import PreFlight, Severity
 from rucourse.settings import CourseSettings
 
-CURRENT_SEMESTER = selectable_codes()[0]
+CURRENT_SEMESTER = selectable_code()
 
 
 class StubLoginSession:

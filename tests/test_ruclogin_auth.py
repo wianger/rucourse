@@ -12,7 +12,7 @@ import httpx
 import pytest
 from playwright.async_api import Error as PlaywrightError
 from rich.console import Console
-from ruclogin import code2semester, gen_semester_codes, selectable_codes
+from ruclogin import code2semester, gen_semester_codes, selectable_code
 from ruclogin.auth import (
     LoginSession,
     SessionState,
@@ -31,20 +31,16 @@ def test_semester_conversion() -> None:
 
 
 @pytest.mark.parametrize(
-    ("today", "selectable", "over"),
+    ("today", "code"),
     [
-        (date(2026, 9, 12), "2026-2027-1", "2025-2026-1"),
-        (date(2026, 12, 5), "2026-2027-2", "2026-2027-1"),
-        (date(2027, 2, 20), "2026-2027-2", "2026-2027-1"),
-        (date(2027, 6, 10), "2027-2028-1", "2026-2027-2"),
+        (date(2026, 9, 12), "2026-2027-1"),
+        (date(2026, 12, 5), "2026-2027-2"),
+        (date(2027, 2, 20), "2026-2027-2"),
+        (date(2027, 6, 10), "2027-2028-1"),
     ],
 )
-def test_only_the_semester_being_selected_is_current(
-    today: date, selectable: str, over: str
-) -> None:
-    codes = selectable_codes(today)
-    assert selectable in codes
-    assert over not in codes
+def test_the_semester_being_selected(today: date, code: str) -> None:
+    assert selectable_code(today) == code
 
 
 def test_semester_codes_reach_the_coming_academic_year() -> None:
