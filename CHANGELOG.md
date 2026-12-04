@@ -75,6 +75,11 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
 
 ### Fixed
 
+- **Retries and warm-ups obey the hard limit.** The warm-up opened sixty
+  connections at once, and a server answering 503 was asked twice per launch:
+  22 requests in a second. Every request now passes one limiter, and an
+  answer from the server, however unwelcome, is not retried.
+
 - **`ruccourse collect` opens the course list itself, and actually opens
   it.** The function that opened the selection page by its route had tests
   and no caller: `collect` went to the index every time. It is now called --

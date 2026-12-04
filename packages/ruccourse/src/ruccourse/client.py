@@ -15,6 +15,7 @@ from .outcome import (
     Reply,
     read_reply,
 )
+from .pacing import RateLimiter
 from .settings import CourseSettings
 
 # The only headers ever copied from a capture or persisted to headers.json.
@@ -67,6 +68,10 @@ SSO_HOST = "v.ruc.edu.cn"
 # of it and last through it. httpx's 5s default drops them while we wait.
 KEEPALIVE_EXPIRY_SECONDS = 120.0
 POOL_HEADROOM = 4
+# How many seconds of Peak the warm-up opens connections for. The academic
+# system has been measured answering in up to 3.6s, so this many seconds of
+# launches is what can be in flight at once.
+WARMUP_PEAK_SECONDS = 4
 
 
 class CourseClient:
@@ -85,6 +90,16 @@ class CourseClient:
         self.clock: Clock = clock or SystemClock()
         self.server_clock = server_clock or ServerClock(self.clock)
         self._client: httpx.AsyncClient | None = None
+        # The Hard limit is on what reaches the academic system, so it sits
+        # where every request leaves: retries, warm-ups and probes included.
+        self._hard_limit = RateLimiter(settings.HARD_LIMIT, self.clock)
+
+    @property
+    def warmup_size(self) -> int:
+        return min(
+            self.settings.peak_inflight_cap,
+            int(self.settings.HARD_LIMIT * WARMUP_PEAK_SECONDS),
+        )
 
     @property
     def pool_size(self) -> int:
@@ -137,12 +152,10 @@ class CourseClient:
                 return False
             return True
 
-        # Concurrently, so each one has to open its own connection -- and as
-        # many as the Peak can have in flight, because a connection opened
-        # *during* the Peak costs a handshake at the one moment it matters.
-        results = await asyncio.gather(
-            *[open_one() for _ in range(self.settings.peak_inflight_cap)]
-        )
+        # Overlapping, so each one has to open its own connection, because a
+        # connection opened *during* the Peak costs a handshake at the one
+        # moment it matters. Paced by the Hard limit like everything else.
+        results = await asyncio.gather(*[open_one() for _ in range(self.warmup_size)])
         opened = sum(results)
         if opened:
             # One more, on a connection that is now open, purely to read a
@@ -165,6 +178,7 @@ class CourseClient:
     ) -> httpx.Response:
         """Send one request, timing it against the server's clock unless told not to."""
         assert self._client is not None
+        await self._hard_limit.wait()
         sent_at = self.server_clock.local_time()
         response = await self._client.request(
             method,
@@ -240,6 +254,10 @@ class CourseClient:
                     # The connection layer is already saturated; trying again
                     # from inside the slot only holds it longer and adds to the
                     # queue that caused the timeout.
+                    break
+                if isinstance(exc, httpx.HTTPStatusError | ValueError):
+                    # The server did answer. Asking a struggling one twice as
+                    # often is no help; the Round asks again soon enough.
                     break
                 if attempt < attempts - 1:
                     await self.clock.sleep(0.2 * 2**attempt)

@@ -212,7 +212,7 @@ at `peak_requests_per_second` with as many in flight as that needs; the rest of
 the window, the shoulders, is paced at `requests_per_second` as before. With the
 defaults that is 60 requests in the six seconds that can win a seat and about
 50 across the other 25, where before it was two in the second that mattered.
-The connection pool is warmed to the peak's size, because a connection opened
+The connection pool is warmed for the peak, because a connection opened
 *during* the peak costs a handshake at the one moment it matters.
 
 ### Session loss
@@ -283,8 +283,8 @@ been penalised for less.
 | `round_lead_seconds` | `15` | Open the sending window this long before each round mark. |
 | `round_window_seconds` | `31` | How long the window stays open. With the defaults it runs from `:45` to `:16` around every 5-minute mark. |
 | `peak_seconds` | `6` | The peak: how long the fast stretch around the mark lasts. It begins 2s before the mark. `0` disables it. |
-| `peak_requests_per_second` | `10.0` | Launch rate inside the peak. At most the hard limit. The in-flight cap during the peak is `peak_requests_per_second × peak_seconds`, and the pool is warmed to that size. |
-| `connection_warmup_seconds` | `8.0` | Open the connection pool this long before the window. A cold pool costs a DNS + TCP + TLS handshake on the first requests of a round; opening eight connections measured 3.2-5.2s here, and the pool is now sixty. `0` disables. |
+| `peak_requests_per_second` | `10.0` | Launch rate inside the peak. At most the hard limit. The in-flight cap during the peak is `peak_requests_per_second × peak_seconds`. |
+| `connection_warmup_seconds` | `8.0` | Open the connection pool this long before the window. A cold pool costs a DNS + TCP + TLS handshake on the first requests of a round; opening eight connections measured 3.2-5.2s here, and up to forty are opened, no faster than the hard limit. `0` disables. |
 | `burst_seconds` | `20` | With `--burst`, send immediately for this long at startup instead of waiting for a window. These are real selection requests. |
 | `acceptance_warning_fraction` | `0.5` | Warn when the slowest course is accepted at less than this fraction of its share of `requests_per_second`. |
 | `request_timeout_seconds` | `10.0` | Read/write timeout. A request still waiting holds one of the concurrency slots, so this trades throughput against giving a slow server time to answer; the academic system has been measured taking up to 3.6s on a warm connection. |

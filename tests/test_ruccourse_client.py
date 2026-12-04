@@ -1,8 +1,11 @@
+import asyncio
+from itertools import pairwise
+
 import httpx
 import pytest
 from pytest_httpx import HTTPXMock
 from ruccourse.client import POOL_HEADROOM, CourseClient, filter_headers
-from ruccourse.clock import ServerClock
+from ruccourse.clock import FakeClock, ServerClock
 from ruccourse.settings import CourseSettings
 
 
@@ -260,3 +263,44 @@ async def test_a_redirect_to_the_sign_on_is_a_lost_session(
 
     assert result.session_lost is True
     assert "sign-on" in result.message
+
+
+@pytest.mark.parametrize("failure", ["status", "timeout"])
+async def test_nothing_exceeds_the_hard_limit(
+    failure: str, httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Warm-ups and retries are requests too: 60 connections used to open at
+    once, and a server answering 503 was asked 22 times a second."""
+    monkeypatch.setattr(CourseSettings, "HARD_LIMIT", 10.0)
+    clock = FakeClock()
+    sent: list[float] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        sent.append(clock.elapsed)
+        if failure == "timeout" and request.method == "POST":
+            raise httpx.ReadTimeout("slow")
+        return httpx.Response(503)
+
+    httpx_mock.add_callback(answer, is_reusable=True)
+
+    async def peak() -> None:
+        async with CourseClient(
+            cookies={"SESSION": "s", "token": "t"},
+            headers={"User-Agent": "ua"},
+            settings=CourseSettings(),
+            clock=clock,
+        ) as client:
+            await client.warm_up()
+            requests: list[asyncio.Task[object]] = []
+            for _ in range(60):
+                requests.append(asyncio.create_task(client.select("x", {})))
+                await clock.sleep(0.1)
+            await asyncio.gather(*requests)
+
+    await clock.run(peak())
+
+    gaps = [after - before for before, after in pairwise(sent)]
+    assert min(gaps) > 0.099
+    if failure == "status":
+        # 40 to warm up, one to read the clock, 60 asked once each.
+        assert len(sent) == 101
