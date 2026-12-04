@@ -31,9 +31,11 @@ def test_transport_logging_is_quiet_unless_debugging(tmp_path: Path) -> None:
     log_file = tmp_path / "logs" / "rucourse.log"
     try:
         configure_logging(log_file)
-        assert logging.getLogger("httpx").level == logging.WARNING
+        assert logging.getLogger("httpcore").level == logging.WARNING
         configure_logging(log_file, debug=True)
-        assert logging.getLogger("httpx").getEffectiveLevel() == logging.DEBUG
+        assert logging.getLogger("httpcore").getEffectiveLevel() == logging.DEBUG
+        # It quotes URLs, and a notification's holds the key.
+        assert logging.getLogger("httpx").level == logging.WARNING
     finally:
         logging.getLogger().handlers.clear()
         logging.getLogger("httpx").setLevel(logging.NOTSET)

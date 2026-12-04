@@ -47,9 +47,9 @@ def configure_logging(
     file_handler.setFormatter(formatter)
     root.addHandler(handler)
     root.addHandler(file_handler)
-    # One httpx line per request is most of a long run's log, and it pushes the
-    # lines that explain what happened out of the rotation. --debug keeps them.
+    # One httpx line per request is most of a long run's log, and it quotes the
+    # URL, which for a notification holds the key: never, then, even with
+    # --debug. httpcore has the connections without the URLs.
     # Set either way: configure_logging can run twice in one process.
-    transport_level = logging.NOTSET if debug else logging.WARNING
-    for name in ["httpx", "httpcore"]:
-        logging.getLogger(name).setLevel(transport_level)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.NOTSET if debug else logging.WARNING)

@@ -84,6 +84,8 @@ Notable changes to `rucourse` and `ruclogin`. Both packages share a version.
 
 ### Fixed
 
+- **A notification's key never reaches the log**, not even with `--debug`.
+
 - **The mail server's certificate is checked** before the password is sent.
 
 - **A slow server no longer delays the Peak.** With every slot waiting on a

@@ -160,7 +160,13 @@ class Notifier:
             response.raise_for_status()
         except httpx.HTTPError as exc:
             # The message is a courtesy, not the run: one line, never a stop.
-            LOGGER.warning("Notification to %s failed: %s", self.host, exc)
+            # Not the error's own text, which quotes the URL, key and all.
+            reason = (
+                f"HTTP {exc.response.status_code}"
+                if isinstance(exc, httpx.HTTPStatusError)
+                else type(exc).__name__
+            )
+            LOGGER.warning("Notification to %s failed: %s", self.host, reason)
 
     def _deliver_email(self, text: str) -> None:
         assert self.email is not None

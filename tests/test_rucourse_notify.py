@@ -9,6 +9,7 @@ from typing import Any, ClassVar, cast
 from urllib.parse import unquote
 
 import pytest
+from pytest_httpx import HTTPXMock
 from rich.console import Console
 from rucourse.ledger import Ledger
 from rucourse.notify import Notifier
@@ -73,6 +74,18 @@ def test_a_failed_notification_is_one_warning_and_not_a_stop(
         # Longer than the notifier's own timeout: the warning follows it.
         notifier.wait(5.0)
     assert "Notification to 127.0.0.1:9 failed" in caplog.text
+
+
+def test_a_refused_notification_does_not_log_the_key(
+    httpx_mock: HTTPXMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    httpx_mock.add_response(status_code=400)
+    notifier = Notifier("https://api.day.app/SECRET/{text}")
+    with caplog.at_level("WARNING"):
+        notifier.send("anything")
+        notifier.wait()
+    assert "Notification to api.day.app failed: HTTP 400" in caplog.text
+    assert "SECRET" not in caplog.text
 
 
 def test_an_empty_url_is_off_and_shows_only_a_host() -> None:
