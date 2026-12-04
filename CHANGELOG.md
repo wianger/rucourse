@@ -84,6 +84,8 @@ Notable changes to `rucourse` and `ruclogin`. Both packages share a version.
 
 ### Fixed
 
+- **The mail server's certificate is checked** before the password is sent.
+
 - **A slow server no longer delays the Peak.** With every slot waiting on a
   reply, its first request went out only when one came back.
 

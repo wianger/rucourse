@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ssl
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any, ClassVar, cast
@@ -159,8 +160,15 @@ class _FakeSMTP:
     logins: ClassVar[list[tuple[str, str]]] = []
     started_tls: ClassVar[int] = 0
 
-    def __init__(self, host: str, port: int, timeout: float = 0) -> None:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        timeout: float = 0,
+        context: ssl.SSLContext | None = None,
+    ) -> None:
         del timeout
+        self.tls = context
         _FakeSMTP.sent.append({"host": f"{host}:{port}"})
 
     def __enter__(self) -> _FakeSMTP:
@@ -169,10 +177,13 @@ class _FakeSMTP:
     def __exit__(self, *_exc: object) -> None:
         return None
 
-    def starttls(self) -> None:
+    def starttls(self, context: ssl.SSLContext) -> None:
+        self.tls = context
         _FakeSMTP.started_tls += 1
 
     def login(self, user: str, password: str) -> None:
+        assert self.tls is not None, "the password would go in the clear"
+        assert self.tls.verify_mode is ssl.CERT_REQUIRED
         _FakeSMTP.logins.append((user, password))
 
     def send_message(self, message: Any) -> None:
@@ -231,8 +242,9 @@ def test_port_587_starts_tls(smtp: type[_FakeSMTP]) -> None:
     route = EmailRoute(
         host="smtp.163.com", port=587, user="u@163.com", password="p", to="u@163.com"
     )
-    Notifier(email=route).send("Won 算法")
-    Notifier(email=route).wait()
+    notifier = Notifier(email=route)
+    notifier.send("Won 算法")
+    notifier.wait()
     assert smtp.started_tls == 1
 
 

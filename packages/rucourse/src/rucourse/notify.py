@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import smtplib
+import ssl
 import threading
 from dataclasses import dataclass
 from email.message import EmailMessage
@@ -71,13 +72,17 @@ class EmailRoute:
         message["To"] = self.to
         message["Subject"] = SUBJECT_PREFIX + text.splitlines()[0]
         message.set_content(text)
+        # Without a context of its own, smtplib checks no certificate at all.
+        tls = ssl.create_default_context()
         if self.port == 465:
-            with smtplib.SMTP_SSL(self.host, self.port, timeout=15) as smtp:
+            with smtplib.SMTP_SSL(
+                self.host, self.port, timeout=15, context=tls
+            ) as smtp:
                 smtp.login(self.user, self.password)
                 smtp.send_message(message)
         else:
             with smtplib.SMTP(self.host, self.port, timeout=15) as smtp:
-                smtp.starttls()
+                smtp.starttls(context=tls)
                 smtp.login(self.user, self.password)
                 smtp.send_message(message)
 
