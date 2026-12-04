@@ -6,11 +6,13 @@ from typing import Any
 
 import pytest
 from driving import drive  # type: ignore[import-untyped]
-from rucourse.clock import FakeClock
+from fake_clock import FakeClock  # type: ignore[import-untyped]
 from rucourse.course import Course
+from rucourse.interlude import WARMUP_SECONDS
 from rucourse.outcome import read_reply
 from rucourse.runner import RunOutcome
 from rucourse.settings import CourseSettings
+from rucourse.window import LASTS, OPENS_BEFORE_MARK
 
 BASE = datetime(2026, 7, 27, 15, 0, 0)
 
@@ -48,9 +50,7 @@ def clock() -> FakeClock:
     return FakeClock(BASE)
 
 
-SETTINGS = CourseSettings(silent=True, requests_per_second=2, peak_seconds=0)
-"""No Peak: these tests are about the geometry of rounds and gaps, and want a
-round to take several windows to get through fifty requests."""
+SETTINGS = CourseSettings(silent=True, requests_per_second=2)
 
 
 async def _run(
@@ -78,17 +78,15 @@ async def _run(
     )
 
 
-def _position(elapsed: float, settings: CourseSettings) -> float:
+def _position(elapsed: float) -> float:
     """Where a request landed inside its round, in seconds after the opening."""
     moment = BASE + timedelta(seconds=elapsed)
     into_period = (
-        (moment.minute % settings.round_interval_minutes) * 60
+        (moment.minute % SETTINGS.round_interval_minutes) * 60
         + moment.second
         + moment.microsecond / 1e6
     )
-    return (into_period + settings.round_lead_seconds) % (
-        settings.round_interval_minutes * 60
-    )
+    return (into_period + OPENS_BEFORE_MARK) % (SETTINGS.round_interval_minutes * 60)
 
 
 def _courses(*names: str) -> list[Course]:
@@ -113,17 +111,16 @@ async def test_requests_only_go_out_inside_the_window(
     outcome = await _run(tmp_path, clock, client, _courses("first", "second"))
 
     assert outcome.pending == []
-    positions = [_position(sent, SETTINGS) for sent in client.sent_at]
+    positions = [_position(sent) for sent in client.sent_at]
     assert positions, "the run sent nothing at all"
     # The clock is read inside the request coroutine, which the event loop only
     # gets to once the next pacing sleep has already moved it on -- hence one
     # pacing interval of slack. The failure this guards against is a request
     # landing in the ~270s quiet stretch between rounds, not a 0.5s tail.
     slack = 1 / SETTINGS.requests_per_second
-    assert max(positions) <= SETTINGS.round_window_seconds + slack
-    # It cannot have finished inside one round: 50 requests at 2/s need 25s,
-    # and a round is 31s long but starts part-way through here.
-    assert clock.elapsed > SETTINGS.round_window_seconds
+    assert max(positions) <= LASTS + slack
+    # Fifty requests at two a second do not fit in one round.
+    assert clock.elapsed > LASTS
 
 
 async def test_the_run_crosses_the_gap_and_starts_the_next_round_on_time(
@@ -143,8 +140,8 @@ async def test_the_run_crosses_the_gap_and_starts_the_next_round_on_time(
     # The first warm-up is at startup, before anything is timed; the rest
     # are each just before their own round.
     for warmed in client.warmed_at[1:]:
-        until_open = period - _position(warmed, SETTINGS)
-        assert 0 < until_open <= SETTINGS.connection_warmup_seconds
+        until_open = period - _position(warmed)
+        assert 0 < until_open <= WARMUP_SECONDS
 
 
 async def test_a_deadline_stops_the_run_between_rounds(

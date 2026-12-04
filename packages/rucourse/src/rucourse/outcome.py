@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
 from enum import Enum
 from typing import Any
 
@@ -21,16 +20,13 @@ SERVER_ERROR_PREFIX = "server_error:"
 SESSION_LOST_PREFIX = "session_lost:"
 
 
-def describe_replies(outcomes: Mapping[Outcome, int] | Mapping[str, int]) -> str:
+def describe_replies(outcomes: Mapping[Outcome, int]) -> str:
     """Replies in the academic system's own terms, commonest first: the
     common one is the story and the rare one is the footnote."""
     if not outcomes:
         return "no replies"
     ranked = sorted(outcomes.items(), key=lambda item: -item[1])
-    return ", ".join(
-        f"{count} {name.value if isinstance(name, Outcome) else name}"
-        for name, count in ranked
-    )
+    return ", ".join(f"{count} {name.value}" for name, count in ranked)
 
 
 class Outcome(Enum):
@@ -88,10 +84,6 @@ class Reply:
     message: str
     status: str
     """Short label for the dashboard, without the course name in it."""
-    sent_at: datetime | None = None
-    """Local clock, when the request went out. Stamped by the Round."""
-    latency: float | None = None
-    """Seconds until the reply came back. Stamped by the Round."""
     unanswered: bool = False
     """An attempt before this answer may have reached the academic system
     without its own answer coming back."""

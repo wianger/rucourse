@@ -56,9 +56,7 @@ uv sync --all-packages
 uv run playwright install chromium
 
 uv run rucourse setup            # sign in, click each course you want, check the setup
-uv run rucourse run --simulate   # rehearse a night in a few seconds
 uv run rucourse run
-uv run rucourse tune             # the morning after: what the records say
 ```
 
 ## Commands
@@ -71,7 +69,6 @@ uv run rucourse courses    # list / move / remove captured courses
 uv run rucourse doctor     # offline: what the setup is missing
 uv run rucourse check      # online: is the saved session still good?
 uv run rucourse run        # the selection loop (-y skips the confirmation)
-uv run rucourse run --simulate   # rehearse a night against a fake system
 uv run rucourse paths
 uv run rucourse config list
 
@@ -140,41 +137,13 @@ Both `check` commands are read-only: with no saved session they say so and exit
 non-zero rather than opening a browser. They distinguish "the server said no" from
 "the server did not answer", so a network blip never sends you off to sign in again.
 
-### Rehearsing a night
-
-```bash
-uv run rucourse run --simulate            # three rounds
-uv run rucourse run --simulate --until 23:59   # until a chosen time
-```
-
-The simulated academic system is deliberately unkind: its clock is a second or so
-off yours, replies take their time, one request in twenty is refused and one in
-fifty never arrives. A seat is released on the mark of the next round, so you
-can watch the peak win one. Nothing is sent, and the rehearsal runs against a
-throwaway state directory — it never writes to your `courses.json`.
-
-It is a rehearsal, not a forecast. The real system is slower, less predictable,
-and counts what you send.
-
 ### Rounds
 
-Requests do not go out continuously. The window opens `round_lead_seconds` before
-every round mark and stays open for `round_window_seconds` — 31 seconds out
-of every 5 minutes by default. Between rounds the session is checked once, right
-after the round, and the connection pool is opened just before the window, so the
-first requests of a round do not pay for a TLS handshake. The window is aligned to
-the server's clock, read from the `Date` header of the responses.
-
-### The peak
-
-Seats are released *on* the five-minute mark, so a window is not sent flat. For
-`peak_seconds` around the mark — starting 2 seconds before it — requests go out
-at `peak_requests_per_second` with as many in flight as that needs; the rest of
-the window, the shoulders, is paced at `requests_per_second` as before. With the
-defaults that is 60 requests in the six seconds that can win a seat and about
-50 across the other 25, where before it was two in the second that mattered.
-The connection pool is warmed for the peak, because a connection opened
-*during* the peak costs a handshake at the one moment it matters.
+Seats are released on every five-minute mark of the academic system's clock, so
+requests go out only in the six seconds around it -- from two seconds before --
+at no more than ten a second, shared equally between the courses. Between rounds
+nothing is sent but one session check and, just before the next round, a few
+connections being opened.
 
 ### Session loss
 
@@ -193,18 +162,15 @@ Some nights, around 23:00, the academic system starts answering every request
 with HTTP 404 and stays that way until 06:00. A round that comes back all "not
 found" puts the run into **closure**: no more rounds, one probe request every
 fifteen minutes in case the night was shorter than usual, and rounds resume at
-`reopens_at` (default `06:00`, on the server's clock) or at the first probe
+06:00 on the server's clock or at the first probe
 that is answered — whichever comes first. `--until` still ends the run on time.
 The session will be long dead by morning; the first check or the first reply
 finds that out and signs in again.
 
 ### Preference order
 
-Courses are tried in the order `rucourse courses list` shows, first at the top.
-Reorder with `rucourse courses move 2 1`. This matters beyond taste: the category
-quota is shared, so winning a lower choice can spend the quota the top choice
-needed. Set `preference_weight` below 1 to aim more of the request budget at the
-courses nearer the top.
+`rucourse courses move 2 1` reorders the list. The order is yours to keep: every
+course gets the same share of requests.
 
 ### Running unattended
 
@@ -215,7 +181,7 @@ uv run rucourse run --yes --from 09:00 --until 12:00   # selection opens at nine
 
 `--from` holds the run until the first round can be aimed at the first
 five-minute mark at or after that time — the window still opens its usual lead
-before the mark, so `--from 09:00` sends its first requests at 08:59:45. The
+before the mark, so `--from 09:00` sends its first requests at 08:59:58. The
 pre-flight runs at once, so a dead session is found at breakfast rather than at
 nine; the status bar counts down to the start. Both flags take `HH:MM` (the
 coming one, today or tomorrow) or `YYYY-MM-DD HH:MM`, on this machine's clock.
@@ -237,22 +203,8 @@ been penalised for less.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `requests_per_second` | `2.0` | Target launch rate on the shoulders. At most the hard limit. |
-| `max_concurrent_requests` | `8` | In-flight request cap on the shoulders. Requests are issued concurrently, so throughput is not limited by a single round trip. |
-| `preference_weight` | `1.0` | Below 1 aims more requests at the top of the course list; `0.5` gives the first choice twice the share of the second. |
+| `requests_per_second` | `10` | At most the hard limit. |
 | `round_interval_minutes` | `5` | Minutes between selection rounds. Must be `>= 2` and divide 60, since rounds are placed by `minute % round_interval_minutes` and that resets on the hour. |
-| `round_lead_seconds` | `15` | Open the sending window this long before each round mark. |
-| `round_window_seconds` | `31` | How long the window stays open. With the defaults it runs from `:45` to `:16` around every 5-minute mark. |
-| `peak_seconds` | `6` | The peak: how long the fast stretch around the mark lasts. It begins 2s before the mark. `0` disables it. |
-| `peak_requests_per_second` | `10.0` | Launch rate inside the peak. At most the hard limit. The in-flight cap during the peak is `peak_requests_per_second × peak_seconds`. |
-| `connection_warmup_seconds` | `8.0` | Open the connection pool this long before the window. A cold pool costs a DNS + TCP + TLS handshake on the first requests of a round; opening eight connections measured 3.2-5.2s here, and up to forty are opened, no faster than the hard limit. `0` disables. |
-| `burst_seconds` | `20` | With `--burst`, send immediately for this long at startup instead of waiting for a window. These are real selection requests. |
-| `acceptance_warning_fraction` | `0.5` | Warn when the slowest course is accepted at less than this fraction of its share of `requests_per_second`. |
-| `request_timeout_seconds` | `10.0` | Read/write timeout. A request still waiting holds one of the concurrency slots, so this trades throughput against giving a slow server time to answer; the academic system has been measured taking up to 3.6s on a warm connection. |
-| `connect_timeout_seconds` | `15.0` | Budget for opening a connection. DNS + TCP + TLS to `jw.ruc.edu.cn` measures 2-3s when idle and longer under load, which is why it is not shared with the read timeout. |
-| `pool_timeout_seconds` | `15.0` | How long a request waits for a free connection. The pool is sized above the in-flight cap, so reaching this means something is stuck. |
-| `max_request_retries` | `1` | Retries per request on transport errors. Connect and pool timeouts are never retried: the connection layer is already saturated, and retrying from inside the slot only lengthens the queue. |
-| `session_check_timeout_seconds` | `30.0` | Timeout for the one session check between rounds. It runs at the start of the wait, and only when it and a sign-in would both fit before the window. |
 | `silent` | `false` | Set to `true` to mute the chime played when a course is won. |
 | `notify_url` | *(off)* | Where to tell a phone what the chime tells the room: a seat won, a run that could not sign back in, and the summary. With `{text}` in the URL the message goes there and the URL is fetched (Bark, ServerChan); without, the message is the body of a POST (ntfy, a webhook). `off` clears it. |
 | `notify_email` | *(off)* | The same three messages by email, to this address. Needs the three `smtp_*` keys below; `doctor` says which is still missing. |
@@ -260,8 +212,6 @@ been penalised for less.
 | `smtp_port` | `465` | `465` is implicit TLS, `587` STARTTLS — whichever the provider says. |
 | `smtp_user` | | The account to send from; usually the same address as `notify_email`. |
 | `smtp_password` | | For QQ Mail and 163 this is the SMTP **authorisation code** (授权码) from the mailbox's settings, not the account password. Shown masked by `config`. |
-| `reopens_at` | `06:00` | When the academic system comes back after a night of "not found". A run in closure resumes rounds here, on the server's clock. |
-| `log_interval_seconds` | `2.0` | How often progress is logged while requests are going out. |
 
 `ruclogin` has its own `config.toml` with `username`, `browser`
 (`chromium` / `chrome` / `msedge`), `headless` and timeouts. The password is stored
@@ -294,7 +244,7 @@ the reason a run gave up (a session it could not renew), and the closing summary
 — and nothing else: no payload, cookie or token, only course names, times and
 counts. A notification that fails is one warning in the log, never a stopped
 run. `doctor` shows where they would go — the host, the address — and never a
-key or a password. A rehearsal sends none.
+key or a password.
 
 ## Privacy
 
@@ -310,40 +260,9 @@ Passwords go to the system keyring, never to disk in plain text unless you pass
 
 ## Watching a run
 
-`rucourse run` shows a live table — one row per course with its request count,
-unproductive share and current state — plus a header line with the send rate, the total
-and, between rounds, a countdown to the next one. Warnings and "Selected X" scroll
-above the table rather than disturbing it.
-
-Pass `--verbose` (or `--debug`) when you would rather have the raw log stream; the
-table is also skipped automatically when output is not a terminal, so piping to a
-file or running under cron stays clean. Everything goes to the log file either way.
-
-`rucourse run` prints a summary on exit — what was secured, what was not, how many
-requests and how long — including when you stop it with Ctrl+C. Logs rotate at 5 MB.
-
-### The round record
-
-Every run also leaves a **round record**: one JSONL file under the `records`
-directory that `rucourse paths` reports, named for the moment the run started.
-It has a line per round — requests sent, what came back, latency spread, the
-server-clock offset, how many requests were in flight at the peak — and a line
-for every reply that said anything other than "no seats", placed in seconds
-from the five-minute mark it was aimed at. The summary quotes it:
-
-```
-Won 经济学原理I07班 at +3.2s from the 13:00 mark (Round 14 of 27, 71 requests, offset -1.4s)
-```
-
-Seats are released on the mark, so where in the round a reply landed is the
-one number worth tuning by. Nothing from a payload, cookie or token is written
-to a record, and they are kept indefinitely (a night is a few kilobytes).
-
-`--simulate` writes the same file, under `records/rehearsals` rather than
-among the real ones. `rucourse tune` reads rehearsals only while no real
-round is on record, and says so at the top when it does — so the whole loop,
-`run --simulate` then `tune`, can be tried before a night is spent, and a
-rehearsal is never mistaken for evidence about the academic system.
+`rucourse run` shows what it is doing, when seats are released next, the session,
+and the last reply for each course. Every round leaves one line. Pass `--verbose`
+or `--debug` for the log stream instead. The log file has it all either way.
 
 ## Runtime paths
 

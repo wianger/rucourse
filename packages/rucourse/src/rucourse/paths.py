@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -52,23 +51,6 @@ class CoursePaths:
     @property
     def log_file(self) -> Path:
         return self.log_dir / "rucourse.log"
-
-    @property
-    def runs_dir(self) -> Path:
-        """Where Round records go: one file per run, kept for good."""
-        return self.log_dir / "runs"
-
-    def run_record_file(self, started: datetime) -> Path:
-        return self.runs_dir / f"{started:%Y-%m-%dT%H-%M-%S}.jsonl"
-
-    @property
-    def rehearsals_dir(self) -> Path:
-        """Where a Simulated run's Round records go: beside the real ones,
-        never among them, so that nothing reading `runs_dir` can sum the two."""
-        return self.runs_dir / "rehearsals"
-
-    def rehearsal_record_file(self, started: datetime) -> Path:
-        return self.rehearsals_dir / f"{started:%Y-%m-%dT%H-%M-%S}.jsonl"
 
     @property
     def package_ring_file(self) -> Path:

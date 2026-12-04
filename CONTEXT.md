@@ -19,15 +19,14 @@ interpreted beyond the two fields the glossary names.
 _Avoid_: body, request, course data
 
 **Preference position**:
-A Course's rank in `courses.json`, first being most wanted. Determines its share
-of requests, because the category quota is shared and winning a lower choice can
-spend the quota the top choice needed.
+A Course's rank in `courses.json`, first being most wanted. What the list shows
+and what tells two Courses of one name apart; requests are shared equally.
 _Avoid_: priority, index, order
 
 ### Timing
 
 **Round**:
-One burst of selection requests, aimed at a single moment when seats are
+One volley of selection requests, aimed at a single moment when seats are
 released. Rounds repeat on a fixed interval.
 _Avoid_: attempt, cycle, pass
 
@@ -44,28 +43,14 @@ only thing that makes winning one possible.
 _Avoid_: drop, opening, release time
 
 **Phase**:
-Where a run stands with respect to sending, the one question a Round asks.
-Exactly one of: Interlude, Shoulder, Peak, Closure, Finished — with a Burst
-being a Shoulder aimed at nothing. What the screen names first, because it is
-the answer to "what is it doing right now?"
+Where a run stands with respect to sending. Exactly one of: Interlude, Sending,
+Finished.
 _Avoid_: state, mode, stage, idle, closed (that word belongs to Closure)
 
 **Window**:
-The stretch of time within a Round when requests may be sent. It opens a lead
-before the interval mark and stays open for a fixed duration.
+The six seconds around a Seat release when requests may be sent, opening two
+seconds before the mark.
 _Avoid_: slot, opening
-
-**Peak**:
-The few seconds of a Window centred on the Seat release, when requests go out
-as fast as the Hard limit allows and as many as that needs in flight. The part
-of a Round that can win; everything else is there to serve it.
-_Avoid_: burst (that is a startup check), spike, surge
-
-**Shoulder**:
-The rest of a Window on either side of the Peak, paced at the ordinary rate.
-Cheap presence: it samples the Server clock and catches a release that lands a
-little off the mark, but is not where seats are won.
-_Avoid_: tail, margin, padding
 
 **Interlude**:
 The stretch between one Window and the next. Two jobs have to finish inside it
@@ -97,18 +82,9 @@ the Stop time, because it is the user's morning. Not a Stop time in reverse:
 a Stop time cuts a Window short, a Start time never moves one.
 _Avoid_: delay, schedule, wait until, begin
 
-**Burst**:
-Sending live selection requests immediately at startup, ignoring the Window, to
-prove the pipeline works before the Round that matters. Real requests against a
-real account, not a rehearsal.
-_Avoid_: warmup, test, dry run
-
 **Hard limit**:
-The request rate no setting may exceed: ten a second. Inherited from the
-ancestor project, which capped its speed so that the tool could not be made
-abusive without editing its source. The Peak runs at it; nothing runs above
-it; and it is not a setting, because a cap that a config file can raise is
-not a cap.
+The request rate nothing may exceed: ten a second, retries and warm-ups included.
+Not a setting, because a cap that a config file can raise is not a cap.
 _Avoid_: rate limit (that is the pacing), ceiling, max rate
 
 **Warm-up**:
@@ -116,27 +92,12 @@ Opening pooled connections ahead of a Window so the first requests of a Round do
 not pay for DNS, TCP and TLS. Concerns connections only, never scheduling.
 _Avoid_: preheat, priming
 
-**Tally**:
-The running count of Replies by Outcome, for the Round in progress and for
-the run so far. What the screen shows while a run is on; lives only as long
-as the run, unlike the Round record, which outlives it.
-_Avoid_: stats, counters, totals
-
-**Round record**:
-The account of one Round that outlives the run: how many requests were sent,
-what each reply was, how long replies took, how far the Server clock stood from
-the Local clock, and at what second past the mark every reply other than "no
-seats" landed. The only evidence a Round leaves behind; tuning reads it, a
-rehearsal writes it too.
-_Avoid_: stats, metrics, telemetry, log
-
 ### Outcomes
 
 **Reply**:
 What the academic system answered to one selection request — or, when nothing
 came back, what stands in for an answer. Carries exactly one Outcome, the
-system's own error code, and how long it took. A Round is made of Replies;
-the Round record keeps one line for each.
+system's own error code, and how long it took. A Round is made of Replies.
 _Avoid_: result, response (that is the raw JSON inside a Reply), selection result
 
 **Outcome**:
@@ -173,7 +134,7 @@ in case the night was shorter than usual, and signing in afresh before the
 first Round of the morning.
 _Avoid_: outage, downtime, maintenance, offline
 
-### Rehearsal and refusal
+### Refusal
 
 **Pre-flight**:
 Everything that must be true before a night of requests is worth starting. What
@@ -181,12 +142,6 @@ it finds is either fatal — the night is already lost, so the run refuses — o
 advisory, said once and stepped over. `doctor` is the command that runs the
 offline half of it, in the CLI idiom; the check itself is the Pre-flight.
 _Avoid_: validation, health check
-
-**Simulated run**:
-A whole night of Rounds against a stand-in for the academic system, finished in
-seconds. Sends nothing, spends nothing, and never writes to the real course
-list. Not a Burst, which is real requests against a real account.
-_Avoid_: dry run, test run, mock
 
 ### Session
 

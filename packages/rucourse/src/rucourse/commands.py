@@ -1,7 +1,7 @@
 """What the commands do, apart from parsing their arguments.
 
-`cli.py` turns flags into calls; this turns calls into a night, a rehearsal
-or a one-line failure. Kept apart so the orchestration can be read -- and
+`cli.py` turns flags into calls; this turns calls into a night or a one-line
+failure. Kept apart so the orchestration can be read -- and
 called from a test -- without typer in the way.
 """
 
@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Coroutine
 from datetime import datetime, timedelta
-from typing import Any, cast
+from typing import Any
 
 import typer
 from rich.console import Console
@@ -21,7 +21,6 @@ from .preflight import PreFlight
 from .present import confirm_the_risk, print_report
 from .runner import CourseRunner
 from .settings import CourseSettings
-from .simulation import Rehearsal
 from .ui import RunDashboard
 
 console = Console()
@@ -29,18 +28,6 @@ console = Console()
 # Failures a user can act on: a missing course list, an expired session, a
 # network that is down. Not bugs.
 EXPECTED_FAILURES = (ValueError, RuntimeError, TimeoutError, OSError)
-
-
-def _expected_messages(exc: BaseException) -> list[str]:
-    """Messages from *exc*, flattening exception groups; empty if unexpected."""
-    if isinstance(exc, BaseExceptionGroup):
-        group = cast(BaseExceptionGroup[BaseException], exc)
-        return [
-            message
-            for nested in group.exceptions
-            for message in _expected_messages(nested)
-        ]
-    return [str(exc)] if isinstance(exc, EXPECTED_FAILURES) else []
 
 
 def run_async[T](coro: Coroutine[Any, Any, T]) -> T:
@@ -56,16 +43,8 @@ def run_async[T](coro: Coroutine[Any, Any, T]) -> T:
         # a traceback the user did not ask for.
         console.print("\nInterrupted.")
         raise typer.Exit(130) from None
-    except (BaseExceptionGroup, *EXPECTED_FAILURES) as exc:
-        # Groups are unwrapped because a failure inside the run's TaskGroup
-        # arrives wrapped, and a plain `except RuntimeError` walks straight past
-        # it into a traceback. Anything unexpected still raises: that is a bug,
-        # and hiding it behind a tidy one-line message helps nobody.
-        messages = _expected_messages(exc)
-        if not messages:
-            raise
-        for message in messages:
-            console.print(f"[red]{message}[/red]")
+    except EXPECTED_FAILURES as exc:
+        console.print(f"[red]{exc}[/red]")
         raise typer.Exit(1) from None
 
 
@@ -134,7 +113,6 @@ async def run_night(
     paths: CoursePaths,
     settings: CourseSettings,
     *,
-    burst: bool,
     assume_yes: bool = False,
     force: bool = False,
     dash: RunDashboard | None = None,
@@ -158,34 +136,11 @@ async def run_night(
             console.print(f"[yellow]{finding.name}:[/yellow] {finding.detail}")
     confirm_the_risk(console, assume_yes=assume_yes)
     console.print("Press Ctrl+C at any time to stop; progress is summarised on exit.")
-    runner = CourseRunner.create(
+    runner = CourseRunner(
         paths=paths,
         settings=settings,
         dashboard=dash,
         stop_time=stop_time,
         start_time=start_time,
     )
-    await runner.run(burst=burst)
-
-
-async def rehearse(
-    paths: CoursePaths,
-    settings: CourseSettings,
-    *,
-    stop_time: datetime | None = None,
-    start_time: datetime | None = None,
-) -> None:
-    """Rehearse a night in a few seconds, against a university that is not there.
-
-    Answers a stranger's two questions at the two moments they arise: did
-    this install, and would my night have worked.
-    """
-    rehearsal = Rehearsal.plan(paths, settings, until=stop_time, start=start_time)
-    console.print(f"[dim]{rehearsal.describe}[/dim]")
-    # The same screen a real run shows, fast-forwarded: what you read in a
-    # rehearsal is literally what you will read at night. The dashboard ticks
-    # on the rehearsal's clock, so the frame keeps up with the jumps.
-    dashboard = RunDashboard(
-        console, enabled=console.is_terminal, clock=rehearsal.clock
-    )
-    await rehearsal.run(settings, dashboard=dashboard)
+    await runner.run()

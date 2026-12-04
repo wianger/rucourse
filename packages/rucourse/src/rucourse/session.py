@@ -6,13 +6,13 @@ from datetime import datetime
 from ruclogin import LoginSession, SessionState, check_cookies_detailed
 
 from .client import CourseClient
-from .settings import CourseSettings
 from .ui import RunDashboard
 
 LOGGER = logging.getLogger("rucourse")
 
 DOMAIN = "jw"
 
+CHECK_TIMEOUT_SECONDS = 30.0
 # What `ruclogin` waits for a sign-in before giving up, when it will not say.
 # What a mid-run sign-in may cost. Not `login_timeout_seconds`: that is how
 # long to wait for a *person*, and nobody is there. This is the bound on the
@@ -45,11 +45,9 @@ class SessionKeeper:
         self,
         *,
         login_session: LoginSession,
-        settings: CourseSettings,
         dashboard: RunDashboard,
     ) -> None:
         self.login_session = login_session
-        self.settings = settings
         self.dashboard = dashboard
         # The dashboard's clock, not a fourth parameter: the time a check
         # happened is shown on the same screen, so it is read on that clock.
@@ -58,17 +56,6 @@ class SessionKeeper:
         """Local time the Session was last confirmed usable, if ever."""
         self.renewing = False
         """A sign-in is in progress right now."""
-
-    @property
-    def reauthentication_seconds(self) -> float:
-        """How long a mid-run sign-in may block for.
-
-        Deliberately not `login_timeout_seconds`. That is how long to wait for
-        a person to solve a captcha, and it is longer than a whole round -- so
-        budgeting for it meant a run could never fit a sign-in and stopped
-        instead, even where the automatic one would have taken twenty seconds.
-        """
-        return MID_RUN_SIGN_IN_SECONDS
 
     async def cookies(self) -> dict[str, str]:
         """The session to start the run with, signing in if there is none."""
@@ -84,7 +71,7 @@ class SessionKeeper:
         check = await check_cookies_detailed(
             cookies,
             DOMAIN,
-            timeout=self.settings.session_check_timeout_seconds,
+            timeout=CHECK_TIMEOUT_SECONDS,
         )
         if check.state is SessionState.UNREACHABLE:
             # A timed-out check is not an expired session. Re-authenticating on

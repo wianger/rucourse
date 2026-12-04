@@ -10,43 +10,42 @@ from rich.console import Console, RenderableType
 from rich.live import Live
 
 from .clock import Clock, SystemClock
-from .frame import render, window_title
+from .frame import render
 from .view import RunView
 
 
 class RunDashboard:
     """The live frame a run is watched through, in place of a log stream.
 
-    Renders a `RunView` and nothing else. Shares its ``Console`` with the
-    logging handler, so warnings scroll above the frame instead of tearing
-    it; the timeline lines a Round leaves behind go the same way through
-    `say`. Disabled (and reduced to a no-op) when the output is not a
-    terminal or the user asked for raw logs with --verbose/--debug.
+    Shares its ``Console`` with the logging handler, so warnings scroll above
+    the frame instead of tearing it. Disabled (and reduced to a no-op) when the
+    output is not a terminal, or for --verbose/--debug.
     """
 
     def __init__(
-        self,
-        console: Console,
-        *,
-        enabled: bool,
-        clock: Clock | None = None,
+        self, console: Console, *, enabled: bool, clock: Clock | None = None
     ) -> None:
         self.console = console
         self.clock: Clock = clock or SystemClock()
         self.enabled = enabled
-        """Drawing at all: off for --verbose and where there is no terminal."""
         self._live: Live | None = None
         self._frame = 0
 
     def __enter__(self) -> RunDashboard:
         if self.enabled:
-            self._live = Live(
-                console=self.console,
-                refresh_per_second=4,
-                transient=False,
-            )
+            self._live = Live(console=self.console, refresh_per_second=4)
             self._live.__enter__()
         return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        if self._live is not None:
+            self._live.__exit__(exc_type, exc, traceback)
+            self._live = None
 
     @contextmanager
     def paused(self) -> Generator[None]:
@@ -60,32 +59,13 @@ class RunDashboard:
             if live is not None:
                 live.start(refresh=True)
 
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        if self._live is not None:
-            self._live.__exit__(exc_type, exc, traceback)
-            self._live = None
-
     def say(self, line: RenderableType) -> None:
         """Leave a line in scrollback above the frame. Nothing when disabled:
         the log stream is saying it already."""
         if self._live is not None:
             self.console.print(line)
 
-    def finish(self, panel: RenderableType) -> None:
-        """The run's last word, after the frame has stopped moving."""
-        self.console.print(panel)
-
     def update(self, view: RunView) -> None:
-        if self._live is None:
-            return
-        self._frame += 1
-        self._live.update(self.render(view))
-        self.console.set_window_title(window_title(view))
-
-    def render(self, view: RunView) -> RenderableType:
-        return render(view, tick=self._frame, width=self.console.width)
+        if self._live is not None:
+            self._frame += 1
+            self._live.update(render(view, tick=self._frame))

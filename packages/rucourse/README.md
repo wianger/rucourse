@@ -27,28 +27,23 @@ macOS and Windows have code paths but are untested.
 
 ```bash
 rucourse setup            # sign in, click each course you want, check the setup
-rucourse run --simulate   # rehearse a night in a few seconds; nothing is sent
 rucourse run              # the real thing
-rucourse tune             # the morning after: what the records say
 ```
 
 ## What it does
 
-- Requests go out in **rounds**, aimed by the academic system's own clock at
-  the five-minute marks when seats are released, with a short fast **peak**
-  around the mark and nothing between rounds.
+- Requests go out in **rounds**: the six seconds around each five-minute mark,
+  by the academic system's own clock, when seats are released.
 - The **pre-flight** refuses to start a night that would be wasted — no
   session, an empty or mixed course list, a semester no longer being selected.
   `rucourse doctor` runs it offline.
 - A session that expires is **signed in again automatically**, captcha included.
   A night when the system goes away is waited out, not abandoned.
-- Every run leaves a **round record**; `rucourse tune` reads it and says what
-  to change.
 - A seat won, a run that gave up, and the summary can reach a phone: by
   `notify_url` (Bark, ServerChan, ntfy or any webhook) or by `notify_email`.
 - Nothing leaves your machine but requests to the RUC hosts and, if you set
   one, that URL. No telemetry; cookies and tokens never reach the log.
 
-The full account — every command, every setting, how rounds and the peak are
+The full account — every command, every setting, how rounds are
 timed, what the pre-flight checks — is in the
 [workspace README](https://github.com/wianger/rucourse#readme).

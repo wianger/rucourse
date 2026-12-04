@@ -68,11 +68,13 @@ SSO_HOST = "v.ruc.edu.cn"
 # Long enough that connections opened just before a round survive to the start
 # of it and last through it. httpx's 5s default drops them while we wait.
 KEEPALIVE_EXPIRY_SECONDS = 120.0
-POOL_HEADROOM = 4
-# How many seconds of Peak the warm-up opens connections for. The academic
-# system has been measured answering in up to 3.6s, so this many seconds of
-# launches is what can be in flight at once.
-WARMUP_PEAK_SECONDS = 4
+# Replies take under a tenth of a second, so a few connections carry ten
+# requests a second. More are opened when the server is slow.
+WARM_CONNECTIONS = 3
+# A selection request that has not answered by now is not going to. Opening a
+# connection has its own budget: DNS, TCP and TLS take seconds here.
+TIMEOUT = httpx.Timeout(10, connect=15, pool=15)
+RETRIES = 1
 
 
 class CourseClient:
@@ -81,50 +83,25 @@ class CourseClient:
         *,
         cookies: Mapping[str, str],
         headers: Mapping[str, str],
-        settings: CourseSettings,
         server_clock: ServerClock | None = None,
         clock: Clock | None = None,
     ) -> None:
         self.cookies = dict(cookies)
         self.headers = filter_headers(headers)
-        self.settings = settings
         self.clock: Clock = clock or SystemClock()
         self.server_clock = server_clock or ServerClock(self.clock)
         self._client: httpx.AsyncClient | None = None
         # The Hard limit is on what reaches the academic system, so it sits
         # where every request leaves: retries, warm-ups and probes included.
-        self._hard_limit = RateLimiter(settings.HARD_LIMIT, self.clock)
-
-    @property
-    def warmup_size(self) -> int:
-        return min(
-            self.settings.peak_inflight_cap,
-            int(self.settings.HARD_LIMIT * WARMUP_PEAK_SECONDS),
-        )
-
-    @property
-    def pool_size(self) -> int:
-        return self.settings.peak_inflight_cap + POOL_HEADROOM
+        self._hard_limit = RateLimiter(CourseSettings.HARD_LIMIT, self.clock)
 
     async def __aenter__(self) -> CourseClient:
         self._client = httpx.AsyncClient(
-            timeout=httpx.Timeout(
-                self.settings.request_timeout_seconds,
-                connect=self.settings.connect_timeout_seconds,
-                pool=self.settings.pool_timeout_seconds,
-            ),
+            timeout=TIMEOUT,
             cookies={"SESSION": self.cookies.get("SESSION", "")},
             headers={"User-Agent": self.headers.get("User-Agent", "")},
             limits=httpx.Limits(
-                # Sized for the Peak, which is where the connections are
-                # needed, and above its in-flight cap on purpose. A connection
-                # that is being retried or closed still counts against the
-                # pool for a moment, and with no headroom that shows up as a
-                # pool timeout on a request that had a slot and should have
-                # gone out.
-                max_connections=self.pool_size,
-                max_keepalive_connections=self.pool_size,
-                keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
+                max_connections=100, keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS
             ),
         )
         return self
@@ -153,10 +130,8 @@ class CourseClient:
                 return False
             return True
 
-        # Overlapping, so each one has to open its own connection, because a
-        # connection opened *during* the Peak costs a handshake at the one
-        # moment it matters. Paced by the Hard limit like everything else.
-        results = await asyncio.gather(*[open_one() for _ in range(self.warmup_size)])
+        # Overlapping, so each one has to open its own connection.
+        results = await asyncio.gather(*[open_one() for _ in range(WARM_CONNECTIONS)])
         opened = sum(results)
         if opened:
             # One more, on a connection that is now open, purely to read a
@@ -220,7 +195,7 @@ class CourseClient:
         )
         last_error: Exception | None = None
         unanswered = False
-        attempts = self.settings.max_request_retries + 1
+        attempts = RETRIES + 1
         for attempt in range(attempts):
             try:
                 response = await self._request(

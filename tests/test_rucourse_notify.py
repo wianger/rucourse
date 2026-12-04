@@ -13,7 +13,7 @@ from pytest_httpx import HTTPXMock
 from rich.console import Console
 from rucourse.ledger import Ledger
 from rucourse.notify import Notifier
-from rucourse.outcome import REJECT_ERROR_CODES, read_reply
+from rucourse.outcome import read_reply
 from rucourse.reporting import RunReporter, summary_text
 from rucourse.runner import RunOutcome
 from rucourse.settings import CourseSettings
@@ -115,10 +115,8 @@ class _Silent:
 def test_the_reporter_sends_the_three_messages_a_night_is_about() -> None:
     notifier = _Recording()
     reporter = RunReporter(
-        settings=CourseSettings(),
         ledger=Ledger(),
         dashboard=RunDashboard(Console(), enabled=False),
-        known_error_codes=REJECT_ERROR_CODES,
         player=cast(Any, _Silent()),
         notifier=cast(Any, notifier),
     )
@@ -136,17 +134,15 @@ def test_the_reporter_sends_the_three_messages_a_night_is_about() -> None:
             selected=["算法"],
             pending=["编译原理"],
             per_course=[],
-            wins=[],
             requests=120,
             elapsed=3725.0,
-            record_file=None,
             reason="stop time reached",
         )
     )
     assert notifier.sent == [
         "Won 算法",
         "The session expired and could not be renewed.",
-        "Stopped: stop time reached · 120 requests in 1h02m05s\nWon 算法\n"
+        "Stopped: stop time reached · 120 requests in 1h 02m\nWon 算法\n"
         "Still wanted 编译原理",
     ]
 
@@ -157,10 +153,8 @@ def test_summary_text_leaves_out_what_there_is_none_of() -> None:
             selected=[],
             pending=[],
             per_course=[],
-            wins=[],
             requests=0,
             elapsed=9.0,
-            record_file=None,
         )
     )
     assert text == "Stopped: interrupted · 0 requests in 9s"

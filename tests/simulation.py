@@ -1,28 +1,24 @@
+"""A stand-in for the academic system, and whole nights run against it."""
+
 from __future__ import annotations
 
-import logging
 import random
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Any, cast
 
+from fake_clock import FakeClock
 from ruclogin import selectable_code
-
-from .clock import Clock, FakeClock, ServerClock
-from .course import NAME_FIELD, SEMESTER_FIELD, Course
-from .courses import (
+from rucourse.clock import Clock, ServerClock
+from rucourse.course import NAME_FIELD, SEMESTER_FIELD, Course
+from rucourse.courses import (
     DEFAULT_USER_AGENT,
-    load_courses,
-    load_headers,
     save_courses,
     save_headers,
 )
-from .frame import format_countdown
-from .outcome import (
+from rucourse.outcome import (
     FULL_ERROR_CODE,
     REJECT_ERROR_CODES,
     SESSION_LOST_PREFIX,
@@ -31,13 +27,10 @@ from .outcome import (
     Reply,
     read_reply,
 )
-from .paths import CoursePaths
-from .runner import CourseRunner, RunOutcome
-from .session import SessionLostError
-from .settings import CourseSettings
-from .ui import RunDashboard
-
-LOGGER = logging.getLogger("rucourse")
+from rucourse.paths import CoursePaths
+from rucourse.runner import CourseRunner, RunOutcome
+from rucourse.session import SessionLostError
+from rucourse.settings import CourseSettings
 
 
 # An arbitrary but fixed wall-clock origin. Simulated runs must not drift with
@@ -204,13 +197,11 @@ class SimulatedClient:
         system: AcademicSystem,
         clock: Clock,
         server_clock: ServerClock,
-        settings: CourseSettings,
         handshake_seconds: float = 2.4,
     ) -> None:
         self.system = system
         self.clock = clock
         self.server_clock = server_clock
-        self.settings = settings
         self.handshake_seconds = handshake_seconds
         self.warm_ups: list[tuple[float, float]] = []
         self.cookies: dict[str, str] = {}
@@ -247,7 +238,7 @@ class SimulatedClient:
             received_at=self.server_clock.local_time(),
         )
         self.warm_ups.append((started, self.clock.monotonic()))
-        return self.settings.peak_inflight_cap
+        return 1
 
     def update_cookies(self, cookies: Mapping[str, str]) -> None:
         self.cookies = dict(cookies)
@@ -283,10 +274,6 @@ class SimulatedSession:
         self._renewed = False
         self.checked_at: datetime | None = None
         self.renewing = False
-
-    @property
-    def reauthentication_seconds(self) -> float:
-        return self.reauth_seconds
 
     async def cookies(self) -> dict[str, str]:
         return {"SESSION": "simulated"}
@@ -357,14 +344,6 @@ class SimulationReport:
     def per_course(self) -> list[tuple[str, int, str]]:
         return self.outcome.per_course
 
-    @property
-    def wins(self) -> list[str]:
-        return self.outcome.wins
-
-    @property
-    def record_file(self) -> Path | None:
-        return self.outcome.record_file
-
     def requests_for(self, course_name: str) -> list[RequestRecord]:
         return [record for record in self.requests if record.course_name == course_name]
 
@@ -389,13 +368,9 @@ async def run_simulation(
     clock: FakeClock,
     system: AcademicSystem,
     for_seconds: float,
-    headers: Mapping[str, str] | None = None,
     session: SimulatedSession | None = None,
     start_time: datetime | None = None,
-    record_path: Path | None = None,
-    burst: bool = False,
     handshake_seconds: float = 2.4,
-    dashboard: RunDashboard | None = None,
 ) -> SimulationReport:
     """Run the real runner, for real rounds, against a fake university.
 
@@ -405,11 +380,7 @@ async def run_simulation(
     this code has had lived in how those three interact over hours.
     """
     save_courses(paths, courses)
-    # The scratch directory needs a headers.json, or the runner warns about a
-    # missing one: the real headers when the user has them, and otherwise the
-    # default -- nothing is sent, so which User-Agent is moot, and the
-    # pre-flight is where a missing capture is said.
-    save_headers(paths, headers or {"User-Agent": DEFAULT_USER_AGENT})
+    save_headers(paths, {"User-Agent": DEFAULT_USER_AGENT})
     session = session or SimulatedSession(clock)
     if system.is_signed_in is None:
         system.is_signed_in = session.alive
@@ -419,7 +390,6 @@ async def run_simulation(
         *,
         cookies: Mapping[str, str],
         headers: Mapping[str, str],
-        settings: CourseSettings,
         server_clock: ServerClock,
         clock: Clock,
     ) -> Any:
@@ -431,14 +401,13 @@ async def run_simulation(
             system=system,
             clock=clock,
             server_clock=server_clock,
-            settings=settings,
             handshake_seconds=handshake_seconds,
         )
         clients.append(client)
         return client
 
     started_at = clock.now()
-    runner = CourseRunner.create(
+    runner = CourseRunner(
         paths=paths,
         settings=settings,
         clock=clock,
@@ -446,12 +415,9 @@ async def run_simulation(
         client_factory=client_factory,
         stop_time=started_at + timedelta(seconds=for_seconds),
         start_time=start_time,
-        record_path=record_path,
-        dashboard=dashboard,
-        rehearsal=True,
     )
-    outcome = await clock.run(runner.run(burst=burst))
-    report = SimulationReport(
+    outcome = await clock.run(runner.run())
+    return SimulationReport(
         settings=settings,
         started_at=started_at,
         outcome=outcome,
@@ -461,137 +427,4 @@ async def run_simulation(
         reauths=session.reauths,
         elapsed=clock.monotonic(),
         offset_seconds=system.offset_seconds,
-    )
-    # A diagnostic, not a result: the closing panel has the result, and the
-    # last thing on the screen should be it.
-    LOGGER.info(
-        "Rehearsal: %d round(s) warmed, %d session check(s), %d sign-in(s).",
-        max(len(report.warm_ups) - 1, 0),
-        len(report.checks),
-        len(report.reauths),
-    )
-    return report
-
-
-@dataclass(frozen=True, slots=True)
-class Rehearsal:
-    """A night to rehearse: what the two front doors both have to decide
-    before `run_simulation` -- whose courses, on what clock, for how long."""
-
-    courses: list[Course]
-    captured: bool
-    headers: Mapping[str, str] | None
-    clock: FakeClock
-    for_seconds: float
-    start_time: datetime | None = None
-    record_path: Path | None = None
-    """Where this rehearsal's Round record goes: in the real state directory,
-    under `rehearsals`, where `tune` can read it as what it is."""
-
-    @classmethod
-    def plan(
-        cls,
-        paths: CoursePaths,
-        settings: CourseSettings,
-        *,
-        until: datetime | None,
-        start: datetime | None = None,
-        rounds: int = 3,
-    ) -> Rehearsal:
-        """The real course list when one has been captured, a demonstration
-        pair when none has: a stranger's first useful command needs nothing
-        to have worked yet."""
-        captured = load_courses(paths)
-        clock = FakeClock(datetime.now().replace(microsecond=0))
-        # A Start time is a hold before the night; the rounds come after it.
-        hold = (start - clock.now()).total_seconds() if start is not None else 0.0
-        for_seconds = (
-            (until - clock.now()).total_seconds()
-            if until is not None
-            else hold + rounds * settings.round_interval_minutes * 60
-        )
-        return cls(
-            courses=captured or demo_courses(),
-            captured=bool(captured),
-            # Read directly: `load_headers` warns when there is nothing to
-            # load, and a rehearsal is not the place to hear it.
-            headers=load_headers(paths) if paths.headers_file.exists() else None,
-            clock=clock,
-            for_seconds=for_seconds,
-            start_time=start,
-            record_path=paths.rehearsal_record_file(clock.now()),
-        )
-
-    @property
-    def describe(self) -> str:
-        which = "your captured courses" if self.captured else "a demonstration list"
-        return (
-            f"Rehearsing {format_countdown(self.for_seconds)} against a fake "
-            f"academic system with {which}. Nothing reaches the university."
-        )
-
-    async def run(
-        self,
-        settings: CourseSettings,
-        *,
-        dashboard: RunDashboard,
-    ) -> SimulationReport:
-        """Against a throwaway state directory: the real `courses.json` is
-        never written to by a rehearsal. The Round record is the exception,
-        and goes where the plan said."""
-        with TemporaryDirectory(prefix="rucourse-simulate-") as scratch:
-            return await run_simulation(
-                paths=CoursePaths.create(scratch),
-                settings=settings,
-                courses=self.courses,
-                clock=self.clock,
-                system=plausible_system(self.clock, self.courses, settings=settings),
-                for_seconds=self.for_seconds,
-                headers=self.headers,
-                start_time=self.start_time,
-                record_path=self.record_path,
-                dashboard=dashboard,
-            )
-
-
-# What a stranger sees before they have captured anything of their own. Two
-# courses, so the preference weighting is visible, in a semester the run will
-# not warn about.
-DEMO_COURSE_NAMES = ("Demonstration Course A", "Demonstration Course B")
-
-
-def demo_courses() -> list[Course]:
-    return simulated_courses(DEMO_COURSE_NAMES)
-
-
-def plausible_system(
-    clock: FakeClock,
-    courses: Sequence[Course],
-    *,
-    settings: CourseSettings,
-    seed: int = 0,
-    offset_seconds: float = 1.4,
-) -> AcademicSystem:
-    """An academic system behaving the way it does on a bad night.
-
-    Deliberately unkind: a clock that disagrees with ours, replies that take
-    their time, one request in twenty refused and one in fifty lost. A
-    simulation that showed a perfect night would be a demonstration of nothing.
-
-    The seat appears on the mark of the next round -- where the real system
-    releases them, and where the Peak is aimed -- so the wait between rounds
-    is on screen before the thing it was waiting for happens.
-    """
-    server_now = clock.now() + timedelta(seconds=offset_seconds)
-    interval = settings.round_interval_minutes
-    mark = (server_now + timedelta(minutes=interval)).replace(second=0, microsecond=0)
-    mark -= timedelta(minutes=mark.minute % interval)
-    return AcademicSystem(
-        clock,
-        releases=[SeatRelease(courses[0].name, mark)],
-        offset_seconds=offset_seconds,
-        latency=Latency(0.08, 0.4),
-        busy_ratio=0.05,
-        undelivered_ratio=0.02,
-        seed=seed,
     )

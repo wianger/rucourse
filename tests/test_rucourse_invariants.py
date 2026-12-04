@@ -17,9 +17,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import cast
 
 import pytest
+from fake_clock import FakeClock  # type: ignore[import-untyped]
 from hypothesis import (
     HealthCheck,
     given,
@@ -30,12 +30,12 @@ from hypothesis import (
 from hypothesis import (
     strategies as st,
 )
-from rucourse.clock import FakeClock
 from rucourse.outcome import Outcome
 from rucourse.paths import CoursePaths
-from rucourse.session import SessionLostError
+from rucourse.session import CHECK_TIMEOUT_SECONDS, SessionLostError
 from rucourse.settings import CourseSettings
-from rucourse.simulation import (
+from rucourse.window import LASTS, OPENS_BEFORE_MARK
+from simulation import (
     AcademicSystem,
     Latency,
     RequestRecord,
@@ -77,7 +77,6 @@ def scenarios(
     draw: st.DrawFn,
     *,
     course_names: Sequence[str] = ("first", "second"),
-    weight: float | None = None,
     release_fraction: float | None = None,
     busy: bool = True,
 ) -> Scenario:
@@ -86,7 +85,6 @@ def scenarios(
         silent=True,
         round_interval_minutes=interval,
         requests_per_second=draw(st.floats(min_value=1.0, max_value=5.0)),
-        preference_weight=weight if weight is not None else 1.0,
     )
     # Start anywhere in the period, so a run that only works when it happens to
     # begin during a quiet stretch is caught.
@@ -109,16 +107,13 @@ def scenarios(
         releases = [
             SeatRelease(
                 course_names[0],
-                opening
-                + timedelta(seconds=release_fraction * settings.round_window_seconds),
+                opening + timedelta(seconds=release_fraction * LASTS),
             )
         ]
         # The run has to outlive the round the seat appears in, or the property
         # would be about the stop time rather than about winning a seat.
         until_close = (
-            opening
-            + timedelta(seconds=settings.round_window_seconds)
-            - (start + timedelta(seconds=offset))
+            opening + timedelta(seconds=LASTS) - (start + timedelta(seconds=offset))
         ).total_seconds()
         for_seconds = max(for_seconds, until_close + 5)
     system = AcademicSystem(
@@ -171,7 +166,7 @@ def _window_openings(
     mark -= timedelta(minutes=mark.minute % settings.round_interval_minutes)
     openings: list[datetime] = []
     while mark <= last + period:
-        opening = mark - timedelta(seconds=settings.round_lead_seconds)
+        opening = mark - timedelta(seconds=OPENS_BEFORE_MARK)
         if first <= opening <= last:
             openings.append(opening)
         mark += period
@@ -191,7 +186,7 @@ def _seconds_into_window(settings: CourseSettings, moment: datetime) -> float:
         + moment.microsecond / 1_000_000
     )
     period = settings.round_interval_minutes * 60
-    into = (into_period + settings.round_lead_seconds) % period
+    into = (into_period + OPENS_BEFORE_MARK) % period
     return into - period if into > period / 2 else into
 
 
@@ -245,7 +240,7 @@ async def test_every_round_sends_at_least_one_request(
     last = _server_time(report, report.elapsed)
 
     for opening in _window_openings(report.settings, first, last):
-        close = opening + timedelta(seconds=report.settings.round_window_seconds)
+        close = opening + timedelta(seconds=LASTS)
         if close > last:
             # The stop time cut this one short; it is not owed any requests.
             continue
@@ -268,13 +263,8 @@ async def test_no_request_is_launched_after_the_window_closes(
 
     for record in report.requests:
         into = _seconds_into_window(report.settings, _launched_at(report, record))
-        assert (
-            -AIM_TOLERANCE
-            <= into
-            <= (report.settings.round_window_seconds + AIM_TOLERANCE)
-        ), (
-            f"{record.course_name} launched {into:.2f}s into a "
-            f"{report.settings.round_window_seconds}s window"
+        assert -AIM_TOLERANCE <= into <= (LASTS + AIM_TOLERANCE), (
+            f"{record.course_name} launched {into:.2f}s into a {LASTS}s window"
         )
 
 
@@ -289,7 +279,7 @@ async def test_a_session_check_is_never_started_unless_it_can_finish(
     The last check of a round used to outlast the window it was protecting.
     """
     report = await _run(scenario, tmp_path)
-    budget = report.settings.session_check_timeout_seconds
+    budget = CHECK_TIMEOUT_SECONDS
 
     for started, _ended in report.checks:
         at = _server_time(report, started)
@@ -342,7 +332,7 @@ async def test_a_resolved_course_is_left_alone(
     late = [
         record for record in report.requests if record.outcome is Outcome.ALREADY_TAKEN
     ]
-    assert len(late) <= report.settings.peak_inflight_cap
+    assert len(late) <= report.settings.requests_per_second * LASTS
 
 
 @PROPERTY
@@ -376,49 +366,12 @@ async def test_a_seat_released_mid_round_is_won_in_that_round(
     assert len(won) == 1
     close = (
         release.at
-        + timedelta(seconds=report.settings.round_window_seconds)
+        + timedelta(seconds=LASTS)
         - timedelta(seconds=_seconds_into_window(report.settings, release.at))
     )
     assert release.at <= won[0].arrived_at <= close, (
         "the seat was won, but not in the round it was released in"
     )
-
-
-@PROPERTY
-@given(
-    weight=st.floats(min_value=0.4, max_value=1.0),
-    data=st.data(),
-)
-async def test_requests_are_shared_by_preference_position(
-    weight: float,
-    data: st.DataObject,
-    tmp_path: Path,
-) -> None:
-    """A lower choice must be asked for less often than a higher one.
-
-    The category quota is shared, so winning a third choice can spend the quota
-    the first needed. `preference_weight` is how that risk is traded off, and it
-    only means anything if the share really follows it.
-    """
-    scenario = data.draw(
-        scenarios(
-            course_names=("first", "second", "third"),
-            weight=weight,
-            # Undelivered requests never reach the system to be counted, and a
-            # share is a statement about what was asked for.
-            busy=False,
-        )
-    )
-    report = await _run(scenario, tmp_path)
-    counts = [len(report.requests_for(name)) for name in scenario.course_names]
-
-    assert counts[0] > 0
-    for position, count in enumerate(counts[1:], start=1):
-        expected = counts[0] * weight**position
-        assert count == pytest.approx(expected, rel=0.2, abs=2), (
-            f"position {position} got {count} requests, expected about "
-            f"{expected:.1f} at weight {weight}"
-        )
 
 
 @PROPERTY
@@ -443,36 +396,21 @@ async def test_a_session_nobody_can_restore_stops_the_run(
         recovers=False,
     )
 
-    with pytest.raises(BaseException) as caught:  # noqa: PT011
+    with pytest.raises(SessionLostError):
         await _run(scenario, tmp_path)
 
-    assert _contains_session_loss(caught.value), caught.value
     # And it stopped there, rather than running out the night in silence.
     assert scenario.clock.monotonic() < scenario.for_seconds
 
 
-def _contains_session_loss(error: BaseException) -> bool:
-    """A TaskGroup wraps whatever the run raised, so look inside."""
-    if isinstance(error, SessionLostError):
-        return True
-    if isinstance(error, BaseExceptionGroup):
-        group = cast(BaseExceptionGroup[BaseException], error)
-        return any(_contains_session_loss(nested) for nested in group.exceptions)
-    return False
-
-
 @PROPERTY
 @given(scenario=scenarios(course_names=("wanted",)))
-async def test_a_session_that_can_be_renewed_costs_no_rounds(
+async def test_a_session_that_can_be_renewed_costs_one_round_at_most(
     scenario: Scenario,
     tmp_path: Path,
 ) -> None:
-    """An expiry a run can recover from must not cost it a round.
-
-    This is the whole point of signing in automatically: the sign-in takes
-    seconds rather than the five minutes it takes to fetch a human, and five
-    minutes is longer than a round.
-    """
+    """One that dies inside a Window costs that Round, because a sign-in takes
+    longer than a Window; any other is renewed in between. See ADR-0005."""
     scenario.session = SimulatedSession(
         scenario.clock,
         check_seconds=0.4,
@@ -485,9 +423,13 @@ async def test_a_session_that_can_be_renewed_costs_no_rounds(
     assert report.reauths, "the session never expired, so nothing was proved"
     first = _server_time(report, 0)
     last = _server_time(report, report.elapsed)
-    for opening in _window_openings(report.settings, first, last):
-        close = opening + timedelta(seconds=report.settings.round_window_seconds)
-        if close > last:
-            continue
-        landed = [r for r in report.requests if opening <= r.arrived_at <= close]
-        assert landed, f"the round opening at {opening} sent nothing"
+    silent = [
+        opening
+        for opening in _window_openings(report.settings, first, last)
+        if opening + timedelta(seconds=LASTS) <= last
+        and not any(
+            opening <= r.arrived_at <= opening + timedelta(seconds=LASTS)
+            for r in report.requests
+        )
+    ]
+    assert len(silent) <= 1, f"the rounds opening at {silent} sent nothing"

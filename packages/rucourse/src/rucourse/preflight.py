@@ -21,6 +21,7 @@ from .course import NAME_FIELD, SEMESTER_FIELD, Course
 from .courses import load_courses
 from .notify import Notifier, email_route
 from .paths import CoursePaths
+from .session import CHECK_TIMEOUT_SECONDS
 from .settings import CourseSettings
 
 LOGGER = logging.getLogger("rucourse")
@@ -267,40 +268,10 @@ class PreFlight:
         ]
 
     def _settings_findings(self) -> list[Finding]:
-        limit = self.settings.HARD_LIMIT
         notifier = Notifier.from_settings(self.settings)
         email = email_route(self.settings)
         half_done = email is not None and not email.complete
-        rate = self.settings.requests_per_second
-        # A rate *above* the limit never gets this far: the settings refuse
-        # to load. Close to it is worth a word.
         return [
-            Finding(
-                name="request rate",
-                ok=rate <= limit * 0.8,
-                severity=Severity.ADVISORY,
-                detail=(
-                    f"{rate} req/s is close to the hard limit of {limit}; "
-                    "the academic system refuses what it cannot keep up with"
-                    if rate > limit * 0.8
-                    else f"{rate} req/s"
-                ),
-                remedy="lower requests_per_second",
-            ),
-            Finding(
-                name="round interval",
-                # Unreachable through the settings, which refuse to load an
-                # interval that does not divide 60 -- rounds are placed by
-                # minute-of-hour and that resets on the hour. Reported anyway,
-                # because the rhythm is what the user came here to confirm.
-                ok=60 % self.settings.round_interval_minutes == 0,
-                severity=Severity.FATAL,
-                detail=(
-                    f"every {self.settings.round_interval_minutes}min, "
-                    f"{self.settings.round_window_seconds}s per round"
-                ),
-                remedy="set round_interval_minutes to a divisor of 60",
-            ),
             Finding(
                 name="notifications",
                 ok=not half_done,
@@ -367,7 +338,7 @@ class PreFlight:
         check = await check_cookies_detailed(
             cookies,
             DOMAIN,
-            timeout=self.settings.session_check_timeout_seconds,
+            timeout=CHECK_TIMEOUT_SECONDS,
         )
         if check.state is SessionState.UNREACHABLE:
             # Sending the user off to sign in again would be the wrong advice:

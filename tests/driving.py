@@ -8,12 +8,14 @@ client and session at construction, so nothing reaches past the seam.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
 from rucourse.clock import Clock
 from rucourse.course import Course
+from rucourse.outcome import read_reply
 from rucourse.paths import CoursePaths
 from rucourse.runner import CourseRunner, RunOutcome
 from rucourse.settings import CourseSettings
@@ -25,10 +27,6 @@ class QuietSession:
     checked_at: datetime | None = None
     renewing = False
 
-    @property
-    def reauthentication_seconds(self) -> float:
-        return 60.0
-
     async def cookies(self) -> dict[str, str]:
         return {"SESSION": "s"}
 
@@ -37,6 +35,27 @@ class QuietSession:
 
     async def renew(self, _client: object) -> None:
         return None
+
+
+class StubClient:
+    """Fake client that gives a seat on the nth request."""
+
+    def __init__(self, *, succeed_after: int = 1) -> None:
+        self.succeed_after = succeed_after
+        self.attempts: dict[str, int] = {}
+        self.cookies: dict[str, str] = {"SESSION": "old", "token": "old"}
+
+    async def select(self, name: str, _payload: dict[str, Any]) -> Any:
+        self.attempts[name] = self.attempts.get(name, 0) + 1
+        won = self.attempts[name] >= self.succeed_after
+        code = "success" if won else "eywxt.save.stuLimit.error"
+        return read_reply(name, {"errorCode": code})
+
+    def update_cookies(self, cookies: Mapping[str, str]) -> None:
+        self.cookies = dict(cookies)
+
+    async def warm_up(self) -> int:
+        return 1
 
 
 class _Reusable:
@@ -74,7 +93,7 @@ def runner_for(
     paths.courses_file.write_text(
         json.dumps([course.payload for course in courses]), encoding="utf-8"
     )
-    return CourseRunner.create(
+    return CourseRunner(
         paths=paths,
         settings=settings,
         clock=clock,
@@ -93,7 +112,6 @@ async def drive(
     clock: Clock | None = None,
     session: object | None = None,
     stop_time: datetime | None = None,
-    burst: bool = False,
 ) -> RunOutcome:
     runner = runner_for(
         tmp_path,
@@ -104,4 +122,4 @@ async def drive(
         session=session,
         stop_time=stop_time,
     )
-    return await runner.run(burst=burst)
+    return await runner.run()

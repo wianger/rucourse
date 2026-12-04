@@ -6,6 +6,11 @@ Notable changes to `rucourse` and `ruclogin`. Both packages share a version.
 
 ### Removed
 
+- **Requests go out only in the six seconds that can win a seat.** Gone with the
+  rest of the window: `--burst`, `--simulate`, `tune`, the round records,
+  `preference_weight`, the forty-connection warm-up and seventeen settings. The
+  simulator lives on in the tests.
+
 - **The full-screen app is gone; the command line is the whole tool.**
   `ruccourse` on its own now prints its help. `textual` is no longer a
   dependency, and `selected.json`, which only the sidebar read, is no longer

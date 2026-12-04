@@ -2,19 +2,20 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 from .client import CourseClient
 from .clock import Clock, ServerClock
 from .course import Course
 from .outcome import Reply
-from .settings import CourseSettings
 
 LOGGER = logging.getLogger("rucourse")
 
 NOT_FOUND = "server_error:404"
+REOPENS_AT = time(6, 0)
 # How often to ask whether the night was shorter than usual. One request: the
 # academic system answering anything but "not found" is the whole signal.
+PROBE_SECONDS = 15 * 60
 
 
 def is_not_found(reply: Reply) -> bool:
@@ -37,19 +38,15 @@ class Closure:
     def __init__(
         self,
         *,
-        settings: CourseSettings,
         clock: Clock,
         server_clock: ServerClock,
     ) -> None:
-        self.settings = settings
         self.clock = clock
         self.server_clock = server_clock
         self.resume_at: datetime | None = None
         """Local wall-clock time Rounds resume, while in Closure."""
         self.next_probe: datetime | None = None
         """Local wall-clock time of the next probe, while in Closure."""
-        self.entries = 0
-        """How many times this run has gone into Closure."""
 
     @property
     def closed(self) -> bool:
@@ -58,7 +55,7 @@ class Closure:
     def reopens_at(self) -> datetime:
         """The next `reopens_at` on the server's clock, today or tomorrow."""
         now = self.server_clock.now()
-        at = datetime.combine(now.date(), self.settings.reopens_at)
+        at = datetime.combine(now.date(), REOPENS_AT)
         if at <= now:
             at += timedelta(days=1)
         return at
@@ -72,15 +69,13 @@ class Closure:
         stop_time: datetime | None = None,
     ) -> None:
         """Sit out the Closure: until a probe is answered, or the system reopens."""
-        self.entries += 1
         reopens = self.reopens_at()
         wait_seconds = (reopens - self.server_clock.now()).total_seconds()
         self.resume_at = self.clock.now() + timedelta(seconds=wait_seconds)
-        probe_seconds = self.settings.closure_probe_minutes * 60
         LOGGER.warning(
             "The academic system answered every request with 'not found'; "
             "closed for the night. Probing every %d minutes, resuming at %s.",
-            self.settings.closure_probe_minutes,
+            PROBE_SECONDS // 60,
             self.resume_at.strftime("%H:%M"),
         )
         try:
@@ -93,10 +88,10 @@ class Closure:
                 if remaining <= 0:
                     LOGGER.info("Closure over: the system should be open again.")
                     return
-                pause = min(remaining, probe_seconds)
+                pause = min(remaining, PROBE_SECONDS)
                 self.next_probe = self.clock.now() + timedelta(seconds=pause)
                 await self.clock.sleep(pause)
-                if remaining <= probe_seconds:
+                if remaining <= PROBE_SECONDS:
                     continue
                 reply = await client.select(course.name, course.payload)
                 # A real request, so a real reply: a probe that wins a seat is

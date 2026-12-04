@@ -3,9 +3,10 @@ from itertools import pairwise
 
 import httpx
 import pytest
+from fake_clock import FakeClock  # type: ignore[import-untyped]
 from pytest_httpx import HTTPXMock
-from rucourse.client import POOL_HEADROOM, CourseClient, filter_headers
-from rucourse.clock import FakeClock, ServerClock
+from rucourse.client import WARM_CONNECTIONS, CourseClient, filter_headers
+from rucourse.clock import ServerClock
 from rucourse.settings import CourseSettings
 
 
@@ -18,7 +19,6 @@ async def test_course_client_maps_success(httpx_mock: HTTPXMock) -> None:
     async with CourseClient(
         cookies={"SESSION": "session", "token": "token"},
         headers={"User-Agent": "ua"},
-        settings=CourseSettings(),
     ) as client:
         result = await client.select("Test Course", {"ktmc_name": "Test Course"})
     assert result.selected is True
@@ -28,11 +28,9 @@ async def test_course_client_maps_success(httpx_mock: HTTPXMock) -> None:
 async def test_course_client_retries_then_succeeds(httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_exception(httpx.ReadTimeout("boom"))
     httpx_mock.add_response(method="POST", json={"errorCode": "success"})
-    settings = CourseSettings(max_request_retries=1)
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},
-        settings=settings,
     ) as client:
         result = await client.select("Test Course", {"ktmc_name": "Test Course"})
     assert result.selected is True
@@ -42,11 +40,9 @@ async def test_course_client_reports_transport_failure_after_retries(
     httpx_mock: HTTPXMock,
 ) -> None:
     httpx_mock.add_exception(httpx.ReadTimeout("boom"), is_reusable=True)
-    settings = CourseSettings(max_request_retries=1)
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},
-        settings=settings,
     ) as client:
         result = await client.select("Test Course", {"ktmc_name": "Test Course"})
     assert result.selected is False
@@ -54,35 +50,28 @@ async def test_course_client_reports_transport_failure_after_retries(
     assert result.error_code.startswith("transport_error:")
 
 
-async def test_warm_up_opens_one_connection_per_slot(httpx_mock: HTTPXMock) -> None:
+async def test_warm_up_opens_connections(httpx_mock: HTTPXMock) -> None:
     """Handshakes belong in the idle window, not in the first requests of a round."""
     httpx_mock.add_response(method="GET", is_reusable=True)
-    settings = CourseSettings(max_concurrent_requests=4)
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},
-        settings=settings,
     ) as client:
         opened = await client.warm_up()
 
-    assert opened == settings.peak_inflight_cap
-    # One per slot to open the pool, plus one on an already-open connection:
-    # only that last one is timed against the server's clock, because the
-    # others pay for a handshake before they are sent and would bias the
-    # offset by half of it.
-    # One per connection the Peak can have in flight, plus one honest sample.
-    assert len(httpx_mock.get_requests(method="GET")) == settings.peak_inflight_cap + 1
+    assert opened == WARM_CONNECTIONS
+    # Plus one on an open connection, which alone is timed: the others pay for a
+    # handshake first and would bias the server clock.
+    assert len(httpx_mock.get_requests(method="GET")) == WARM_CONNECTIONS + 1
 
 
 async def test_warm_up_survives_a_server_that_will_not_answer(
     httpx_mock: HTTPXMock,
 ) -> None:
     httpx_mock.add_exception(httpx.ConnectError("down"), is_reusable=True)
-    settings = CourseSettings(max_concurrent_requests=2)
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},
-        settings=settings,
     ) as client:
         assert await client.warm_up() == 0
 
@@ -98,7 +87,6 @@ async def test_responses_feed_the_server_clock(httpx_mock: HTTPXMock) -> None:
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},
-        settings=CourseSettings(),
         server_clock=server_clock,
     ) as client:
         await client.select("Test Course", {"ktmc_name": "Test Course"})
@@ -109,11 +97,9 @@ async def test_responses_feed_the_server_clock(httpx_mock: HTTPXMock) -> None:
 async def test_a_connect_timeout_is_not_retried(httpx_mock: HTTPXMock) -> None:
     """Retrying from inside the slot only lengthens the queue that caused it."""
     httpx_mock.add_exception(httpx.ConnectTimeout("slow"), is_reusable=True)
-    settings = CourseSettings(max_request_retries=3)
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},
-        settings=settings,
     ) as client:
         result = await client.select("Test Course", {"ktmc_name": "Test Course"})
 
@@ -127,11 +113,9 @@ async def test_an_http_error_is_reported_as_the_server_refusing(
 ) -> None:
     """A 503 came from the server; calling it a transport failure blames the wifi."""
     httpx_mock.add_response(method="POST", status_code=503, is_reusable=True)
-    settings = CourseSettings(max_request_retries=0)
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},
-        settings=settings,
     ) as client:
         result = await client.select("Test Course", {"ktmc_name": "Test Course"})
 
@@ -143,11 +127,9 @@ async def test_an_unreadable_body_is_not_a_transport_failure(
     httpx_mock: HTTPXMock,
 ) -> None:
     httpx_mock.add_response(method="POST", text="<html>maintenance</html>")
-    settings = CourseSettings(max_request_retries=0)
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},
-        settings=settings,
     ) as client:
         result = await client.select("Test Course", {"ktmc_name": "Test Course"})
 
@@ -158,44 +140,13 @@ async def test_an_unreadable_body_is_not_a_transport_failure(
 async def test_a_read_timeout_is_still_retried(httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_exception(httpx.ReadTimeout("slow"))
     httpx_mock.add_response(method="POST", json={"errorCode": "success"})
-    settings = CourseSettings(max_request_retries=1)
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},
-        settings=settings,
     ) as client:
         assert (
             await client.select("Test Course", {"ktmc_name": "Test Course"})
         ).selected is True
-
-
-def test_the_pool_is_larger_than_the_in_flight_cap() -> None:
-    """A closing or retrying connection must not starve a request with a slot."""
-    settings = CourseSettings(max_concurrent_requests=8)
-    client = CourseClient(
-        cookies={"SESSION": "s", "token": "t"},
-        headers={"User-Agent": "ua"},
-        settings=settings,
-    )
-    assert POOL_HEADROOM > 0
-    del client
-
-
-async def test_connect_and_read_have_separate_budgets() -> None:
-    """One number for both turned every slow handshake into a failed request."""
-    settings = CourseSettings(
-        request_timeout_seconds=10, connect_timeout_seconds=15, pool_timeout_seconds=20
-    )
-    async with CourseClient(
-        cookies={"SESSION": "s", "token": "t"},
-        headers={"User-Agent": "ua"},
-        settings=settings,
-    ) as client:
-        timeout = client._client.timeout  # pyright: ignore[reportPrivateUsage, reportOptionalMemberAccess]
-
-    assert timeout.read == 10
-    assert timeout.connect == 15
-    assert timeout.pool == 20
 
 
 async def test_update_cookies_replaces_the_session(httpx_mock: HTTPXMock) -> None:
@@ -203,7 +154,6 @@ async def test_update_cookies_replaces_the_session(httpx_mock: HTTPXMock) -> Non
     async with CourseClient(
         cookies={"SESSION": "old", "token": "old"},
         headers={"User-Agent": "ua"},
-        settings=CourseSettings(),
     ) as client:
         client.update_cookies({"SESSION": "new", "token": "new"})
         await client.select("Test Course", {"ktmc_name": "Test Course"})
@@ -235,7 +185,6 @@ async def test_an_unauthorised_reply_is_a_lost_session_not_a_refusal(
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},
-        settings=CourseSettings(max_request_retries=2),
     ) as client:
         result = await client.select("Test Course", {"ktmc_name": "Test Course"})
 
@@ -257,7 +206,6 @@ async def test_a_redirect_to_the_sign_on_is_a_lost_session(
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},
-        settings=CourseSettings(),
     ) as client:
         result = await client.select("Test Course", {"ktmc_name": "Test Course"})
 
@@ -287,7 +235,6 @@ async def test_nothing_exceeds_the_hard_limit(
         async with CourseClient(
             cookies={"SESSION": "s", "token": "t"},
             headers={"User-Agent": "ua"},
-            settings=CourseSettings(),
             clock=clock,
         ) as client:
             await client.warm_up()
@@ -302,8 +249,8 @@ async def test_nothing_exceeds_the_hard_limit(
     gaps = [after - before for before, after in pairwise(sent)]
     assert min(gaps) > 0.099
     if failure == "status":
-        # 40 to warm up, one to read the clock, 60 asked once each.
-        assert len(sent) == 101
+        # 3 to warm up, one to read the clock, 60 asked once each.
+        assert len(sent) == 64
 
 
 @pytest.mark.parametrize(
@@ -318,7 +265,6 @@ async def test_a_reply_says_whether_an_earlier_answer_was_lost(
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},
-        settings=CourseSettings(),
     ) as client:
         reply = await client.select("x", {})
 

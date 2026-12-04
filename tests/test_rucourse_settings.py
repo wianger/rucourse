@@ -2,21 +2,14 @@ from pathlib import Path
 
 import pytest
 from rucourse.paths import CoursePaths
-from rucourse.settings import load_settings, migrate_settings
+from rucourse.settings import load_settings
 
 
 def test_load_settings_defaults(tmp_path: Path) -> None:
     paths = CoursePaths.create(tmp_path)
     settings = load_settings(paths)
-    assert settings.requests_per_second == 2.0
+    assert settings.requests_per_second == 10.0
     assert settings.round_interval_minutes == 5
-
-
-def test_migrate_settings_writes_toml(tmp_path: Path) -> None:
-    paths = CoursePaths.create(tmp_path)
-    assert migrate_settings(paths) is True
-    assert paths.config_file.exists()
-    assert migrate_settings(paths) is False
 
 
 def test_an_unknown_key_is_an_error_naming_the_file(tmp_path: Path) -> None:
@@ -40,9 +33,6 @@ def test_set_setting_reads_each_value_as_its_type(tmp_path: Path) -> None:
     assert set_setting(paths, "silent", "Yes") is True
     assert set_setting(paths, "round_interval_minutes", "10") == 10
     assert set_setting(paths, "requests_per_second", "3") == 3.0
-    assert str(load_settings(paths).reopens_at) == "06:00:00"
-    set_setting(paths, "reopens_at", "06:30")
-    assert str(load_settings(paths).reopens_at) == "06:30:00"
     assert set_setting(paths, "notify_url", "https://api.day.app/k/{text}") == (
         "https://api.day.app/k/{text}"
     )

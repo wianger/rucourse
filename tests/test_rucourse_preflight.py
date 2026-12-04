@@ -168,17 +168,6 @@ def test_doctor_names_where_notifications_go_but_never_the_key(
     assert "AUTHCODE" not in both.detail
 
 
-def test_a_rate_near_the_hard_limit_is_only_advised_against(tmp_path: Path) -> None:
-    paths = _paths(tmp_path, [{"ktmc_name": "a", "jczy013id": CURRENT_SEMESTER}])
-
-    report = _preflight(
-        paths, requests_per_second=CourseSettings.HARD_LIMIT * 0.95
-    ).offline()
-
-    assert _finding(report, "request rate").blocks_a_run is False
-    assert _finding(report, "request rate") in report.advisories
-
-
 async def test_it_never_opens_a_browser_when_signed_out(tmp_path: Path) -> None:
     """A pre-flight is read-only; it must not start an interactive login."""
     paths = _paths(tmp_path, [{"ktmc_name": "a", "jczy013id": CURRENT_SEMESTER}])

@@ -3,14 +3,13 @@ from __future__ import annotations
 import sys
 
 import typer
-from rich.console import Console, Group, RenderableType
+from rich.console import Console, RenderableType
 from rich.panel import Panel
 from rich.text import Text
 
 from . import theme
 from .paths import CoursePaths
 from .preflight import Finding, PreFlightReport, Severity
-from .tuning import Advice, Evidence
 
 
 def has_a_terminal() -> bool:
@@ -81,8 +80,6 @@ def paths_table(paths: CoursePaths) -> RenderableType:
     table.add_row("courses", str(paths.courses_file))
     table.add_row("headers", str(paths.headers_file))
     table.add_row("log", str(paths.log_file))
-    table.add_row("records", str(paths.runs_dir))
-    table.add_row("rehearsals", str(paths.rehearsals_dir))
     table.add_row("login config", str(paths.login_paths.config_file))
     table.add_row("login state", str(paths.login_paths.state_dir))
     table.add_row("ring", str(paths.package_ring_file))
@@ -127,40 +124,6 @@ def courses_table(courses: list[tuple[int, str, str]]) -> Panel:
         "Courses" if mixed or not semesters else f"Courses · {next(iter(semesters))}"
     )
     return theme.frame(table, title)
-
-
-def tuning_report(evidence: Evidence, advice: list[Advice]) -> RenderableType:
-    """The evidence in one line, then each finding with its command."""
-    head = Text(
-        f"{evidence.runs} run(s), {evidence.rounds} Round(s), "
-        f"{sum(evidence.outcomes.values())} replies on record.",
-        style=theme.STYLE_DIM,
-    )
-    lines: list[RenderableType] = [head]
-    if evidence.rehearsed:
-        lines.insert(
-            0,
-            Text(
-                "From rehearsals, not real Rounds: none is on record yet. This "
-                "shows what the report will look like, not what the academic "
-                "system does.",
-                style=theme.STYLE_WARNING,
-            ),
-        )
-    for item in advice:
-        lines.append(
-            Text.assemble((f"{theme.PENDING} ", theme.STYLE_NAME), item.finding)
-        )
-        if item.command:
-            lines.append(
-                Text.assemble(
-                    ("    → ", theme.STYLE_DIM), (item.command, theme.STYLE_NAME)
-                )
-            )
-    lines.append(
-        Text("Nothing is changed for you; each → is a command to run.", style="dim")
-    )
-    return theme.frame(Group(*lines), "Tune")
 
 
 def step(console: Console, number: int, total: int, title: str) -> None:

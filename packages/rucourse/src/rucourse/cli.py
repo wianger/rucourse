@@ -8,7 +8,6 @@ from typing import Annotated
 import typer
 from ruclogin.cli import sign_in
 
-from .clock import ServerClock
 from .collector import collect_courses_async
 from .commands import (
     EXPECTED_FAILURES,
@@ -16,7 +15,6 @@ from .commands import (
     console,
     parse_from,
     parse_until,
-    rehearse,
     run_async,
     run_night,
     settings_overrides,
@@ -33,12 +31,9 @@ from .present import (
     settings_table,
     shown,
     step,
-    tuning_report,
 )
-from .settings import load_settings, migrate_settings, set_setting
-from .tuning import advise, gather
+from .settings import load_settings, set_setting
 from .ui import RunDashboard
-from .window import RoundWindow
 
 ConfigDir = Annotated[
     Path | None,
@@ -103,12 +98,6 @@ app.add_typer(courses_app, name="courses")
 
 @app.command()
 def run(
-    burst: Annotated[
-        bool,
-        typer.Option(
-            "--burst", help="Send immediately at startup, ignoring the window."
-        ),
-    ] = False,
     verbose: Annotated[
         bool, typer.Option("--verbose", help="Show progress on the console.")
     ] = False,
@@ -138,13 +127,6 @@ def run(
     yes: Annotated[
         bool, typer.Option("--yes", "-y", help="Skip the risk confirmation prompt.")
     ] = False,
-    simulate: Annotated[
-        bool,
-        typer.Option(
-            "--simulate",
-            help="Rehearse a night against a fake academic system. Sends nothing.",
-        ),
-    ] = False,
     force: Annotated[
         bool,
         typer.Option("--force", help="Start even if the pre-flight found a blocker."),
@@ -157,20 +139,13 @@ def run(
     `rucourse courses`.
 
     The pre-flight runs first, every time, and refuses a setup that would waste
-    the night -- a stale course list, an expired session. `--force` overrides
-    it; `--simulate` skips it, since nothing real is being spent.
+    the night -- a stale course list, an expired session. `--force` overrides it.
     """
     paths = CoursePaths.create(config_dir)
     settings = load_settings(paths, settings_overrides(requests_per_second))
     configure_logging(paths.log_file, verbose=verbose, debug=debug, console=console)
     stop_time, start_time = parse_until(until), parse_from(start)
     check_order(start_time, stop_time)
-    if burst and start_time is not None:
-        msg = "--burst sends at startup; --from says not to. Pick one."
-        raise typer.BadParameter(msg)
-    if simulate:
-        run_async(rehearse(paths, settings, stop_time=stop_time, start_time=start_time))
-        return
     # --verbose/--debug mean the user wants the raw log stream, not a table.
     dashboard = RunDashboard(
         console, enabled=console.is_terminal and not (verbose or debug)
@@ -179,7 +154,6 @@ def run(
         run_night(
             paths,
             settings,
-            burst=burst,
             assume_yes=yes,
             force=force,
             dash=dashboard,
@@ -260,7 +234,7 @@ def setup(
     """First run, in one go: sign in, capture courses, check the setup.
 
     Stops at the first step that fails, and ends by saying what to run next
-    rather than running it -- a rehearsal is worth reading on its own.
+    rather than running it.
     """
     paths = CoursePaths.create(config_dir)
     configure_logging(paths.log_file, verbose=True, console=console)
@@ -279,10 +253,7 @@ def setup(
     print_report(console, report)
     if not report.sound:
         raise typer.Exit(1)
-    console.print(
-        "\n[bold]Next:[/bold] `uv run rucourse run --simulate` rehearses a night "
-        "in a few seconds, then `uv run rucourse run` for the real thing."
-    )
+    console.print("\n[bold]Next:[/bold] `uv run rucourse run`")
 
 
 @app.command()
@@ -301,20 +272,6 @@ def check(
     configure_logging(paths.log_file, verbose=not as_json, console=console)
     report = run_async(PreFlight(paths=paths, settings=settings).online())
     _report(report, as_json=as_json)
-
-
-@app.command()
-def tune(
-    config_dir: ConfigDir = None,
-) -> None:
-    """Read the Round records and say what to change about the aim.
-
-    Never changes a setting itself: each finding names the `config` command
-    that would.
-    """
-    paths = CoursePaths.create(config_dir)
-    evidence = gather(paths.runs_dir, paths.rehearsals_dir)
-    console.print(tuning_report(evidence, advise(evidence, load_settings(paths))))
 
 
 @app.command()
@@ -342,20 +299,10 @@ def doctor(
         _report(report, as_json=True)
     print_report(console, report)
     console.print(
-        f"[dim]Rounds: {RoundWindow(settings, ServerClock()).schedule()}.\n"
-        "`rucourse check` verifies the session against the server.[/dim]"
+        "[dim]`rucourse check` verifies the session against the server.[/dim]"
     )
     if not report.sound:
         raise typer.Exit(1)
-
-
-@config_app.command("migrate")
-def config_migrate(
-    config_dir: ConfigDir = None,
-) -> None:
-    """Write a config file with the current (default) values."""
-    changed = migrate_settings(CoursePaths.create(config_dir))
-    console.print("Config written." if changed else "Config already exists.")
 
 
 @config_app.callback()

@@ -9,8 +9,9 @@ from typing import Any, cast
 
 import pytest
 from driving import QuietSession, drive  # type: ignore[import-untyped]
+from fake_clock import FakeClock  # type: ignore[import-untyped]
 from rucourse.client import CourseClient
-from rucourse.clock import FakeClock, ServerClock
+from rucourse.clock import ServerClock
 from rucourse.closure import Closure
 from rucourse.course import Course
 from rucourse.outcome import Reply, read_reply
@@ -45,10 +46,9 @@ def _course() -> Course:
     return Course.from_payload({"ktmc_name": "wanted", "jczy013id": "2026-2027-1"}, 0)
 
 
-def _closure(clock: FakeClock, **overrides: Any) -> tuple[Closure, list[Reply]]:
+def _closure(clock: FakeClock) -> tuple[Closure, list[Reply]]:
     replies: list[Reply] = []
     closure = Closure(
-        settings=CourseSettings(**overrides),
         clock=clock,
         server_clock=ServerClock(clock),
     )
@@ -86,9 +86,9 @@ async def test_a_probe_that_is_answered_ends_the_closure_early() -> None:
     assert replies[-1].error_code != NOT_FOUND
 
 
-async def test_reopens_at_is_a_setting_on_the_server_clock() -> None:
+async def test_it_reopens_on_the_server_clock() -> None:
     clock = FakeClock(LATE)
-    closure, _replies = _closure(clock, reopens_at=time(5, 30))
+    closure, _replies = _closure(clock)
     server_clock = closure.server_clock
     # The server is two minutes ahead of us.
     at = clock.now().timestamp()
@@ -98,7 +98,7 @@ async def test_reopens_at_is_a_setting_on_the_server_clock() -> None:
 
     reopens = closure.reopens_at()
 
-    assert reopens.time() == time(5, 30)
+    assert reopens.time() == time(6, 0)
     assert reopens.date() == datetime(2026, 9, 12).date()
 
 

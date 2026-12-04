@@ -2,97 +2,53 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
-from typing import Any
 
 import pytest
-from rucourse.clock import FakeClock, ServerClock
-from rucourse.settings import CourseSettings
-from rucourse.window import RoundWindow
-
-# A whole second, so the truncation midpoint the server clock applies to a
-# `Date` header is the only fraction in play.
-AT_THE_MARK = datetime(2026, 7, 27, 15, 0, 0)
+from fake_clock import FakeClock  # type: ignore[import-untyped]
+from rucourse.clock import ServerClock
+from rucourse.window import Phase, RoundWindow
 
 
-def _window(
-    clock: FakeClock | None = None,
-    **overrides: Any,
-) -> tuple[RoundWindow, FakeClock, ServerClock]:
-    clock = clock or FakeClock()
+def _window(second_past_mark: float) -> tuple[RoundWindow, FakeClock, ServerClock]:
+    at = datetime(2026, 7, 27, 15, 0, 0) + timedelta(seconds=second_past_mark)
+    clock = FakeClock(at)
     server_clock = ServerClock(clock)
-    window = RoundWindow(CourseSettings(**overrides), server_clock, clock)
-    return window, clock, server_clock
-
-
-def _skew(clock: FakeClock, server_clock: ServerClock, seconds: float) -> None:
-    """Teach the server clock an offset the way a run does: from a `Date`.
-
-    Reaching in and setting the offset would prove nothing -- the header is the
-    only route by which a real run ever learns the server disagrees with us.
-    """
-    local = clock.now()
-    header = format_datetime(
-        (local + timedelta(seconds=seconds)).astimezone(UTC), usegmt=True
-    )
-    at = local.timestamp()
-    server_clock.observe(header, sent_at=at, received_at=at)
+    return RoundWindow(5, server_clock), clock, server_clock
 
 
 @pytest.mark.parametrize(
-    ("minute", "second", "expected"),
-    [
-        # The window opens 15s before every 5-minute mark and lasts 31s, so it
-        # runs from :45 of minute 4 through :15 of minute 0.
-        (4, 45, 0.0),
-        (4, 59, 0.0),
-        (0, 0, 0.0),
-        (0, 15, 0.0),
-        (0, 16, 269.0),
-        # 2:30 to the next opening at 4:45.
-        (2, 30, 135.0),
-        (4, 44, 1.0),
-    ],
+    ("second_past_mark", "wait"),
+    [(-2.5, 0.5), (-2, 0), (0, 0), (3.9, 0), (4, 294), (150, 148)],
 )
-def test_wait_seconds_tracks_the_sending_window(
-    minute: int,
-    second: int,
-    expected: float,
+def test_the_window_is_the_seconds_around_the_mark(
+    second_past_mark: float, wait: float
 ) -> None:
-    clock = FakeClock(datetime(2026, 7, 27, 15, minute, second))
-    window, _clock, _server = _window(clock, round_interval_minutes=5)
+    window, _clock, _server = _window(second_past_mark)
+    assert window.wait_seconds() == pytest.approx(wait)
+    assert window.phase() is (Phase.INTERLUDE if wait else Phase.SENDING)
 
-    assert window.wait_seconds() == pytest.approx(expected)
-    assert window.is_open() is (expected == 0.0)
+
+@pytest.mark.parametrize(
+    ("second_past_mark", "minute"), [(-2, 0), (3, 0), (4, 5), (290, 5)]
+)
+def test_the_mark_is_the_release_the_window_is_aimed_at(
+    second_past_mark: float, minute: int
+) -> None:
+    window, _clock, _server = _window(second_past_mark)
+    assert window.mark() == datetime(2026, 7, 27, 15, minute, 0)
 
 
 def test_the_window_follows_the_server_clock() -> None:
     """Seats are released on the server's clock; ours only has to agree."""
-    clock = FakeClock(AT_THE_MARK.replace(second=20))
-    window, _clock, server_clock = _window(clock, round_interval_minutes=5)
+    window, clock, server_clock = _window(10)
+    assert window.phase() is Phase.INTERLUDE
 
-    # Our clock says :20, past the close at :15.
-    assert window.is_open() is False
-
-    # The server says it is ten seconds earlier, and the server is the one
-    # releasing seats -- so the window is still open after all.
-    _skew(clock, server_clock, -10)
-    assert server_clock.offset == pytest.approx(-9.5)
-    assert window.is_open() is True
-
-
-def test_next_open_is_local_time() -> None:
-    """The next opening is shown on this machine's clock, not the server's."""
-    clock = FakeClock(AT_THE_MARK.replace(minute=2, second=30))
-    window, _clock, server_clock = _window(clock, round_interval_minutes=5)
-    _skew(clock, server_clock, 30)
-
-    # 135s to the opening on the server's clock, counted from *our* now.
-    assert window.next_open() == clock.now() + timedelta(seconds=window.wait_seconds())
-
-
-def test_schedule_describes_the_rhythm() -> None:
-    window, _clock, _server = _window(round_interval_minutes=5)
-    assert window.schedule() == (
-        "every 5min, 31s per round, opening 15s before the mark, "
-        "peaking at 10 req/s for 6s around the mark"
+    # Taught the way a run learns it: from a `Date` header, eight seconds behind.
+    local = clock.now()
+    header = format_datetime(
+        (local - timedelta(seconds=8)).astimezone(UTC), usegmt=True
     )
+    at = local.timestamp()
+    server_clock.observe(header, sent_at=at, received_at=at)
+
+    assert window.phase() is Phase.SENDING

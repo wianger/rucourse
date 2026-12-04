@@ -4,22 +4,34 @@ from typing import Any, cast
 
 import pytest
 from cookie_checks import always_invalid, always_valid, unreachable
+from driving import StubClient  # type: ignore[import-untyped]
 from rich.console import Console
 from rucourse import session as session_module
 from rucourse.client import CourseClient
 from rucourse.session import SessionKeeper, SessionLostError
-from rucourse.settings import CourseSettings
 from rucourse.ui import RunDashboard
-from test_rucourse_runner import (  # type: ignore[import-untyped]
-    StubClient,
-    StubLoginSession,
-)
+
+
+class StubLoginSession:
+    def __init__(self, cookies: dict[str, str]) -> None:
+        self.cookies = cookies
+        self.forced_relogin = False
+        self.waited_for_a_human: bool | None = None
+
+    async def ensure_session(self, _domain: str = "v") -> Any:
+        return dict(self.cookies)
+
+    async def interactive_login(
+        self, *, wait_for_human: bool = True, **_kwargs: Any
+    ) -> Any:
+        self.forced_relogin = True
+        self.waited_for_a_human = wait_for_human
+        return dict(self.cookies)
 
 
 def _keeper(login_session: StubLoginSession) -> SessionKeeper:
     return SessionKeeper(
         login_session=cast(Any, login_session),
-        settings=CourseSettings(),
         dashboard=RunDashboard(Console(), enabled=False),
     )
 

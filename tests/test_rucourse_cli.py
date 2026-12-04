@@ -65,30 +65,6 @@ def test_doctor_refuses_a_setup_that_would_waste_the_night(tmp_path: Path) -> No
     assert "Not ready" in result.output
 
 
-def test_simulate_rehearses_a_night_without_a_captured_course(
-    tmp_path: Path,
-) -> None:
-    """A stranger's first useful command: it needs nothing to have worked yet."""
-    result = CliRunner().invoke(
-        app,
-        ["run", "--simulate", "--config-dir", str(tmp_path), "--until", "23:59"],
-    )
-    assert result.exit_code == 0
-    assert "fake academic system" in result.output
-    # The same per-course breakdown a real run logs, so a rehearsal reads the
-    # way the morning will.
-    assert "What came back" in result.output
-    assert "no seats" in result.output
-    # The record is the one thing a rehearsal leaves behind, and it is kept
-    # apart from real Rounds; `tune` reads it, and says what it is.
-    paths = CoursePaths.create(tmp_path)
-    assert list(paths.rehearsals_dir.glob("*.jsonl"))
-    assert not list(paths.runs_dir.glob("*.jsonl"))
-    tuned = CliRunner().invoke(app, ["tune", "--config-dir", str(tmp_path)])
-    assert tuned.exit_code == 0
-    assert "From rehearsals, not real Rounds" in tuned.output
-
-
 def test_courses_list_shows_the_order_requests_will_follow(tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ["courses", "list", *_with_courses(tmp_path)])
     assert result.exit_code == 0
@@ -163,22 +139,6 @@ def test_from_reads_like_until_and_must_come_first() -> None:
     check_order(datetime(2027, 1, 2, 8, 30), datetime(2027, 1, 2, 12, 0))
     with pytest.raises(Exception, match="not before"):
         check_order(datetime(2027, 1, 2, 12, 0), datetime(2027, 1, 2, 8, 30))
-
-
-def test_run_refuses_burst_together_with_from(tmp_path: Path) -> None:
-    result = CliRunner().invoke(
-        app,
-        [
-            "run",
-            "--simulate",
-            "--burst",
-            "--from",
-            "2027-01-02 08:30",
-            *_with_courses(tmp_path),
-        ],
-    )
-    assert result.exit_code != 0
-    assert "Pick one" in result.output
 
 
 def test_an_actionable_failure_exits_cleanly_rather_than_raising(
