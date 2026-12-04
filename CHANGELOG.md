@@ -84,6 +84,9 @@ Notable changes to `rucourse` and `ruclogin`. Both packages share a version.
 
 ### Fixed
 
+- **`config` never prints the mail password**, and the log directories, where
+  `--trace` saves, are owner-only.
+
 - **A notification's key never reaches the log**, not even with `--debug`.
 
 - **The mail server's certificate is checked** before the password is sent.

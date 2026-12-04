@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from platformdirs import user_config_path, user_data_path, user_log_path
-from ruclogin.paths import LoginPaths
+from ruclogin.paths import LoginPaths, restrict_to_owner
 
 APP_NAME = "rucourse"
 APP_AUTHOR = "RUC"
@@ -77,6 +77,8 @@ class CoursePaths:
     def ensure(self) -> None:
         for path in [self.config_dir, self.data_dir, self.log_dir]:
             path.mkdir(parents=True, exist_ok=True)
+        # A trace of a capture has the session in it.
+        restrict_to_owner(self.log_dir)
         self.login_paths.ensure()
 
 

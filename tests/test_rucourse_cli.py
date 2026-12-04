@@ -301,3 +301,17 @@ def test_json_output_for_scripts(tmp_path: Path) -> None:
     assert report["sound"] is False
     assert doctor.exit_code == 1
     assert any(f["name"] == "saved session" and not f["ok"] for f in report["findings"])
+
+
+def test_the_mail_password_is_never_printed(tmp_path: Path) -> None:
+    args = ["--config-dir", str(tmp_path)]
+    for command in (
+        ["config", "set", "smtp_password", "AUTHCODE", *args],
+        ["config", "get", "smtp_password", *args],
+        ["config", "list", *args],
+        ["config", "list", "--json", *args],
+    ):
+        result = CliRunner().invoke(app, command)
+        assert result.exit_code == 0
+        assert "AUTHCODE" not in result.output
+    assert "AUTHCODE" in CoursePaths.create(tmp_path).config_file.read_text()

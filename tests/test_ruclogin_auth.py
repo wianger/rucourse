@@ -174,6 +174,7 @@ def test_session_files_are_owner_only(tmp_path: Path) -> None:
     mode = stat.S_IMODE(paths.cookie_cache_path("jw").stat().st_mode)
     assert mode & 0o077 == 0
     assert stat.S_IMODE(paths.state_dir.stat().st_mode) & 0o077 == 0
+    assert stat.S_IMODE(paths.log_dir.stat().st_mode) & 0o077 == 0
 
 
 @posix_only

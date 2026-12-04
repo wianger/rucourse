@@ -31,6 +31,7 @@ from .present import (
     paths_table,
     print_report,
     settings_table,
+    shown,
     step,
     tuning_report,
 )
@@ -375,7 +376,9 @@ def config_list(
     """Show every setting and its current value."""
     settings = load_settings(CoursePaths.create(config_dir))
     if as_json:
-        _emit_json(settings.model_dump())
+        data = settings.model_dump()
+        data["smtp_password"] = shown("smtp_password", data["smtp_password"])
+        _emit_json(data)
         return
     console.print(settings_table(settings.model_dump()))
 
@@ -390,7 +393,7 @@ def config_get(
     data = settings.model_dump()
     if key not in data:
         raise typer.BadParameter(f"Unknown config key: {key}")
-    console.print(data[key])
+    console.print(shown(key, data[key]))
 
 
 @config_app.command("set")
@@ -401,7 +404,7 @@ def config_set(
 ) -> None:
     """Change one setting and save it."""
     stored = set_setting(CoursePaths.create(config_dir), key, value)
-    console.print(f"{key} = {stored}")
+    console.print(f"{key} = {shown(key, stored)}")
 
 
 @courses_app.callback()
