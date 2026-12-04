@@ -1,7 +1,7 @@
 """What every test shares."""
 
 import pytest
-from ruccourse.settings import CourseSettings
+from rucourse.settings import CourseSettings
 
 
 @pytest.fixture(autouse=True)

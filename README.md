@@ -14,7 +14,7 @@ It contains two packages:
 
 - **`ruclogin`** — opens the real single sign-on page with Playwright and saves the
   authenticated session.
-- **`ruccourse`** — replays the captured selection request over async HTTP using
+- **`rucourse`** — replays the captured selection request over async HTTP using
   that saved session.
 
 ## Install uv
@@ -55,25 +55,25 @@ cd rucourse
 uv sync --all-packages
 uv run playwright install chromium
 
-uv run ruccourse setup            # sign in, click each course you want, check the setup
-uv run ruccourse run --simulate   # rehearse a night in a few seconds
-uv run ruccourse run
-uv run ruccourse tune             # the morning after: what the records say
+uv run rucourse setup            # sign in, click each course you want, check the setup
+uv run rucourse run --simulate   # rehearse a night in a few seconds
+uv run rucourse run
+uv run rucourse tune             # the morning after: what the records say
 ```
 
 ## Commands
 
 ```bash
-uv run ruccourse setup      # first run: login, collect, doctor
-uv run ruccourse login      # sign in; asks for credentials the first time
-uv run ruccourse collect    # capture course payloads from the browser; adds to the list
-uv run ruccourse courses    # list / move / remove captured courses
-uv run ruccourse doctor     # offline: what the setup is missing
-uv run ruccourse check      # online: is the saved session still good?
-uv run ruccourse run        # the selection loop (-y skips the confirmation)
-uv run ruccourse run --simulate   # rehearse a night against a fake system
-uv run ruccourse paths
-uv run ruccourse config list
+uv run rucourse setup      # first run: login, collect, doctor
+uv run rucourse login      # sign in; asks for credentials the first time
+uv run rucourse collect    # capture course payloads from the browser; adds to the list
+uv run rucourse courses    # list / move / remove captured courses
+uv run rucourse doctor     # offline: what the setup is missing
+uv run rucourse check      # online: is the saved session still good?
+uv run rucourse run        # the selection loop (-y skips the confirmation)
+uv run rucourse run --simulate   # rehearse a night against a fake system
+uv run rucourse paths
+uv run rucourse config list
 
 uv run ruclogin credentials # change credentials, or set them without signing in
 uv run ruclogin check       # verify the saved session (read-only)
@@ -81,8 +81,8 @@ uv run ruclogin reset       # delete session state and credentials
 ```
 
 `ruclogin` has its own CLI (`ruclogin login`, `check`, `paths`, ...) for anyone
-who installs that package alone; `ruccourse login` is the same sign-in aimed at
-`ruccourse`'s own state directory.
+who installs that package alone; `rucourse login` is the same sign-in aimed at
+`rucourse`'s own state directory.
 
 ### Adding a course later
 
@@ -94,7 +94,7 @@ afresh on demand.
 
 ### Signing in
 
-`ruccourse login` (or `ruclogin login`) tries to sign in on its own: it reads the captcha with
+`rucourse login` (or `ruclogin login`) tries to sign in on its own: it reads the captcha with
 `ddddocr` and submits the form, in a headless browser — no window opens unless it
 has to. The first time, it asks for your student number
 and password, because it has nothing to submit without them — press Enter at
@@ -143,8 +143,8 @@ non-zero rather than opening a browser. They distinguish "the server said no" fr
 ### Rehearsing a night
 
 ```bash
-uv run ruccourse run --simulate            # three rounds
-uv run ruccourse run --simulate --until 23:59   # until a chosen time
+uv run rucourse run --simulate            # three rounds
+uv run rucourse run --simulate --until 23:59   # until a chosen time
 ```
 
 The simulated academic system is deliberately unkind: its clock is a second or so
@@ -185,7 +185,7 @@ one and signs in again there and then — automatically, captcha included, with
 nobody at the keyboard. Between rounds there is one check, at the start of the
 wait where there is the most room, and none at all when a sign-in could not fit
 before the window. A run that cannot sign itself back in stops, sounds the
-chime, and says to run `ruccourse login`. See ADR-0005.
+chime, and says to run `rucourse login`. See ADR-0005.
 
 ### Closure
 
@@ -200,8 +200,8 @@ finds that out and signs in again.
 
 ### Preference order
 
-Courses are tried in the order `ruccourse courses list` shows, first at the top.
-Reorder with `ruccourse courses move 2 1`. This matters beyond taste: the category
+Courses are tried in the order `rucourse courses list` shows, first at the top.
+Reorder with `rucourse courses move 2 1`. This matters beyond taste: the category
 quota is shared, so winning a lower choice can spend the quota the top choice
 needed. Set `preference_weight` below 1 to aim more of the request budget at the
 courses nearer the top.
@@ -209,8 +209,8 @@ courses nearer the top.
 ### Running unattended
 
 ```bash
-uv run ruccourse run --yes --until 08:00
-uv run ruccourse run --yes --from 09:00 --until 12:00   # selection opens at nine
+uv run rucourse run --yes --until 08:00
+uv run rucourse run --yes --from 09:00 --until 12:00   # selection opens at nine
 ```
 
 `--from` holds the run until the first round can be aimed at the first
@@ -222,12 +222,12 @@ coming one, today or tomorrow) or `YYYY-MM-DD HH:MM`, on this machine's clock.
 
 ## Configuration
 
-Settings live in the `config.toml` reported by `ruccourse paths`, and every key can
-be overridden with a `RUCCOURSE_*` environment variable.
+Settings live in the `config.toml` reported by `rucourse paths`, and every key can
+be overridden with a `RUCOURSE_*` environment variable.
 
 ```bash
-uv run ruccourse config list
-uv run ruccourse config set requests_per_second 3
+uv run rucourse config list
+uv run rucourse config set requests_per_second 3
 ```
 
 The **hard limit** of 10 requests per second is not a key. No rate setting may
@@ -273,9 +273,9 @@ in the system keyring, never in the config file, unless you explicitly pass
 The chime only reaches the room the laptop is in. `notify_url` reaches a phone:
 
 ```bash
-uv run ruccourse config set notify_url "https://api.day.app/YOUR_KEY/{text}"       # Bark
-uv run ruccourse config set notify_url "https://sctapi.ftqq.com/YOUR_KEY.send?title=ruccourse&desp={text}"  # ServerChan → WeChat
-uv run ruccourse config set notify_url "https://ntfy.sh/your-topic"                 # ntfy, or any webhook
+uv run rucourse config set notify_url "https://api.day.app/YOUR_KEY/{text}"       # Bark
+uv run rucourse config set notify_url "https://sctapi.ftqq.com/YOUR_KEY.send?title=rucourse&desp={text}"  # ServerChan → WeChat
+uv run rucourse config set notify_url "https://ntfy.sh/your-topic"                 # ntfy, or any webhook
 ```
 
 Or by email, which needs nothing installed on the phone. Send to yourself
@@ -283,10 +283,10 @@ from the same mailbox; for QQ Mail and 163 the password is the SMTP
 authorisation code (授权码) from the mailbox's settings, not the account password:
 
 ```bash
-uv run ruccourse config set notify_email you@qq.com
-uv run ruccourse config set smtp_host smtp.qq.com      # smtp.163.com, smtp.ruc.edu.cn, …
-uv run ruccourse config set smtp_user you@qq.com
-uv run ruccourse config set smtp_password YOUR_AUTH_CODE
+uv run rucourse config set notify_email you@qq.com
+uv run rucourse config set smtp_host smtp.qq.com      # smtp.163.com, smtp.ruc.edu.cn, …
+uv run rucourse config set smtp_user you@qq.com
+uv run rucourse config set smtp_password YOUR_AUTH_CODE
 ```
 
 Either route, or both. Three messages a night at most — `Won 经济学原理I07班`,
@@ -310,7 +310,7 @@ Passwords go to the system keyring, never to disk in plain text unless you pass
 
 ## Watching a run
 
-`ruccourse run` shows a live table — one row per course with its request count,
+`rucourse run` shows a live table — one row per course with its request count,
 unproductive share and current state — plus a header line with the send rate, the total
 and, between rounds, a countdown to the next one. Warnings and "Selected X" scroll
 above the table rather than disturbing it.
@@ -319,13 +319,13 @@ Pass `--verbose` (or `--debug`) when you would rather have the raw log stream; t
 table is also skipped automatically when output is not a terminal, so piping to a
 file or running under cron stays clean. Everything goes to the log file either way.
 
-`ruccourse run` prints a summary on exit — what was secured, what was not, how many
+`rucourse run` prints a summary on exit — what was secured, what was not, how many
 requests and how long — including when you stop it with Ctrl+C. Logs rotate at 5 MB.
 
 ### The round record
 
 Every run also leaves a **round record**: one JSONL file under the `records`
-directory that `ruccourse paths` reports, named for the moment the run started.
+directory that `rucourse paths` reports, named for the moment the run started.
 It has a line per round — requests sent, what came back, latency spread, the
 server-clock offset, how many requests were in flight at the peak — and a line
 for every reply that said anything other than "no seats", placed in seconds
@@ -340,7 +340,7 @@ one number worth tuning by. Nothing from a payload, cookie or token is written
 to a record, and they are kept indefinitely (a night is a few kilobytes).
 
 `--simulate` writes the same file, under `records/rehearsals` rather than
-among the real ones. `ruccourse tune` reads rehearsals only while no real
+among the real ones. `rucourse tune` reads rehearsals only while no real
 round is on record, and says so at the top when it does — so the whole loop,
 `run --simulate` then `tune`, can be tried before a night is spent, and a
 rehearsal is never mistaken for evidence about the academic system.
@@ -350,14 +350,14 @@ rehearsal is never mistaken for evidence about the academic system.
 Runtime files live in the standard per-user directories:
 
 ```bash
-uv run ruccourse paths
+uv run rucourse paths
 uv run ruclogin paths
 ```
 
 A self-contained directory can be used instead, which is handy for testing:
 
 ```bash
-uv run ruccourse run --config-dir ./local-state
+uv run rucourse run --config-dir ./local-state
 ```
 
 ## Development
@@ -369,7 +369,7 @@ uv run ruff format --check .
 uv run pyright
 uv run pytest
 uv run deptry packages/ruclogin/src/ruclogin --config packages/ruclogin/pyproject.toml
-uv run deptry packages/ruccourse/src/ruccourse --config packages/ruccourse/pyproject.toml
+uv run deptry packages/rucourse/src/rucourse --config packages/rucourse/pyproject.toml
 uv build packages/ruclogin
-uv build packages/ruccourse
+uv build packages/rucourse
 ```

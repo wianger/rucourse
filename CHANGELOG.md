@@ -1,6 +1,6 @@
 # Changelog
 
-Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
+Notable changes to `rucourse` and `ruclogin`. Both packages share a version.
 
 ## Unreleased
 
@@ -21,6 +21,10 @@ Notable changes to `ruccourse` and `ruclogin`. Both packages share a version.
   refused by name, as any unknown key is.
 
 ### Changed
+
+- **`ruccourse` is now `rucourse`**, like the repository: the command, the
+  package, the per-user directories and the `RUCOURSE_*` variables. Entries
+  below this one use the old name.
 
 - **`ruccourse collect` adds to the list instead of replacing it.** Adding a
   fourth course meant clicking the first three again, each click a real

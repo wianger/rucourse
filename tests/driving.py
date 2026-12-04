@@ -12,11 +12,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
-from ruccourse.clock import Clock
-from ruccourse.course import Course
-from ruccourse.paths import CoursePaths
-from ruccourse.runner import CourseRunner, RunOutcome
-from ruccourse.settings import CourseSettings
+from rucourse.clock import Clock
+from rucourse.course import Course
+from rucourse.paths import CoursePaths
+from rucourse.runner import CourseRunner, RunOutcome
+from rucourse.settings import CourseSettings
 
 
 class QuietSession:

@@ -12,7 +12,7 @@ import wave
 from pathlib import Path
 
 RATE = 44100
-OUT = Path("packages/ruccourse/src/ruccourse/ring.wav")
+OUT = Path("packages/rucourse/src/rucourse/ring.wav")
 
 # A struck bell, not a sine: (ratio to the fundamental, amplitude, decay in s).
 PARTIALS = [

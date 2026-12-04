@@ -28,13 +28,13 @@ jobs:
       - name: Dependencies
         run: |
           uv run deptry packages/ruclogin/src/ruclogin --config packages/ruclogin/pyproject.toml
-          uv run deptry packages/ruccourse/src/ruccourse --config packages/ruccourse/pyproject.toml
+          uv run deptry packages/rucourse/src/rucourse --config packages/rucourse/pyproject.toml
       - name: Audit
         run: uv run pip-audit
       - name: Build
         run: |
           uv build packages/ruclogin
-          uv build packages/ruccourse
+          uv build packages/rucourse
 
   # Linux is the one platform the tool is claimed to work on; the chime and
   # per-user paths have branches for the others, but nothing tests them.

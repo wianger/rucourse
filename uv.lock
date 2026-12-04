@@ -1,12 +1,12 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 
 [manifest]
 members = [
     "ruc-course-selection-tool-workspace",
-    "ruccourse",
     "ruclogin",
+    "rucourse",
 ]
 
 [[package]]
@@ -1410,35 +1410,6 @@ dev = [
 ]
 
 [[package]]
-name = "ruccourse"
-version = "1.0.0a2"
-source = { editable = "packages/ruccourse" }
-dependencies = [
-    { name = "httpx" },
-    { name = "platformdirs" },
-    { name = "playwright" },
-    { name = "pydantic" },
-    { name = "pydantic-settings" },
-    { name = "rich" },
-    { name = "ruclogin" },
-    { name = "tomli-w" },
-    { name = "typer" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = ">=0.28,<1" },
-    { name = "platformdirs", specifier = ">=4.3,<5" },
-    { name = "playwright", specifier = ">=1.54,<2" },
-    { name = "pydantic", specifier = ">=2.11,<3" },
-    { name = "pydantic-settings", specifier = ">=2.10,<3" },
-    { name = "rich", specifier = ">=14,<15" },
-    { name = "ruclogin", editable = "packages/ruclogin" },
-    { name = "tomli-w", specifier = ">=1.2,<2" },
-    { name = "typer", specifier = ">=0.16,<1" },
-]
-
-[[package]]
 name = "ruclogin"
 version = "1.0.0a2"
 source = { editable = "packages/ruclogin" }
@@ -1465,6 +1436,35 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.11,<3" },
     { name = "pydantic-settings", specifier = ">=2.10,<3" },
     { name = "rich", specifier = ">=14,<15" },
+    { name = "tomli-w", specifier = ">=1.2,<2" },
+    { name = "typer", specifier = ">=0.16,<1" },
+]
+
+[[package]]
+name = "rucourse"
+version = "1.0.0a2"
+source = { editable = "packages/rucourse" }
+dependencies = [
+    { name = "httpx" },
+    { name = "platformdirs" },
+    { name = "playwright" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+    { name = "rich" },
+    { name = "ruclogin" },
+    { name = "tomli-w" },
+    { name = "typer" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28,<1" },
+    { name = "platformdirs", specifier = ">=4.3,<5" },
+    { name = "playwright", specifier = ">=1.54,<2" },
+    { name = "pydantic", specifier = ">=2.11,<3" },
+    { name = "pydantic-settings", specifier = ">=2.10,<3" },
+    { name = "rich", specifier = ">=14,<15" },
+    { name = "ruclogin", editable = "packages/ruclogin" },
     { name = "tomli-w", specifier = ">=1.2,<2" },
     { name = "typer", specifier = ">=0.16,<1" },
 ]

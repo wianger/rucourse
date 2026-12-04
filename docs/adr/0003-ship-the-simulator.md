@@ -1,9 +1,9 @@
 # Ship the fake academic system, and let users run against it
 
-`ruccourse.simulation` is a working model of jw.ruc.edu.cn — a clock that
+`rucourse.simulation` is a working model of jw.ruc.edu.cn — a clock that
 disagrees with ours, replies that take their time, refusals under load, a seat
 released at a chosen second — and it is part of the installed package rather
-than a test fixture. `ruccourse run --simulate` puts a whole night through it in
+than a test fixture. `rucourse run --simulate` puts a whole night through it in
 a few seconds.
 
 ## Why it is not just a test helper
@@ -12,7 +12,7 @@ The thing a stranger most needs is the thing they cannot get: evidence, before
 the night that matters, that their setup would have worked. The real answer
 takes eight hours and cannot be repeated. `--simulate` is the only way to
 answer it in the time someone actually has, and the machinery to do it already
-had to exist for the invariants in `tests/test_ruccourse_invariants.py` — the
+had to exist for the invariants in `tests/test_rucourse_invariants.py` — the
 extra cost is a flag and a summary table, not a simulator.
 
 It also does something a pre-flight cannot. `PreFlight` checks that the pieces

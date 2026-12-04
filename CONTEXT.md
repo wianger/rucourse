@@ -2,7 +2,7 @@
 
 Winning seats in Renmin University's academic system by replaying a captured
 selection request during the moments when seats are released. One context
-covering both packages: `ruclogin` acquires the session, `ruccourse` spends it.
+covering both packages: `ruclogin` acquires the session, `rucourse` spends it.
 
 ## Language
 

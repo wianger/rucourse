@@ -97,7 +97,7 @@ def test_credentials_says_why_it_cannot_ask_without_a_terminal(
 ) -> None:
     """A prompt with no terminal reaches EOF at once and aborts in one word.
 
-    The same shape of bug as `ruccourse collect` waiting on Enter: the fix is
+    The same shape of bug as `rucourse collect` waiting on Enter: the fix is
     to say which of the two ways forward the user has, not to abort.
     """
     monkeypatch.delenv("RUCLOGIN_USERNAME", raising=False)
