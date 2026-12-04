@@ -84,6 +84,9 @@ Notable changes to `rucourse` and `ruclogin`. Both packages share a version.
 
 ### Fixed
 
+- **A win is announced before the course list is saved.** A full disk used to
+  swallow the news and leave the run asking for the seat all night.
+
 - **A seat won is announced even when the reply that said so was lost.** The
   retry hears "already taken", which read as a course that was ours all along:
   no chime, no notification, and the course stayed on the list.

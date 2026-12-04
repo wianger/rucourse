@@ -489,12 +489,19 @@ class CourseRunner:
         self.reporter.note(reply)
         if reply.session_lost and not already_lost:
             LOGGER.warning("%s; stopping the round to sign in.", reply.message)
-        if verdict.won:
-            self._forget(course)
         if verdict.resolved or verdict.won:
             self.reporter.announce(
                 reply, removed=self._remove(course, courses), won=verdict.won
             )
+        if verdict.won:
+            # Last, and never fatal: a full disk must not cost the news, nor
+            # keep the run asking for a seat it already has.
+            try:
+                self._forget(course)
+            except (OSError, ValueError) as exc:
+                LOGGER.warning(
+                    "Could not take %s off the saved list (%s).", course.name, exc
+                )
 
     def _forget(self, won: Course) -> None:
         """A seat won is a course the next run must not ask for: it leaves

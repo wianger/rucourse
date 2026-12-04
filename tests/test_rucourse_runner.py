@@ -530,3 +530,23 @@ async def test_a_win_whose_reply_was_lost_is_still_a_win(
     assert pending == []
     assert runner.ledger.selected == (["course-0"] if timed_out else [])
     assert len(load_courses(runner.paths)) == (0 if timed_out else 1)
+
+
+async def test_a_win_is_announced_even_if_the_list_cannot_be_saved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner = _runner(tmp_path)
+    courses = _courses(1)
+    pending = list(courses)
+    sent: list[str] = []
+    monkeypatch.setattr(runner.reporter.notifier, "send", sent.append)
+
+    def full_disk(*_args: object) -> None:
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr("rucourse.runner.save_courses", full_disk)
+    won = read_reply("course-0", {"errorCode": "success"})
+    runner._handle_reply(won, courses[0], pending)  # pyright: ignore[reportPrivateUsage]
+
+    assert sent == ["Won course-0"]
+    assert pending == []
