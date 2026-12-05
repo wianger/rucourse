@@ -208,3 +208,38 @@ def test_declining_the_risk_is_not_a_failure(
     with pytest.raises(typer.Exit) as caught:
         run_async(ask())
     assert caught.value.exit_code == code
+
+
+def test_notify_says_what_is_missing_before_sending(tmp_path: Path) -> None:
+    args = ["--config-dir", str(tmp_path)]
+    nothing = CliRunner().invoke(app, ["notify", *args])
+    assert nothing.exit_code == 1
+    assert "notify_email" in nothing.output
+    CliRunner().invoke(app, ["config", "set", "notify_email", "me@qq.com", *args])
+    half = CliRunner().invoke(app, ["notify", *args])
+    assert half.exit_code == 1
+    assert "smtp_host" in half.output
+
+
+def test_notify_explains_a_wrong_authorisation_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import smtplib
+
+    args = ["--config-dir", str(tmp_path)]
+    for key, value in (
+        ("notify_email", "me@qq.com"),
+        ("smtp_host", "smtp.qq.com"),
+        ("smtp_user", "me@qq.com"),
+        ("smtp_password", "WRONG"),
+    ):
+        CliRunner().invoke(app, ["config", "set", key, value, *args])
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise smtplib.SMTPAuthenticationError(535, b"bad")
+
+    monkeypatch.setattr(smtplib, "SMTP_SSL", refuse)
+    result = CliRunner().invoke(app, ["notify", *args])
+    assert result.exit_code == 1
+    assert "授权码" in result.output
+    assert "WRONG" not in result.output

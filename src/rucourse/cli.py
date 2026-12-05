@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import smtplib
 from pathlib import Path
 from typing import Annotated
 
@@ -19,6 +20,7 @@ from .commands import (
 )
 from .courses import load_courses, remove_course
 from .logging_utils import configure_logging
+from .notify import email_route, why_it_failed
 from .paths import CoursePaths
 from .preflight import PreFlight
 from .present import (
@@ -200,6 +202,26 @@ def doctor(
     report = run_async(PreFlight(paths=paths, settings=settings).online())
     print_report(console, report)
     raise typer.Exit(0 if report.sound else 1)
+
+
+@app.command()
+def notify(
+    config_dir: ConfigDir = None,
+) -> None:
+    """发一封测试邮件，确认通知设置能用。"""
+    route = email_route(load_settings(CoursePaths.create(config_dir)))
+    if route is None:
+        console.print("还没有设置邮件通知：rucourse config set notify_email 你的邮箱")
+        raise typer.Exit(1)
+    if not route.complete:
+        console.print(f"还缺 {'、'.join(route.missing)}：rucourse config set 键 值")
+        raise typer.Exit(1)
+    try:
+        route.deliver("rucourse 测试邮件\n收到这封信，说明选课结果能发到这个邮箱。")
+    except (OSError, smtplib.SMTPException) as exc:
+        console.print(f"[red]发往 {route.to} 失败：{why_it_failed(exc)}[/red]")
+        raise typer.Exit(1) from None
+    console.print(f"已发到 {route.to}，请查看收件箱，没看到也查一下垃圾邮件。")
 
 
 @app.command()

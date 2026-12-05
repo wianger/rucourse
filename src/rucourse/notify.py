@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import smtplib
+import socket
 import ssl
 import threading
 import time
@@ -128,7 +129,7 @@ class Notifier:
             self.email.deliver(text)
         except (OSError, smtplib.SMTPException) as exc:
             # The message is a courtesy, not the run: one line, never a stop.
-            LOGGER.warning("发往 %s 的邮件失败：%s", self.email.to, exc)
+            LOGGER.warning("发往 %s 的邮件失败：%s", self.email.to, why_it_failed(exc))
 
 
 def email_route(settings: CourseSettings) -> EmailRoute | None:
@@ -143,3 +144,21 @@ def email_route(settings: CourseSettings) -> EmailRoute | None:
         password=settings.smtp_password,
         to=settings.notify_email,
     )
+
+
+def why_it_failed(exc: BaseException) -> str:
+    """What went wrong sending mail, said as what to change."""
+    if isinstance(exc, smtplib.SMTPAuthenticationError):
+        return (
+            "账号或密码不对。QQ 邮箱和 163 的 smtp_password 要填 SMTP 授权码，"
+            "不是登录密码"
+        )
+    if isinstance(exc, socket.gaierror):
+        return "找不到这个服务器，检查 smtp_host"
+    if isinstance(exc, TimeoutError | ConnectionError):
+        return "连不上服务器，检查 smtp_host 和 smtp_port，以及网络"
+    if isinstance(exc, ssl.SSLError):
+        return "加密连接失败，smtp_port 一般是 465（SSL）或 587（STARTTLS）"
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        return "服务器不接受这个收件地址，检查 notify_email"
+    return f"{type(exc).__name__}: {exc}"

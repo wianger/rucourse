@@ -28,6 +28,7 @@ uv run rucourse collect    # 在浏览器里抓取选课请求，追加到已有
 uv run rucourse courses    # 查看课程；courses remove 2 删除第 2 门
 uv run rucourse doctor     # 检查配置和登录，和 run 启动前的检查相同
 uv run rucourse run        # 开始选课（-y 跳过风险确认）
+uv run rucourse notify     # 发一封测试邮件，确认通知设置能用
 uv run rucourse paths      # 显示各文件位置
 uv run rucourse config     # 查看设置；config set 键 值 修改
 ```
@@ -68,6 +69,7 @@ uv run rucourse config set notify_email you@qq.com
 uv run rucourse config set smtp_host smtp.qq.com
 uv run rucourse config set smtp_user you@qq.com
 uv run rucourse config set smtp_password 你的授权码
+uv run rucourse notify                         # 发一封测试邮件
 ```
 
 ## 隐私
