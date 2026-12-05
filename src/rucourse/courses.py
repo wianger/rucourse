@@ -5,16 +5,11 @@ import logging
 from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
-from .client import filter_headers
+from .client import DEFAULT_USER_AGENT, filter_headers
 from .course import Course, renumber
 from .paths import CoursePaths, write_atomically
 
 LOGGER = logging.getLogger("rucourse")
-
-DEFAULT_USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
-)
 
 
 def load_courses(paths: CoursePaths) -> list[Course]:

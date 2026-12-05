@@ -6,7 +6,7 @@ import pytest
 from fake_clock import FakeClock
 from http_mock import HTTPMock
 
-from rucourse.client import CourseClient, filter_headers
+from rucourse.client import DEFAULT_USER_AGENT, CourseClient, filter_headers
 from rucourse.clock import ServerClock
 from rucourse.outcome import Outcome
 from rucourse.settings import CourseSettings
@@ -25,6 +25,20 @@ async def test_course_client_maps_success(httpx_mock: HTTPMock) -> None:
         result = await client.select("Test Course", {"ktmc_name": "Test Course"})
     assert result.selected is True
     assert result.resolved is True
+
+
+async def test_a_capture_without_a_user_agent_sends_the_default(
+    httpx_mock: HTTPMock,
+) -> None:
+    httpx_mock.add_response(method="POST", json={"errorCode": "success"})
+    async with CourseClient(
+        cookies={"SESSION": "session", "token": "token"},
+        headers={"app": "PCWEB"},
+    ) as client:
+        await client.select("Test Course", {"ktmc_name": "Test Course"})
+    request = httpx_mock.get_request()
+    assert request is not None
+    assert request.headers["User-Agent"] == DEFAULT_USER_AGENT
 
 
 async def test_a_timed_out_request_is_not_sent_again(httpx_mock: HTTPMock) -> None:
@@ -138,6 +152,21 @@ def test_filter_headers_removes_sensitive_values() -> None:
     assert filter_headers(headers) == {
         "User-Agent": "ua",
         "X-Requested-With": "XMLHttpRequest",
+    }
+
+
+def test_filter_headers_keeps_lower_case_names_as_captured_by_playwright() -> None:
+    headers = {
+        "user-agent": "ua",
+        "referer": "https://jw.ruc.edu.cn/",
+        "userrolecode": "student",
+        "token": "secret",
+        "cookie": "secret",
+    }
+    assert filter_headers(headers) == {
+        "User-Agent": "ua",
+        "Referer": "https://jw.ruc.edu.cn/",
+        "userRoleCode": "student",
     }
 
 

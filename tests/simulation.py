@@ -11,13 +11,10 @@ from typing import Any, cast
 
 from fake_clock import FakeClock
 
+from rucourse.client import DEFAULT_USER_AGENT
 from rucourse.clock import Clock, ServerClock
 from rucourse.course import NAME_FIELD, SEMESTER_FIELD, Course
-from rucourse.courses import (
-    DEFAULT_USER_AGENT,
-    save_courses,
-    save_headers,
-)
+from rucourse.courses import save_courses, save_headers
 from rucourse.outcome import (
     FULL_ERROR_CODE,
     REFUSAL_LABELS,

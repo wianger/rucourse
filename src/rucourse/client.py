@@ -45,9 +45,24 @@ HEADER_ALLOWLIST = {
 }
 
 
+# Header names are case-insensitive and Playwright reports them in lower case,
+# so the allowlist is matched by lower-cased name and written back as listed.
+_CANONICAL_NAMES = {name.lower(): name for name in HEADER_ALLOWLIST}
+
+DEFAULT_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
+)
+
+
 def filter_headers(headers: Mapping[str, str]) -> dict[str, str]:
     """Keep only allowlisted headers, so no credential is ever persisted."""
-    return {key: value for key, value in headers.items() if key in HEADER_ALLOWLIST}
+    kept: dict[str, str] = {}
+    for key, value in headers.items():
+        name = _CANONICAL_NAMES.get(key.lower())
+        if name is not None:
+            kept[name] = value
+    return kept
 
 
 SELECTION_URL = (
@@ -92,7 +107,9 @@ class CourseClient:
         self._client = httpx2.AsyncClient(
             timeout=TIMEOUT,
             cookies={"SESSION": self.cookies.get("SESSION", "")},
-            headers={"User-Agent": self.headers.get("User-Agent", "")},
+            headers={
+                "User-Agent": self.headers.get("User-Agent") or DEFAULT_USER_AGENT
+            },
             limits=httpx2.Limits(
                 max_connections=100, keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS
             ),
