@@ -53,10 +53,11 @@ class CoursePaths:
         return self.log_dir / "rucourse.log"
 
     def ensure(self) -> None:
+        # The config holds the mail password, the data the captured requests,
+        # and a trace of a capture has the session in it: all owner-only.
         for path in [self.config_dir, self.data_dir, self.log_dir]:
             path.mkdir(parents=True, exist_ok=True)
-        # A trace of a capture has the session in it.
-        restrict_to_owner(self.log_dir)
+            restrict_to_owner(path)
         self.login_paths.ensure()
 
 

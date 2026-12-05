@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+import stat
+import sys
 from pathlib import Path
 
 import pytest
 
 from rucourse.course import Course, renumber, validate_courses
-from rucourse.courses import load_courses, load_headers, save_courses
+from rucourse.courses import load_courses, load_headers, save_courses, save_headers
 from rucourse.paths import CoursePaths
 
 
@@ -103,3 +105,13 @@ def test_saving_leaves_no_scratch_file_behind(tmp_path: Path) -> None:
     save_courses(paths, [_course("算法"), _course("编译", position=1)])
     assert [course.name for course in load_courses(paths)] == ["算法", "编译"]
     assert sorted(p.name for p in paths.data_dir.iterdir()) == ["courses.json"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits")
+def test_the_captured_requests_are_owner_only(tmp_path: Path) -> None:
+    paths = _paths(tmp_path)
+    save_courses(paths, [_course("算法", position=0)])
+    save_headers(paths, {"User-Agent": "ua"})
+    assert stat.S_IMODE(paths.data_dir.stat().st_mode) == 0o700
+    for file in (paths.courses_file, paths.headers_file):
+        assert stat.S_IMODE(file.stat().st_mode) == 0o600
