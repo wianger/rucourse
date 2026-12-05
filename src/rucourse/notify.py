@@ -124,7 +124,7 @@ class Notifier:
 
     @property
     def destinations(self) -> list[str]:
-        """Each place a message goes, as `doctor` may print it."""
+        """Each place a message goes, as `check` may print it."""
         places: list[str] = []
         if self.url:
             places.append(self.host)

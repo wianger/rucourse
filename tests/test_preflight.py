@@ -101,11 +101,7 @@ def test_a_mixed_semester_list_blocks_a_run(tmp_path: Path) -> None:
 
 
 def test_a_stale_semester_blocks_a_run_rather_than_warning(tmp_path: Path) -> None:
-    """It passes every other check and is then refused every request all night.
-
-    This was a warning in `check` and absent from `doctor`, which is exactly
-    the divergence one PreFlight exists to prevent.
-    """
+    """It passes every other check and is then refused every request all night."""
     paths = _paths(tmp_path, [{"ktmc_name": "a", "jczy013id": "2019-2020-1"}])
 
     finding = _finding(_preflight(paths).offline(), "当前学期")
@@ -132,7 +128,7 @@ def test_missing_headers_are_survivable(tmp_path: Path) -> None:
     assert finding.blocks_a_run is False
 
 
-def test_doctor_names_where_notifications_go_but_never_the_key(
+def test_check_names_where_notifications_go_but_never_the_key(
     tmp_path: Path,
 ) -> None:
     paths = _paths(tmp_path, [{"ktmc_name": "a", "jczy013id": CURRENT_SEMESTER}])

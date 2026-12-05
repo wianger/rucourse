@@ -110,11 +110,8 @@ def _default_browsers_dir() -> str:
 class PreFlight:
     """Everything that must be true before a night of requests is worth starting.
 
-    One object behind three entry points -- `doctor`, `check`, and the start of
-    `run` -- because three code paths that each decide for themselves whether a
-    setup is sound will disagree. They did: the semester check lived in one of
-    them and not the other, so a course list for last year passed `doctor`
-    cleanly and was then refused every request until morning.
+    One object behind `check` and the start of `run`, because two code paths
+    that each decide for themselves whether a setup is sound will disagree.
 
     The severities are the whole design. A run left alone for eight hours
     cannot ask anything, so a fault it could have caught at the start is a

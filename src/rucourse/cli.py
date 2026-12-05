@@ -216,10 +216,7 @@ def check(
     config_dir: ConfigDir = None,
     as_json: AsJson = False,
 ) -> None:
-    """联网检查：除了 `doctor` 的内容，还会问教务系统登录状态是否有效。
-
-    正式运行前建议跑一次。
-    """
+    """检查配置和登录，和 run 启动前的检查相同。"""
     paths = CoursePaths.create(config_dir)
     settings = load_settings(paths)
     configure_logging(paths.log_file, verbose=not as_json, console=console)
@@ -233,23 +230,6 @@ def paths(
 ) -> None:
     """显示配置、课程列表、请求头和日志的位置。"""
     console.print(paths_table(CoursePaths.create(config_dir)))
-
-
-@app.command()
-def doctor(
-    config_dir: ConfigDir = None,
-    as_json: AsJson = False,
-) -> None:
-    """离线检查配置还缺什么，不联网。登录状态是否有效用 `check` 检查。"""
-    paths = CoursePaths.create(config_dir)
-    settings = load_settings(paths)
-    report = PreFlight(paths=paths, settings=settings).offline()
-    if as_json:
-        _report(report, as_json=True)
-    print_report(console, report)
-    console.print("[dim]`rucourse check` 会联网检查登录状态。[/dim]")
-    if not report.sound:
-        raise typer.Exit(1)
 
 
 @config_app.callback()

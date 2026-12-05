@@ -62,9 +62,9 @@ def test_check_reports_missing_courses_without_a_traceback(tmp_path: Path) -> No
     assert "Traceback" not in result.output
 
 
-def test_doctor_refuses_a_setup_that_would_waste_the_night(tmp_path: Path) -> None:
+def test_check_refuses_a_setup_that_would_waste_the_night(tmp_path: Path) -> None:
     """It used to report a missing course list and exit zero regardless."""
-    result = CliRunner().invoke(app, ["doctor", "--config-dir", str(tmp_path)])
+    result = CliRunner().invoke(app, ["check", "--config-dir", str(tmp_path)])
     assert result.exit_code == 1
     assert "还不能运行" in result.output
 
@@ -205,10 +205,10 @@ def test_json_output_for_scripts(tmp_path: Path) -> None:
     ]
     settings = CliRunner().invoke(app, ["config", "list", "--json", *base])
     assert json.loads(settings.output)["round_interval_minutes"] == 5
-    doctor = CliRunner().invoke(app, ["doctor", "--json", *base])
-    report = json.loads(doctor.output)
+    check = CliRunner().invoke(app, ["check", "--json", *base])
+    report = json.loads(check.output)
     assert report["sound"] is False
-    assert doctor.exit_code == 1
+    assert check.exit_code == 1
     assert any(f["name"] == "学号密码" and not f["ok"] for f in report["findings"])
 
 
