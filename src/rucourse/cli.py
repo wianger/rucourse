@@ -173,7 +173,9 @@ def collect(
 def login(
     browser: Annotated[
         str | None,
-        typer.Option("--browser", help="chromium（自带）、chrome 或 msedge。"),
+        typer.Option(
+            "--browser", help="Playwright 下载的 chromium（默认）、firefox 或 webkit。"
+        ),
     ] = None,
     trace: Annotated[
         bool, typer.Option("--trace", help="保存 Playwright 跟踪记录，用于排查问题。")

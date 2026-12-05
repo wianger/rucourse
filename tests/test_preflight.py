@@ -210,7 +210,7 @@ async def test_a_sound_setup_is_sound(
     paths = _paths(tmp_path, [{"ktmc_name": "a", "jczy013id": CURRENT_SEMESTER}])
     paths.login_paths.storage_state_path("jw").write_text("{}", encoding="utf-8")
     monkeypatch.setattr(preflight_module, "check_cookies_detailed", always_valid)
-    monkeypatch.setattr(preflight_module, "_browser_state", lambda: None)
+    monkeypatch.setattr(preflight_module, "_browser_state", lambda _name: None)
 
     report = await _preflight(paths, cookies={"SESSION": "s"}).online()
 
@@ -249,12 +249,20 @@ def test_a_missing_browser_blocks_a_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Every night signs in again; without a browser each try would fail."""
+    from ruclogin.settings import LoginSettings, write_settings
+
     paths = _paths(tmp_path, [{"ktmc_name": "a", "jczy013id": CURRENT_SEMESTER}])
-    monkeypatch.setattr(
-        preflight_module, "_browser_state", lambda: "没有下载 chromium 浏览器"
-    )
+    write_settings(LoginSettings(browser="firefox"), paths.login_paths)
+    asked: list[str] = []
+
+    def missing(name: str) -> str:
+        asked.append(name)
+        return f"没有下载 {name} 浏览器"
+
+    monkeypatch.setattr(preflight_module, "_browser_state", missing)
 
     finding = _finding(_preflight(paths).offline(), "浏览器")
 
+    assert asked == ["firefox"]
     assert finding.blocks_a_run is True
-    assert "playwright install chromium" in finding.remedy
+    assert finding.remedy == "uv run playwright install firefox"

@@ -16,6 +16,7 @@ from ruclogin import (
     check_cookies_detailed,
     get_username_and_password,
 )
+from ruclogin.settings import load_settings
 
 from .course import NAME_FIELD, SEMESTER_FIELD, Course
 from .courses import load_courses
@@ -75,7 +76,7 @@ class PreFlightReport:
         return not self.blockers
 
 
-def _browser_state() -> str | None:
+def _browser_state(browser: str) -> str | None:
     """What is missing for a browser to open, or None when nothing is.
 
     Read from the files, not by starting Playwright: its sync API refuses to
@@ -90,12 +91,12 @@ def _browser_state() -> str | None:
         listed = cast(
             list[dict[str, str]], json.loads(manifest.read_text())["browsers"]
         )
-        revision = next(b["revision"] for b in listed if b["name"] == "chromium")
+        revision = next(b["revision"] for b in listed if b["name"] == browser)
     except (OSError, KeyError, StopIteration, ValueError):
         return None  # a Playwright laid out differently; not this check's call
     cache = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or _default_browsers_dir()
-    if not (Path(cache).expanduser() / f"chromium-{revision}").exists():
-        return "没有下载 chromium 浏览器，运行中需要重新登录时会失败"
+    if not (Path(cache).expanduser() / f"{browser}-{revision}").exists():
+        return f"没有下载 {browser} 浏览器，运行中需要重新登录时会失败"
     return None
 
 
@@ -283,15 +284,16 @@ class PreFlight:
     def _environment_findings(self) -> list[Finding]:
         writable = os.access(self.paths.log_dir, os.W_OK)
         # A session lasts under two hours, so a night always signs in again,
-        # and only Playwright's own Chromium is used for that.
-        browser = _browser_state()
+        # with the browser chosen for ruclogin.
+        name = load_settings(self.paths.login_paths).browser
+        browser = _browser_state(name)
         return [
             Finding(
                 name="浏览器",
                 ok=browser is None,
                 severity=Severity.FATAL,
-                detail=browser or "已安装 playwright 和 chromium",
-                remedy="uv run playwright install chromium",
+                detail=browser or f"已安装 playwright 和 {name}",
+                remedy=f"uv run playwright install {name}",
             ),
             Finding(
                 name="日志目录",

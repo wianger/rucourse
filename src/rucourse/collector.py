@@ -8,7 +8,14 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol, cast
 
 import typer
-from playwright.async_api import Browser, Page, Playwright, Request, async_playwright
+from playwright.async_api import (
+    Browser,
+    BrowserType,
+    Page,
+    Playwright,
+    Request,
+    async_playwright,
+)
 from playwright.async_api import Error as PlaywrightError
 from ruclogin import ConsoleVoice, LoginSession, Voice
 from ruclogin.paths import LoginPaths
@@ -152,20 +159,10 @@ class CourseCollector:
         return True
 
 
-async def _launch_browser(
-    playwright: Playwright,
-    paths: LoginPaths,
-    voice: Voice,
-) -> Browser:
-    """Honour the browser chosen for `ruclogin login`, falling back gracefully."""
-    channel = load_login_settings(paths).browser
-    if channel not in {"chrome", "msedge"}:
-        return await playwright.chromium.launch(headless=False)
-    try:
-        return await playwright.chromium.launch(headless=False, channel=channel)
-    except PlaywrightError:
-        voice.say(f"找不到浏览器 {channel!r}，改用 Playwright 自带的 Chromium。")
-        return await playwright.chromium.launch(headless=False)
+async def _launch_browser(playwright: Playwright, paths: LoginPaths) -> Browser:
+    """The Playwright browser chosen for `ruclogin login`."""
+    engine: BrowserType = getattr(playwright, load_login_settings(paths).browser)
+    return await engine.launch(headless=False)
 
 
 POLL_SECONDS = 0.5
@@ -213,7 +210,7 @@ async def collect_courses_async(
         collector.offer(request.url, request.post_data, request.headers)
 
     async with async_playwright() as playwright:
-        browser = await _launch_browser(playwright, paths.login_paths, voice)
+        browser = await _launch_browser(playwright, paths.login_paths)
         context = await browser.new_context(storage_state=str(state_path))
         trace_path = paths.log_dir / "rucourse-collect-trace.zip"
         if trace:
