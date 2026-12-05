@@ -106,3 +106,28 @@ def test_summary_text_leaves_out_what_there_is_none_of() -> None:
         )
     )
     assert text == "已停止：被中断 · 9 秒 内发出 0 个请求"
+
+
+def test_a_course_settled_without_a_seat_does_not_vanish() -> None:
+    text = summary_text(
+        RunOutcome(
+            selected=["A"],
+            pending=[],
+            per_course=[],
+            requests=3,
+            elapsed=9.0,
+            dropped=[("B", "时间冲突")],
+        )
+    )
+    assert text.splitlines()[-1] == "停止尝试 B（时间冲突）"
+
+
+def test_the_ledger_keeps_courses_settled_without_a_seat() -> None:
+    ledger = Ledger()
+    ledger.start_round()
+    quota = read_reply("算法", {"errorCode": "eywxt.save.msLimit.error"})
+    ledger.record_reply(COURSE, quota)
+    # Later replies for the same course change nothing.
+    ledger.record_reply(COURSE, quota)
+    ledger.record_reply(COURSE, read_reply("算法", {"errorCode": FULL}))
+    assert ledger.dropped == [("算法", "类别限额已满")]

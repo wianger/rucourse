@@ -41,6 +41,8 @@ class Ledger:
         """By preference position: two sections of a course can share a name."""
         self.selected: list[str] = []
         """Course names won, in the order the news arrived."""
+        self.dropped: list[tuple[str, str]] = []
+        """(course, why) for courses settled without a seat."""
         self.session_lost = False
         """A reply has proved the session gone since the last renewal."""
         self.rounds = 0
@@ -92,6 +94,8 @@ class Ledger:
         # A win is announced whoever got here first: "already taken" can
         # overtake the success that caused it.
         won = reply.selected and course.name not in self.selected
+        if resolved and not reply.selected:
+            self.dropped.append((course.name, reply.status))
         if won:
             self.selected.append(course.name)
             tally.last_reply = reply.status

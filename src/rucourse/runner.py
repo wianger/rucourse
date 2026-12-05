@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol
 
@@ -61,6 +61,8 @@ class RunOutcome:
     elapsed: float
     reason: str = "被中断"
     """Why the run stopped, in one phrase."""
+    dropped: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
+    """(course, why) for courses settled without a seat, so none just vanish."""
 
 
 class CourseRunner:
@@ -203,6 +205,7 @@ class CourseRunner:
             requests=self.ledger.total_requests,
             elapsed=elapsed,
             reason=self._stop_reason,
+            dropped=list(self.ledger.dropped),
         )
 
     def phase(self) -> Phase:

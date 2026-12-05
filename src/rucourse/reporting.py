@@ -93,4 +93,10 @@ def summary_text(outcome: RunOutcome) -> str:
         parts.append("选上了 " + "、".join(outcome.selected))
     if outcome.pending:
         parts.append("还没选上 " + "、".join(outcome.pending))
+    if outcome.dropped:
+        parts.append("停止尝试 " + _dropped(outcome.dropped))
     return "\n".join(parts)
+
+
+def _dropped(dropped: list[tuple[str, str]]) -> str:
+    return "、".join(f"{name}（{why}）" for name, why in dropped)
