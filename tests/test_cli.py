@@ -263,7 +263,7 @@ def test_json_output_for_scripts(tmp_path: Path) -> None:
     report = json.loads(doctor.output)
     assert report["sound"] is False
     assert doctor.exit_code == 1
-    assert any(f["name"] == "登录状态" and not f["ok"] for f in report["findings"])
+    assert any(f["name"] == "学号密码" and not f["ok"] for f in report["findings"])
 
 
 def test_the_mail_password_is_never_printed(tmp_path: Path) -> None:

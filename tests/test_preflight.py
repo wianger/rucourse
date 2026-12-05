@@ -14,6 +14,7 @@ from typing import Any, cast
 
 import pytest
 from cookie_checks import always_invalid, always_valid, unreachable
+from ruclogin import update_username_and_password
 
 from rucourse import preflight as preflight_module
 from rucourse.paths import CoursePaths
@@ -45,6 +46,7 @@ def _paths(tmp_path: Path, courses: list[dict[str, Any]] | None = None) -> Cours
     if courses is not None:
         paths.courses_file.write_text(json.dumps(courses), encoding="utf-8")
     paths.headers_file.write_text(json.dumps({"User-Agent": "ua"}), encoding="utf-8")
+    update_username_and_password("2021201212", "secret", paths=paths.login_paths)
     return paths
 
 
@@ -178,7 +180,8 @@ async def test_it_never_opens_a_browser_when_signed_out(tmp_path: Path) -> None:
     report = await preflight.online()
 
     assert session.interactive_calls == 0
-    assert _finding(report, "登录").blocks_a_run is True
+    # The run signs in by itself.
+    assert _finding(report, "登录").blocks_a_run is False
 
 
 async def test_it_blames_the_network_when_it_cannot_reach_the_server(
@@ -192,9 +195,9 @@ async def test_it_blames_the_network_when_it_cannot_reach_the_server(
     report = await _preflight(paths, cookies={"SESSION": "s"}).online()
 
     finding = _finding(report, "登录")
-    assert finding.blocks_a_run is True
+    assert finding.blocks_a_run is False
     assert "连不上" in finding.detail
-    assert report.reached_the_server is False
+    assert report.session_valid is False
 
 
 async def test_it_reports_a_rejected_session(
@@ -207,9 +210,9 @@ async def test_it_reports_a_rejected_session(
     report = await _preflight(paths, cookies={"SESSION": "s"}).online()
 
     finding = _finding(report, "登录")
-    assert finding.blocks_a_run is True
+    assert finding.blocks_a_run is False
     assert "失效" in finding.detail
-    assert report.reached_the_server is True
+    assert report.session_valid is False
 
 
 async def test_a_sound_setup_is_sound(
@@ -224,6 +227,18 @@ async def test_a_sound_setup_is_sound(
 
     assert report.blockers == []
     assert report.sound is True
+    assert report.session_valid is True
+
+
+def test_without_saved_credentials_a_run_cannot_start(tmp_path: Path) -> None:
+    """Nothing could sign in again when the session expires, within two hours."""
+    paths = _paths(tmp_path, [{"ktmc_name": "a", "jczy013id": CURRENT_SEMESTER}])
+    paths.login_paths.config_file.unlink()
+
+    finding = _finding(_preflight(paths).offline(), "学号密码")
+
+    assert finding.blocks_a_run is True
+    assert finding.remedy == "rucourse login"
 
 
 def test_a_corrupt_course_file_is_named_not_mistaken_for_an_empty_one(

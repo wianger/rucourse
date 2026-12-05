@@ -149,7 +149,7 @@ class _RenewingSession:
     def __init__(self) -> None:
         self.renewals = 0
 
-    async def cookies(self) -> dict[str, str]:
+    async def cookies(self, **_kw: object) -> dict[str, str]:
         return {"SESSION": "old"}
 
     async def check(self, _client: object) -> None:

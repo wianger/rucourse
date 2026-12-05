@@ -148,5 +148,6 @@ async def run_night(
         dashboard=dash,
         stop_time=stop_time,
         start_time=start_time,
+        session_checked=report.session_valid,
     )
     await runner.run()

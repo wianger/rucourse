@@ -265,7 +265,7 @@ class SimulatedSession:
         self.checked_at: datetime | None = None
         self.renewing = False
 
-    async def cookies(self) -> dict[str, str]:
+    async def cookies(self, **_kw: object) -> dict[str, str]:
         return {"SESSION": "simulated"}
 
     def alive(self) -> bool:

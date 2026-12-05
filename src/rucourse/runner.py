@@ -77,8 +77,11 @@ class CourseRunner:
         client_factory: ClientFactory = CourseClient,
         stop_time: datetime | None = None,
         start_time: datetime | None = None,
+        session_checked: bool = False,
     ) -> None:
         paths.ensure()
+        self.session_checked = session_checked
+        """The pre-flight has just had the saved session accepted."""
         self.paths = paths
         self.clock: Clock = clock or SystemClock()
         # Two clocks, never interchangeable: rounds are aimed on the server's,
@@ -130,7 +133,7 @@ class CourseRunner:
         validate_courses(self.pending)
         warn_if_not_current(self.pending)
         headers = load_headers(self.paths)
-        cookies = await self.session.cookies()
+        cookies = await self.session.cookies(checked=self.session_checked)
         started_at = self.clock.monotonic()
         screen = asyncio.create_task(self._keep_drawing(started_at))
         try:

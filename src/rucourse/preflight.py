@@ -14,6 +14,7 @@ from ruclogin import (
     LoginSession,
     SessionState,
     check_cookies_detailed,
+    get_username_and_password,
 )
 
 from .course import NAME_FIELD, SEMESTER_FIELD, Course
@@ -54,7 +55,8 @@ class Finding:
 @dataclass(frozen=True, slots=True)
 class PreFlightReport:
     findings: list[Finding]
-    reached_the_server: bool = False
+    session_valid: bool = False
+    """The server accepted the saved session just now."""
 
     @property
     def blockers(self) -> list[Finding]:
@@ -151,10 +153,10 @@ class PreFlight:
     async def online(self) -> PreFlightReport:
         """Everything `offline` knows, plus whether the server still accepts us."""
         report = self.offline()
-        session, reached = await self._session_findings()
+        session, valid = await self._session_findings()
         return PreFlightReport(
             findings=[*report.findings, *session],
-            reached_the_server=reached,
+            session_valid=valid,
         )
 
     # --- offline ---------------------------------------------------------
@@ -244,13 +246,17 @@ class PreFlight:
         return findings
 
     def _session_file_findings(self) -> list[Finding]:
-        state = self.paths.login_paths.storage_state_path(DOMAIN)
+        username, password = get_username_and_password(self.paths.login_paths)
+        saved = bool(username and password)
         return [
+            # Without them a session that expires mid-run cannot be renewed,
+            # and the run stops within two hours. An expired session itself
+            # is no reason not to start: the run signs in again.
             Finding(
-                name="登录状态",
-                ok=state.exists(),
+                name="学号密码",
+                ok=saved,
                 severity=Severity.FATAL,
-                detail=str(state) if state.exists() else "没有保存的登录状态",
+                detail="已保存" if saved else "没有保存，登录过期后没法自动重新登录",
                 remedy="rucourse login",
             ),
             Finding(
@@ -322,14 +328,16 @@ class PreFlight:
     # --- online ----------------------------------------------------------
 
     async def _session_findings(self) -> tuple[list[Finding], bool]:
+        """Advisory only: the run signs in again, and waits out a server
+        that does not answer."""
         cookies = await self.login_session.saved_session(DOMAIN)
         if not cookies:
             return [
                 Finding(
                     name="登录",
                     ok=False,
-                    severity=Severity.FATAL,
-                    detail="没有登录教务系统",
+                    severity=Severity.ADVISORY,
+                    detail="还没有登录，启动时会自动登录",
                     remedy="rucourse login",
                 )
             ], False
@@ -345,9 +353,9 @@ class PreFlight:
                 Finding(
                     name="登录",
                     ok=False,
-                    severity=Severity.FATAL,
-                    detail="连不上教务系统，无法检查",
-                    remedy="检查网络（或 VPN）后重试",
+                    severity=Severity.ADVISORY,
+                    detail="连不上教务系统，启动后会继续尝试",
+                    remedy="检查网络（或 VPN）",
                 )
             ], False
         if check.state is SessionState.EXPIRED:
@@ -355,11 +363,11 @@ class PreFlight:
                 Finding(
                     name="登录",
                     ok=False,
-                    severity=Severity.FATAL,
-                    detail="登录已失效",
+                    severity=Severity.ADVISORY,
+                    detail="登录已失效，启动时会自动重新登录",
                     remedy="rucourse login",
                 )
-            ], True
+            ], False
         return [
             Finding(
                 name="登录",

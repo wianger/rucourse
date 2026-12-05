@@ -51,8 +51,15 @@ class SessionKeeper:
         self.renewing = False
         """A sign-in is in progress right now."""
 
-    async def cookies(self) -> dict[str, str]:
-        """The session to start the run with, signing in if there is none."""
+    async def cookies(self, *, checked: bool = False) -> dict[str, str]:
+        """The session to start the run with, signing in if there is none.
+
+        *checked*: the pre-flight has just had it accepted by the server, so
+        it is not asked again.
+        """
+        if checked and (cookies := await self.login_session.saved_session(DOMAIN)):
+            self.checked_at = self.clock.now()
+            return cookies
         return await self.login_session.ensure_session(DOMAIN)
 
     async def check(self, client: CourseClient) -> None:
