@@ -14,6 +14,8 @@ LOGGER = logging.getLogger("rucourse")
 
 # What a check may cost at worst: its own timeout, then a sign-in.
 CHECK_BUDGET = CHECK_TIMEOUT_SECONDS + AUTOMATIC_SIGN_IN_SECONDS
+# A little more than that, so the check before a Window always fits.
+CHECK_MARGIN = 5
 
 
 class Interlude:
@@ -40,22 +42,34 @@ class Interlude:
         """The Start time, while the run is holding for it."""
 
     async def hold(
-        self, start_time: datetime, *, stop_time: datetime | None = None
+        self,
+        client: CourseClient,
+        start_time: datetime,
+        *,
+        stop_time: datetime | None = None,
     ) -> None:
         """One long Interlude before the first Window: sit out `--from`.
 
         On the Local clock, unlike a Window wait: a Start time is the user's
-        morning, not the academic system's.
+        morning, not the academic system's. The session is checked just
+        before the end, since it will not have lasted the hours of a hold.
         """
         until = start_time - timedelta(seconds=OPENS_BEFORE_MARK)
+        check_at = until - timedelta(seconds=CHECK_BUDGET + CHECK_MARGIN)
         if stop_time is not None:
             until = min(until, stop_time)
         self.holding_for = start_time
         try:
-            while (left := (until - self.clock.now()).total_seconds()) > 0:
-                await self.clock.sleep(left)
+            if check_at < until and check_at > self.clock.now():
+                await self._sleep_until(check_at)
+                await self.session.check(client)
+            await self._sleep_until(until)
         finally:
             self.holding_for = None
+
+    async def _sleep_until(self, until: datetime) -> None:
+        while (left := (until - self.clock.now()).total_seconds()) > 0:
+            await self.clock.sleep(left)
 
     async def wait(
         self, client: CourseClient, *, stop_time: datetime | None = None

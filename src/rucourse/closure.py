@@ -30,9 +30,8 @@ class Closure:
     stopping loses the morning -- so a run in Closure waits, probes now and
     then in case the night was shorter than usual, and resumes Rounds at
     `reopens_at` on the server's clock regardless. The session will be long
-    dead by then; the first Interlude's check, or the first reply of the
-    first Round, finds that out and signs in again (ADR-0005), so nothing
-    here needs to.
+    dead by then, so the Closure ends early enough for the Interlude before
+    the first Round to check it and sign in again (ADR-0005).
     """
 
     def __init__(
@@ -40,7 +39,10 @@ class Closure:
         *,
         clock: Clock,
         server_clock: ServerClock,
+        ends_early: float = 0,
     ) -> None:
+        self.ends_early = ends_early
+        """Seconds before `reopens_at` the wait ends, for the session check."""
         self.clock = clock
         self.server_clock = server_clock
         self.resume_at: datetime | None = None
@@ -72,6 +74,7 @@ class Closure:
         reopens = self.reopens_at()
         wait_seconds = (reopens - self.server_clock.now()).total_seconds()
         self.resume_at = self.clock.now() + timedelta(seconds=wait_seconds)
+        reopens -= timedelta(seconds=self.ends_early)
         LOGGER.warning(
             "教务系统对所有请求都回复「not found」，今晚已关闭。"
             "每 %d 分钟探测一次，%s 恢复。",

@@ -52,6 +52,7 @@ def _closure(clock: FakeClock) -> tuple[Closure, list[Reply]]:
     closure = Closure(
         clock=clock,
         server_clock=ServerClock(clock),
+        ends_early=98,
     )
     return closure, replies
 
@@ -65,9 +66,9 @@ async def test_a_closure_is_waited_out_until_the_system_reopens() -> None:
         closure.wait(cast(CourseClient, client), _course(), on_reply=replies.append)
     )
 
-    # 23:30 to 06:00 is six and a half hours, probed every fifteen minutes.
-    assert clock.elapsed == pytest.approx(6.5 * 3600)
-    assert clock.now() == datetime(2026, 9, 12, 6, 0, 0)
+    # 23:30 to 06:00 is six and a half hours, probed every fifteen minutes,
+    # ending with room to check the session before the 06:00 Window.
+    assert clock.now() == datetime(2026, 9, 12, 5, 58, 22)
     assert len(client.sent_at) == 25
     assert all(reply.error_code == NOT_FOUND for reply in replies)
     assert closure.closed is False

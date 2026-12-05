@@ -15,7 +15,7 @@ from .clock import Clock, ServerClock, SystemClock
 from .closure import Closure
 from .course import Course, renumber, validate_courses, warn_if_not_current
 from .courses import load_courses, load_headers, save_courses
-from .interlude import Interlude
+from .interlude import CHECK_BUDGET, CHECK_MARGIN, Interlude
 from .ledger import Ledger
 from .notify import Notifier
 from .outcome import Reply
@@ -27,7 +27,7 @@ from .session import SessionKeeper, SessionLostError
 from .settings import CourseSettings
 from .ui import RunDashboard
 from .view import RunView
-from .window import Phase, RoundWindow
+from .window import OPENS_BEFORE_MARK, Phase, RoundWindow
 
 LOGGER = logging.getLogger("rucourse")
 
@@ -101,7 +101,12 @@ class CourseRunner:
             server_clock=self.server_clock,
             session=self.session,
         )
-        self.closure = Closure(clock=self.clock, server_clock=self.server_clock)
+        self.closure = Closure(
+            clock=self.clock,
+            server_clock=self.server_clock,
+            # Room for the session check before the first morning Window.
+            ends_early=CHECK_BUDGET + CHECK_MARGIN + OPENS_BEFORE_MARK,
+        )
         self.limiter = RateLimiter(settings.requests_per_second, self.clock)
         self.ledger = Ledger()
         self.reporter = RunReporter(
@@ -169,7 +174,7 @@ class CourseRunner:
             on_reply=self._handle_reply,
         )
         if self.start_time is not None:
-            await self.interlude.hold(self.start_time, stop_time=self.stop_time)
+            await self.interlude.hold(client, self.start_time, stop_time=self.stop_time)
         while courses:
             await self.interlude.wait(client, stop_time=self.stop_time)
             if self._past_stop_time():

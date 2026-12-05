@@ -70,22 +70,25 @@ async def test_a_wait_never_outlasts_the_stop_time() -> None:
 
 
 async def test_a_hold_ends_as_the_first_window_opens() -> None:
-    """`--from 14:00` aims the first Round at the 14:00 mark."""
-    interlude, clock, session = _interlude(60)
-    await clock.run(interlude.hold(MARK + timedelta(hours=2)))
+    """`--from 14:00` aims the first Round at the 14:00 mark, with a session
+    checked just before it: hours of holding outlast any session."""
+    interlude, clock, session = _interlude(60, check_seconds=20)
+    await clock.run(interlude.hold(cast(Any, None), MARK + timedelta(hours=2)))
     assert clock.now() == MARK + timedelta(hours=2, seconds=-3)
     assert interlude.holding_for is None
-    assert session.checks == 0
+    assert session.checks == 1
 
 
 async def test_a_hold_never_outlasts_the_stop_time() -> None:
     interlude, clock, _session = _interlude(60)
     stop_time = clock.now() + timedelta(minutes=10)
-    await clock.run(interlude.hold(MARK + timedelta(hours=5), stop_time=stop_time))
+    await clock.run(
+        interlude.hold(cast(Any, None), MARK + timedelta(hours=5), stop_time=stop_time)
+    )
     assert clock.now() == stop_time
 
 
 async def test_a_start_time_already_here_holds_nothing() -> None:
     interlude, clock, _session = _interlude(60)
-    await clock.run(interlude.hold(MARK))
+    await clock.run(interlude.hold(cast(Any, None), MARK))
     assert clock.elapsed == 0
