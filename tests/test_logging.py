@@ -27,15 +27,15 @@ def test_log_file_handler_rotates(tmp_path: Path) -> None:
 
 
 def test_transport_logging_is_quiet_unless_debugging(tmp_path: Path) -> None:
-    """One httpx line per request crowds out everything that explains a run."""
+    """One httpx2 line per request crowds out everything that explains a run."""
     log_file = tmp_path / "logs" / "rucourse.log"
     try:
         configure_logging(log_file)
-        assert logging.getLogger("httpcore").level == logging.WARNING
+        assert logging.getLogger("httpcore2").level == logging.WARNING
         configure_logging(log_file, debug=True)
-        assert logging.getLogger("httpcore").getEffectiveLevel() == logging.DEBUG
-        assert logging.getLogger("httpx").level == logging.WARNING
+        assert logging.getLogger("httpcore2").getEffectiveLevel() == logging.DEBUG
+        assert logging.getLogger("httpx2").level == logging.WARNING
     finally:
         logging.getLogger().handlers.clear()
-        logging.getLogger("httpx").setLevel(logging.NOTSET)
-        logging.getLogger("httpcore").setLevel(logging.NOTSET)
+        logging.getLogger("httpx2").setLevel(logging.NOTSET)
+        logging.getLogger("httpcore2").setLevel(logging.NOTSET)

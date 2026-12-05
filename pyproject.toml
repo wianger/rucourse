@@ -21,7 +21,7 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-    "httpx>=0.28,<1",
+    "httpx2>=2.18,<3",
     "platformdirs>=4.3,<5",
     "pydantic>=2.11,<3",
     "playwright>=1.54,<2",
@@ -65,7 +65,6 @@ dev = [
     "deptry>=0.24,<1",
     "pytest>=9.0.3,<10",
     "pytest-asyncio>=1.1,<2",
-    "pytest-httpx>=0.35,<1",
     "ruff>=0.12,<1",
     "ty>=1.2,<2",
     "pip-audit>=2.9,<3",

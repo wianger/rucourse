@@ -1,10 +1,10 @@
 import asyncio
 from itertools import pairwise
 
-import httpx
+import httpx2
 import pytest
 from fake_clock import FakeClock
-from pytest_httpx import HTTPXMock
+from http_mock import HTTPMock
 
 from rucourse.client import CourseClient, filter_headers
 from rucourse.clock import ServerClock
@@ -13,7 +13,7 @@ from rucourse.settings import CourseSettings
 
 
 @pytest.mark.asyncio
-async def test_course_client_maps_success(httpx_mock: HTTPXMock) -> None:
+async def test_course_client_maps_success(httpx_mock: HTTPMock) -> None:
     httpx_mock.add_response(
         method="POST",
         json={"errorCode": "success"},
@@ -27,9 +27,9 @@ async def test_course_client_maps_success(httpx_mock: HTTPXMock) -> None:
     assert result.resolved is True
 
 
-async def test_a_timed_out_request_is_not_sent_again(httpx_mock: HTTPXMock) -> None:
+async def test_a_timed_out_request_is_not_sent_again(httpx_mock: HTTPMock) -> None:
     """A retry could leave after the Window has closed; the next Round asks."""
-    httpx_mock.add_exception(httpx.ReadTimeout("boom"))
+    httpx_mock.add_exception(httpx2.ReadTimeout("boom"))
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},
@@ -41,7 +41,7 @@ async def test_a_timed_out_request_is_not_sent_again(httpx_mock: HTTPXMock) -> N
     assert len(httpx_mock.get_requests()) == 1
 
 
-async def test_the_clock_is_read_on_an_open_connection(httpx_mock: HTTPXMock) -> None:
+async def test_the_clock_is_read_on_an_open_connection(httpx_mock: HTTPMock) -> None:
     """The first request pays for the handshake, which would bias the estimate."""
     httpx_mock.add_response(headers={"Date": "Mon, 27 Jul 2026 08:00:00 GMT"})
     httpx_mock.add_response(headers={"Date": "Mon, 27 Jul 2026 08:00:00 GMT"})
@@ -53,7 +53,7 @@ async def test_the_clock_is_read_on_an_open_connection(httpx_mock: HTTPXMock) ->
     assert server_clock.samples == 1
 
 
-async def test_responses_feed_the_server_clock(httpx_mock: HTTPXMock) -> None:
+async def test_responses_feed_the_server_clock(httpx_mock: HTTPMock) -> None:
     """Every response carries Date; the window is aimed with it."""
     httpx_mock.add_response(
         method="POST",
@@ -71,9 +71,9 @@ async def test_responses_feed_the_server_clock(httpx_mock: HTTPXMock) -> None:
     assert server_clock.samples == 1
 
 
-async def test_a_connect_timeout_is_not_retried(httpx_mock: HTTPXMock) -> None:
+async def test_a_connect_timeout_is_not_retried(httpx_mock: HTTPMock) -> None:
     """Retrying from inside the slot only lengthens the queue that caused it."""
-    httpx_mock.add_exception(httpx.ConnectTimeout("slow"), is_reusable=True)
+    httpx_mock.add_exception(httpx2.ConnectTimeout("slow"), is_reusable=True)
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},
@@ -86,7 +86,7 @@ async def test_a_connect_timeout_is_not_retried(httpx_mock: HTTPXMock) -> None:
 
 
 async def test_an_http_error_is_reported_as_the_server_refusing(
-    httpx_mock: HTTPXMock,
+    httpx_mock: HTTPMock,
 ) -> None:
     """A 503 came from the server; calling it a transport failure blames the wifi."""
     httpx_mock.add_response(method="POST", status_code=503, is_reusable=True)
@@ -101,7 +101,7 @@ async def test_an_http_error_is_reported_as_the_server_refusing(
 
 
 async def test_an_unreadable_body_is_not_a_transport_failure(
-    httpx_mock: HTTPXMock,
+    httpx_mock: HTTPMock,
 ) -> None:
     httpx_mock.add_response(method="POST", text="<html>maintenance</html>")
     async with CourseClient(
@@ -114,7 +114,7 @@ async def test_an_unreadable_body_is_not_a_transport_failure(
     assert result.error_code == "invalid_json"
 
 
-async def test_update_cookies_replaces_the_session(httpx_mock: HTTPXMock) -> None:
+async def test_update_cookies_replaces_the_session(httpx_mock: HTTPMock) -> None:
     httpx_mock.add_response(method="POST", json={"errorCode": "success"})
     async with CourseClient(
         cookies={"SESSION": "old", "token": "old"},
@@ -142,7 +142,7 @@ def test_filter_headers_removes_sensitive_values() -> None:
 
 
 async def test_an_unauthorised_reply_is_a_lost_session_not_a_refusal(
-    httpx_mock: HTTPXMock,
+    httpx_mock: HTTPMock,
 ) -> None:
     """HTTP 401 is a lost Session, not "the university declined", which
     would send the user tuning the wrong setting. See ADR-0005."""
@@ -160,7 +160,7 @@ async def test_an_unauthorised_reply_is_a_lost_session_not_a_refusal(
 
 
 async def test_a_redirect_to_the_sign_on_is_a_lost_session(
-    httpx_mock: HTTPXMock,
+    httpx_mock: HTTPMock,
 ) -> None:
     httpx_mock.add_response(
         method="POST",
@@ -179,18 +179,18 @@ async def test_a_redirect_to_the_sign_on_is_a_lost_session(
 
 @pytest.mark.parametrize("failure", ["status", "timeout"])
 async def test_nothing_exceeds_the_hard_limit(
-    failure: str, httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
+    failure: str, httpx_mock: HTTPMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Retries are requests too: a server answering 503 was asked 22 times a second."""
     monkeypatch.setattr(CourseSettings, "HARD_LIMIT", 10.0)
     clock = FakeClock()
     sent: list[float] = []
 
-    def answer(request: httpx.Request) -> httpx.Response:
+    def answer(request: httpx2.Request) -> httpx2.Response:
         sent.append(clock.elapsed)
         if failure == "timeout" and request.method == "POST":
-            raise httpx.ReadTimeout("slow")
-        return httpx.Response(503)
+            raise httpx2.ReadTimeout("slow")
+        return httpx2.Response(503)
 
     httpx_mock.add_callback(answer, is_reusable=True)
 
@@ -218,10 +218,10 @@ async def test_nothing_exceeds_the_hard_limit(
 
 @pytest.mark.parametrize(
     ("error", "unanswered"),
-    [(httpx.ReadTimeout("slow"), True), (httpx.ConnectError("down"), False)],
+    [(httpx2.ReadTimeout("slow"), True), (httpx2.ConnectError("down"), False)],
 )
 async def test_a_reply_says_whether_the_request_may_have_arrived(
-    error: httpx.TransportError, unanswered: bool, httpx_mock: HTTPXMock
+    error: httpx2.TransportError, unanswered: bool, httpx_mock: HTTPMock
 ) -> None:
     httpx_mock.add_exception(error)
     async with CourseClient(

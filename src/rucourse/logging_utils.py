@@ -47,7 +47,9 @@ def configure_logging(
     file_handler.setFormatter(formatter)
     root.addHandler(handler)
     root.addHandler(file_handler)
-    # One httpx line per request would swamp the log, even with --debug;
-    # httpcore has the connections. Set either way: this can run twice.
-    logging.getLogger("httpx").setLevel(logging.WARNING)
-    logging.getLogger("httpcore").setLevel(logging.NOTSET if debug else logging.WARNING)
+    # One httpx2 line per request would swamp the log, even with --debug;
+    # httpcore2 has the connections. Set either way: this can run twice.
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
+    logging.getLogger("httpcore2").setLevel(
+        logging.NOTSET if debug else logging.WARNING
+    )

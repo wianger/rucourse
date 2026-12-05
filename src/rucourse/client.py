@@ -5,7 +5,7 @@ from contextlib import suppress
 from dataclasses import replace
 from typing import Any, cast
 
-import httpx
+import httpx2
 
 from .clock import Clock, ServerClock, SystemClock
 from .outcome import (
@@ -67,7 +67,7 @@ SSO_HOST = "v.ruc.edu.cn"
 KEEPALIVE_EXPIRY_SECONDS = 120.0
 # A selection request that has not answered by now is not going to. Opening a
 # connection has its own budget: DNS, TCP and TLS take seconds here.
-TIMEOUT = httpx.Timeout(10, connect=15, pool=15)
+TIMEOUT = httpx2.Timeout(10, connect=15, pool=15)
 
 
 class CourseClient:
@@ -83,17 +83,17 @@ class CourseClient:
         self.headers = filter_headers(headers)
         self.clock: Clock = clock or SystemClock()
         self.server_clock = server_clock or ServerClock(self.clock)
-        self._client: httpx.AsyncClient | None = None
+        self._client: httpx2.AsyncClient | None = None
         # The Hard limit is on what reaches the academic system, so it sits
         # where every request leaves: probes included.
         self._hard_limit = RateLimiter(CourseSettings.HARD_LIMIT, self.clock)
 
     async def __aenter__(self) -> CourseClient:
-        self._client = httpx.AsyncClient(
+        self._client = httpx2.AsyncClient(
             timeout=TIMEOUT,
             cookies={"SESSION": self.cookies.get("SESSION", "")},
             headers={"User-Agent": self.headers.get("User-Agent", "")},
-            limits=httpx.Limits(
+            limits=httpx2.Limits(
                 max_connections=100, keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS
             ),
         )
@@ -101,7 +101,7 @@ class CourseClient:
 
     async def read_clock(self) -> None:
         """Learn the server's time before anything is aimed by it."""
-        with suppress(httpx.HTTPError):
+        with suppress(httpx2.HTTPError):
             # Twice, because the first pays for the handshake, which would bias
             # the estimate by half of it.
             await self._request(HOME_URL, method="GET", observe=False)
@@ -116,7 +116,7 @@ class CourseClient:
         headers: Mapping[str, str] | None = None,
         json: Any = None,
         observe: bool = True,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """Send one request, timing it against the server's clock unless told not to."""
         assert self._client is not None
         await self._hard_limit.wait()
@@ -168,11 +168,15 @@ class CourseClient:
                 json=payload,
                 headers=headers,
             )
-        except httpx.HTTPError as exc:
-            never_left = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+        except httpx2.HTTPError as exc:
+            never_left = (
+                httpx2.ConnectError,
+                httpx2.ConnectTimeout,
+                httpx2.PoolTimeout,
+            )
             reply = read_reply(name, {"errorCode": _failure_code(exc)})
             # A request that may have arrived could have won the seat.
-            sent = isinstance(exc, httpx.TransportError) and not isinstance(
+            sent = isinstance(exc, httpx2.TransportError) and not isinstance(
                 exc, never_left
             )
             return replace(reply, unanswered=sent)
@@ -183,7 +187,7 @@ class CourseClient:
         try:
             response.raise_for_status()
             raw_data = cast(object, response.json())
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx2.HTTPError, ValueError) as exc:
             return read_reply(name, {"errorCode": _failure_code(exc)})
         data: dict[str, Any] = (
             cast(dict[str, Any], raw_data)
@@ -193,7 +197,7 @@ class CourseClient:
         return read_reply(name, data)
 
 
-def _session_lost_reason(response: httpx.Response) -> str | None:
+def _session_lost_reason(response: httpx2.Response) -> str | None:
     """Why this reply proves the session is gone, or None if it does not.
 
     A 401, or a redirect to the single sign-on, which the selection endpoint
@@ -211,7 +215,7 @@ def _failure_code(error: Exception | None) -> str:
 
     Only a transport error means the request never reached the server.
     """
-    if isinstance(error, httpx.HTTPStatusError):
+    if isinstance(error, httpx2.HTTPStatusError):
         return f"{SERVER_ERROR_PREFIX}{error.response.status_code}"
     if isinstance(error, ValueError):
         return "invalid_json"
