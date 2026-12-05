@@ -25,7 +25,7 @@ dependencies = [
     "platformdirs>=4.3,<5",
     "pydantic>=2.11,<3",
     "playwright>=1.54,<2",
-    "rich>=14,<15",
+    "rich>=15,<16",
     "tomli-w>=1.2,<2",
     "typer>=0.16,<1",
     "ruclogin",
