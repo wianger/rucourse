@@ -104,10 +104,6 @@ class Notifier:
     def from_settings(cls, settings: CourseSettings) -> Notifier:
         return cls(email_route(settings))
 
-    @property
-    def enabled(self) -> bool:
-        return self.email is not None
-
     def send(self, mail: Mail) -> None:
         if self.email is None:
             return
