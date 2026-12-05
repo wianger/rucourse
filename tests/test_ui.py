@@ -51,6 +51,9 @@ def _plain(renderable: RenderableType) -> str:
         ({"phase": Phase.SENDING}, "正在发送，第 7 轮"),
         ({"phase": Phase.FINISHED}, "已结束"),
         ({"holding_for": NOW + timedelta(hours=1)}, "等待到 02:02:03"),
+        ({"holding_for": NOW + timedelta(days=1)}, "等待到 09-13 01:02:03"),
+        ({}, "06:00 停止"),
+        ({"stop_time": datetime(2026, 9, 13, 8, 0)}, "09-13 08:00 停止"),
         (
             {"phase": Phase.SENDING, "closed": True},
             "今晚已关闭，每次放名额时探测一次",

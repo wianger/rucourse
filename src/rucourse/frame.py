@@ -44,12 +44,18 @@ def render(view: RunView, *, tick: int = 0) -> RenderableType:
     return theme.frame(Group(*body), "rucourse")
 
 
+def _at(moment: datetime, now: datetime, pattern: str) -> str:
+    """A time of day, with the date in front when it is not today."""
+    day = "" if moment.date() == now.date() else f"{moment:%m-%d} "
+    return day + format(moment, pattern)
+
+
 def _status(view: RunView, tick: int) -> Text:
     """What the run is doing, and when the next thing happens."""
 
     def until(moment: datetime) -> str:
         left = format_duration((moment - view.now).total_seconds())
-        return f"{moment:%H:%M:%S}（还有 {left}）"
+        return f"{_at(moment, view.now, '%H:%M:%S')}（还有 {left}）"
 
     if view.phase is Phase.FINISHED:
         return Text(f"{theme.STOPPED} 已结束", theme.STYLE_DIM)
@@ -85,7 +91,7 @@ def _second_line(view: RunView) -> Text:
         "default",
     )
     if view.stop_time is not None:
-        text.append(f" · {view.stop_time:%H:%M} 停止", "default")
+        text.append(f" · {_at(view.stop_time, view.now, '%H:%M')} 停止", "default")
     return text
 
 
