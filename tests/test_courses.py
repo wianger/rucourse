@@ -27,13 +27,13 @@ def test_semester_label_tolerates_a_missing_code() -> None:
 
 
 def test_validate_rejects_payloads_missing_required_fields() -> None:
-    with pytest.raises(ValueError, match="ktmc_name or jczy013id"):
+    with pytest.raises(ValueError, match="ktmc_name 或 jczy013id"):
         validate_courses([Course.from_payload({"ktmc_name": "c"}, 0)])
 
 
 def test_validate_rejects_a_course_list_mixing_semesters() -> None:
     courses = [_course("a", "2024-2025-1", 0), _course("b", "2025-2026-1", 1)]
-    with pytest.raises(ValueError, match="mixes semesters"):
+    with pytest.raises(ValueError, match="混有多个学期"):
         validate_courses(courses)
 
 
@@ -44,7 +44,7 @@ def test_missing_course_file_reads_as_empty(tmp_path: Path) -> None:
 def test_malformed_course_file_is_reported_not_ignored(tmp_path: Path) -> None:
     paths = _paths(tmp_path)
     paths.courses_file.write_text(json.dumps({"not": "a list"}), encoding="utf-8")
-    with pytest.raises(ValueError, match="expected a JSON array"):
+    with pytest.raises(ValueError, match="应为 JSON 数组"):
         load_courses(paths)
 
 
@@ -89,7 +89,7 @@ def test_reordering_renumbers_so_no_position_goes_stale() -> None:
 def test_a_corrupt_course_file_names_itself_and_the_remedy(tmp_path: Path) -> None:
     paths = _paths(tmp_path)
     paths.courses_file.write_text("[{", encoding="utf-8")
-    with pytest.raises(ValueError, match="Malformed course list") as caught:
+    with pytest.raises(ValueError, match="格式有误") as caught:
         load_courses(paths)
     assert str(paths.courses_file) in str(caught.value)
     assert "rucourse collect" in str(caught.value)

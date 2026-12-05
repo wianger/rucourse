@@ -60,7 +60,7 @@ class RunOutcome:
     """(course, requests, what came back), in the academic system's terms."""
     requests: int
     elapsed: float
-    reason: str = "interrupted"
+    reason: str = "被中断"
     """Why the run stopped, in one phrase."""
 
 
@@ -117,12 +117,12 @@ class CourseRunner:
         """No Round is aimed before this; Local clock, like the Stop time."""
         self.pending: list[Course] = []
         self._finished = False
-        self._stop_reason = "interrupted"
+        self._stop_reason = "被中断"
 
     async def run(self) -> RunOutcome:
         self.pending = load_courses(self.paths)
         if not self.pending:
-            msg = "Course list is empty; run `rucourse collect` first."
+            msg = "课程列表是空的，请先运行 `rucourse collect`。"
             raise ValueError(msg)
         validate_courses(self.pending)
         warn_if_not_current(self.pending)
@@ -148,11 +148,11 @@ class CourseRunner:
             # Whatever it was, nobody is watching: a run that ends on its own
             # has to say so.
             if isinstance(exc, SessionLostError):
-                self._stop_reason = "the session expired and could not be renewed"
+                self._stop_reason = "登录失效，且没能重新登录"
                 self.reporter.alarm(str(exc))
             else:
-                self._stop_reason = "an unexpected error"
-                self.reporter.alarm(f"The run stopped on an error: {exc!r}")
+                self._stop_reason = "意外错误"
+                self.reporter.alarm(f"运行因错误停止：{exc!r}")
             raise
         finally:
             screen.cancel()
@@ -175,7 +175,7 @@ class CourseRunner:
         while courses:
             await self.interlude.wait(client, stop_time=self.stop_time)
             if self._past_stop_time():
-                self._stop_reason = "stop time reached"
+                self._stop_reason = "到了停止时间"
                 return
             self.ledger.start_round()
             await round_.run(courses)
@@ -194,7 +194,7 @@ class CourseRunner:
                 # further request would say the same. See ADR-0005.
                 self.ledger.session_lost = False
                 await self.session.renew(client)
-        self._stop_reason = "every course resolved"
+        self._stop_reason = "每门课都有了结果"
 
     def outcome(self, elapsed: float) -> RunOutcome:
         return RunOutcome(
@@ -245,7 +245,7 @@ class CourseRunner:
     ) -> None:
         reply = self.ledger.interpret(course, reply)
         if reply.session_lost and not self.ledger.session_lost:
-            LOGGER.warning("%s; stopping the round to sign in.", reply.message)
+            LOGGER.warning("%s；停止本轮，重新登录。", reply.message)
         verdict = self.ledger.record_reply(course, reply)
         self.reporter.note(reply)
         if verdict.resolved or verdict.won:
@@ -259,9 +259,7 @@ class CourseRunner:
             try:
                 self._forget(course)
             except (OSError, ValueError) as exc:
-                LOGGER.warning(
-                    "Could not take %s off the saved list (%s).", course.name, exc
-                )
+                LOGGER.warning("没能把 %s 从保存的列表里删掉（%s）。", course.name, exc)
 
     def _forget(self, won: Course) -> None:
         """A seat won is a course the next run must not ask for. Only a win: a

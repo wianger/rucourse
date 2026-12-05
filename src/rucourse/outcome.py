@@ -9,9 +9,9 @@ from typing import Any
 # short label the dashboard shows. Do not translate the keys: they are compared
 # against the raw response.
 REFUSAL_LABELS = {
-    "服务器繁忙，请稍后再试！": "server busy",
-    "正在准备数据，请稍后重试...": "preparing data",
-    "选课已结束！": "selection closed",
+    "服务器繁忙，请稍后再试！": "服务器繁忙",
+    "正在准备数据，请稍后重试...": "正在准备数据",
+    "选课已结束！": "选课已结束",
 }
 REJECT_ERROR_CODES = set(REFUSAL_LABELS)
 FULL_ERROR_CODE = "eywxt.save.stuLimit.error"
@@ -26,9 +26,9 @@ def describe_replies(outcomes: Mapping[Outcome, int]) -> str:
     """Replies in the academic system's own terms, commonest first: the
     common one is the story and the rare one is the footnote."""
     if not outcomes:
-        return "no replies"
+        return "没有回复"
     ranked = sorted(outcomes.items(), key=lambda item: -item[1])
-    return ", ".join(f"{count} {name.value}" for name, count in ranked)
+    return "，".join(f"{name.value} {count}" for name, count in ranked)
 
 
 class Outcome(Enum):
@@ -41,23 +41,23 @@ class Outcome(Enum):
     derived from it below.
     """
 
-    SELECTED = "selected"
+    SELECTED = "选上"
     """A seat was won."""
-    NO_SEATS = "no seats"
+    NO_SEATS = "无余量"
     """The course is full right now. Worth asking again."""
-    ALREADY_TAKEN = "already taken"
+    ALREADY_TAKEN = "已选过"
     """This course is already on the timetable."""
-    QUOTA_FULL = "quota full"
+    QUOTA_FULL = "类别限额已满"
     """Seats exist, but the shared category quota is spent."""
-    REFUSED = "refused"
+    REFUSED = "被拒绝"
     """The academic system received the request and declined it."""
-    UNDELIVERED = "undelivered"
+    UNDELIVERED = "没送达"
     """The request never reached the academic system."""
-    SESSION_LOST = "session lost"
+    SESSION_LOST = "登录失效"
     """The academic system no longer knows who is asking. Not a refusal: the
     request was fine, the Session behind it is gone, and every request until
     a fresh sign-in will say the same. See ADR-0005."""
-    UNRECOGNISED = "unrecognised"
+    UNRECOGNISED = "无法识别"
     """A reply we have no rule for. Counted as unproductive, and warned about."""
 
 
@@ -121,8 +121,8 @@ def _session_lost(name: str, error_code: str, response: dict[str, Any]) -> Reply
         outcome=Outcome.SESSION_LOST,
         error_code=error_code,
         response=response,
-        message=f"{name}: the session is gone ({detail})",
-        status="session lost",
+        message=f"{name}：登录已失效（{detail}）",
+        status="登录失效",
     )
 
 
@@ -133,8 +133,8 @@ def _undelivered(name: str, error_code: str, response: dict[str, Any]) -> Reply:
         outcome=Outcome.UNDELIVERED,
         error_code=error_code,
         response=response,
-        message=f"{name} request did not reach the server ({detail})",
-        status=f"network: {detail}",
+        message=f"{name} 的请求没有送达服务器（{detail}）",
+        status=f"网络：{detail}",
     )
 
 
@@ -145,7 +145,7 @@ def _refused_with_status(name: str, error_code: str, response: dict[str, Any]) -
         outcome=Outcome.REFUSED,
         error_code=error_code,
         response=response,
-        message=f"{name} was refused with HTTP {status}",
+        message=f"{name} 被拒绝，HTTP {status}",
         status=f"HTTP {status}",
     )
 
@@ -188,28 +188,28 @@ def read_reply(
         outcome=Outcome.UNRECOGNISED,
         error_code=error_code,
         response=response,
-        message=f"{name} request not accepted: {error_code}",
-        status=f"unrecognised: {error_code}",
+        message=f"{name} 的请求未被接受：{error_code}",
+        status=f"无法识别：{error_code}",
     )
 
 
 # errorCode -> (outcome, message template, dashboard label).
 _KNOWN_CODES: dict[str, tuple[Outcome, str, str]] = {
-    "success": (Outcome.SELECTED, "Selected {name}", "selected"),
+    "success": (Outcome.SELECTED, "选上了 {name}", "选上"),
     "eywxt.save.msLimit.error": (
         Outcome.QUOTA_FULL,
-        "{name} has seats, but the category quota is already used up",
-        "category quota full",
+        "{name} 有余量，但该类别的限额已用完",
+        "类别限额已满",
     ),
     "eywxt.save.cantXkByCopy.error": (
         Outcome.ALREADY_TAKEN,
-        "{name} is already taken; skipping",
-        "already taken",
+        "{name} 已经选过，跳过",
+        "已选过",
     ),
     FULL_ERROR_CODE: (
         Outcome.NO_SEATS,
-        "{name} has no seats right now",
-        "no seats",
+        "{name} 现在没有余量",
+        "无余量",
     ),
 }
 
@@ -221,7 +221,7 @@ _KNOWN_CODES.update(
     {
         code: (
             Outcome.REFUSED,
-            f"{{name}} was refused: {label}",
+            f"{{name}} 被拒绝：{label}",
             label,
         )
         for code, label in REFUSAL_LABELS.items()

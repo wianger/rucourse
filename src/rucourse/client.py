@@ -227,7 +227,7 @@ def _session_lost_reason(response: httpx.Response) -> str | None:
     if response.status_code == 401:
         return "HTTP 401"
     if response.is_redirect and SSO_HOST in response.headers.get("location", ""):
-        return "redirected to sign-on"
+        return "被重定向到登录页"
     return None
 
 

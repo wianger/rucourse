@@ -75,7 +75,7 @@ class Ledger:
             return replace(
                 reply,
                 outcome=Outcome.SELECTED,
-                message=f"Selected {course.name} (the first reply was lost)",
+                message=f"选上了 {course.name}（第一次的回复丢失了）",
                 status="selected",
             )
         return reply

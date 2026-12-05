@@ -49,7 +49,7 @@ def test_a_request_that_never_arrived_is_undelivered() -> None:
     assert reply.undelivered is True
     # Still not an accepted request, so the rates must count it as a loss.
     assert reply.unproductive is True
-    assert reply.status == "network: ConnectTimeout"
+    assert reply.status == "网络：ConnectTimeout"
 
 
 def test_an_http_status_is_refused_not_undelivered() -> None:
@@ -71,7 +71,7 @@ def test_a_busy_server_is_refused_not_undelivered() -> None:
     assert reply.outcome is Outcome.REFUSED
     assert reply.undelivered is False
     assert reply.unproductive is True
-    assert reply.status == "server busy"
+    assert reply.status == "服务器繁忙"
 
 
 def test_every_refusal_the_system_speaks_is_recognised() -> None:

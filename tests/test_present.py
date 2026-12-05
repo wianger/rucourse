@@ -34,16 +34,16 @@ def _print(printer: object, *args: object) -> str:
 def test_pre_flight_reads_as_a_checklist_with_remedies_under_failures() -> None:
     report = PreFlightReport(
         [
-            Finding("courses", True, Severity.FATAL, "2 captured"),
+            Finding("课程", True, Severity.FATAL, "已抓取 2 门"),
             Finding(
-                "saved session",
+                "登录状态",
                 False,
                 Severity.FATAL,
-                "no saved session",
+                "没有保存的登录状态",
                 "rucourse login",
             ),
             Finding(
-                "headers",
+                "请求头",
                 False,
                 Severity.ADVISORY,
                 "none captured",
@@ -53,20 +53,20 @@ def test_pre_flight_reads_as_a_checklist_with_remedies_under_failures() -> None:
     )
     out = _print(print_report, report)
     lines = out.splitlines()
-    assert any(line.startswith(f"│ {theme.OK}  courses") for line in lines)
-    assert any(line.startswith(f"│ {theme.BLOCKED}  saved session") for line in lines)
-    assert any(line.startswith(f"│ {theme.WARNING}  headers") for line in lines)
+    assert any(line.startswith(f"│ {theme.OK}  课程") for line in lines)
+    assert any(line.startswith(f"│ {theme.BLOCKED}  登录状态") for line in lines)
+    assert any(line.startswith(f"│ {theme.WARNING}  请求头") for line in lines)
     # The remedy sits under the failure it answers, and only there.
-    session = next(i for i, line in enumerate(lines) if "saved session" in line)
+    session = next(i for i, line in enumerate(lines) if "登录状态" in line)
     assert "→ rucourse login" in lines[session + 1]
     assert out.count("→") == 2
-    assert "Not ready. 1 blocker would waste the whole night." in out
+    assert "还不能运行。有 1 个致命问题，运行也是白跑。" in out
 
 
 def test_a_sound_pre_flight_says_so_in_one_line() -> None:
-    report = PreFlightReport([Finding("courses", True, Severity.FATAL, "2 captured")])
+    report = PreFlightReport([Finding("课程", True, Severity.FATAL, "已抓取 2 门")])
     out = _print(print_report, report)
-    assert f"{theme.OK} Ready to run." in out
+    assert f"{theme.OK} 可以开始运行。" in out
     assert "→" not in out
 
 
@@ -74,15 +74,15 @@ def test_courses_table_shows_position_first_and_how_to_reorder() -> None:
     out = _plain(
         courses_table([(1, "高等数学", "2026-2027-1"), (2, "线性代数", "2026-2027-1")])
     )
-    assert "Courses" in out
+    assert "课程" in out
     assert "1  高等数学" in out
     assert "2  线性代数" in out
-    assert "Position 1 gets the largest share" in _plain(REORDER_NOTE)
+    assert "每门课分到的请求一样多" in _plain(REORDER_NOTE)
 
 
 def test_settings_table_is_framed() -> None:
     out = _plain(settings_table({"requests_per_second": 2.0}))
-    assert "Settings" in out
+    assert "设置" in out
     assert "requests_per_second" in out
     assert "2.0" in out
 

@@ -73,8 +73,8 @@ class Closure:
         wait_seconds = (reopens - self.server_clock.now()).total_seconds()
         self.resume_at = self.clock.now() + timedelta(seconds=wait_seconds)
         LOGGER.warning(
-            "The academic system answered every request with 'not found'; "
-            "closed for the night. Probing every %d minutes, resuming at %s.",
+            "教务系统对所有请求都回复「not found」，今晚已关闭。"
+            "每 %d 分钟探测一次，%s 恢复。",
             PROBE_SECONDS // 60,
             self.resume_at.strftime("%H:%M"),
         )
@@ -86,7 +86,7 @@ class Closure:
                         remaining, (stop_time - self.clock.now()).total_seconds()
                     )
                 if remaining <= 0:
-                    LOGGER.info("Closure over: the system should be open again.")
+                    LOGGER.info("关闭结束，教务系统应该已经恢复。")
                     return
                 pause = min(remaining, PROBE_SECONDS)
                 self.next_probe = self.clock.now() + timedelta(seconds=pause)
@@ -99,7 +99,7 @@ class Closure:
                 on_reply(reply)
                 if not is_not_found(reply):
                     LOGGER.info(
-                        "Closure over early: the system answered (%s).",
+                        "提前恢复：教务系统有了回复（%s）。",
                         reply.status,
                     )
                     return

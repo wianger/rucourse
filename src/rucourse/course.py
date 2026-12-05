@@ -50,7 +50,7 @@ class Course:
         try:
             return code2semester(self.semester_code)
         except (IndexError, KeyError):
-            LOGGER.warning("Course payload has no usable semester code (jczy013id).")
+            LOGGER.warning("选课请求里没有可用的学期代码（jczy013id）。")
             return self.semester_code or "<unknown>"
 
     @property
@@ -80,15 +80,15 @@ def validate_courses(courses: Sequence[Course]) -> None:
     ]
     if incomplete:
         msg = (
-            f"Course entries {incomplete} are missing {NAME_FIELD} or "
-            f"{SEMESTER_FIELD}; re-run `rucourse collect`."
+            f"第 {incomplete} 条课程缺少 {NAME_FIELD} 或 {SEMESTER_FIELD}，"
+            "请重新运行 `rucourse collect`。"
         )
         raise ValueError(msg)
     codes = {course.semester_code for course in courses}
     if len(codes) > 1:
         msg = (
-            f"Course list mixes semesters ({', '.join(sorted(codes))}); "
-            "re-run `rucourse collect`."
+            f"课程列表混有多个学期（{'、'.join(sorted(codes))}），"
+            "请重新运行 `rucourse collect`。"
         )
         raise ValueError(msg)
 
@@ -98,6 +98,4 @@ def warn_if_not_current(courses: Sequence[Course]) -> None:
     current = selectable_code()
     for code in {course.semester_code for course in courses}:
         if code != current:
-            LOGGER.warning(
-                "Course list is for %s, which is not being selected now.", code
-            )
+            LOGGER.warning("课程列表是 %s 的，现在不在选课期。", code)

@@ -74,7 +74,7 @@ class SessionKeeper:
             # A timed-out check is not an expired session. Re-authenticating on
             # one would spend a sign-in on nothing; the Round will say for
             # certain, so keep the cookies and carry on.
-            LOGGER.warning("Session check did not complete; keeping the session.")
+            LOGGER.warning("登录检查没有完成，继续使用当前登录。")
         elif check.state is SessionState.EXPIRED:
             await self.renew(client)
             return
@@ -92,7 +92,7 @@ class SessionKeeper:
         the rest of the night -- eighteen rounds of a two-hour run, every one
         of them silent, while the run looked perfectly healthy.
         """
-        LOGGER.warning("Session expired; signing in again.")
+        LOGGER.warning("登录已失效，重新登录。")
         self.renewing = True
         try:
             # The sign-in prompt and the live table fight over the terminal,
@@ -103,9 +103,8 @@ class SessionKeeper:
                 )
         except (TimeoutError, RuntimeError, OSError) as exc:
             msg = (
-                "The session expired and signing in again did not finish "
-                f"({exc}). Sign in with `rucourse login` and start the run "
-                "again."
+                f"登录已失效，重新登录没有成功（{exc}）。"
+                "请运行 `rucourse login` 登录后重新开始。"
             )
             raise SessionLostError(msg) from exc
         finally:

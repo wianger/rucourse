@@ -40,13 +40,13 @@ ConfigDir = Annotated[
     typer.Option(
         "--config-dir",
         envvar="RUCOURSE_CONFIG_DIR",
-        help="Use a self-contained state directory.",
+        help="使用单独的状态目录。",
     ),
 ]
 
 
 AsJson = Annotated[
-    bool, typer.Option("--json", help="Print JSON instead of a table, for scripts.")
+    bool, typer.Option("--json", help="输出 JSON 而不是表格，供脚本使用。")
 ]
 
 
@@ -63,7 +63,7 @@ def _show_version(value: bool) -> None:
 
 
 app = typer.Typer(
-    help="Automated RUC course selection.",
+    help="人大自动选课。",
     add_completion=False,
     no_args_is_help=True,
     context_settings={"help_option_names": ["-h", "--help"]},
@@ -83,13 +83,13 @@ def main(
 # Bare `config` and `courses` list: a person who types
 # the noun wants to see the thing, not a usage error.
 config_app = typer.Typer(
-    help="Read and change settings. Alone, lists them.",
+    help="查看和修改设置；不带子命令时列出全部设置。",
     add_completion=False,
     invoke_without_command=True,
 )
 app.add_typer(config_app, name="config")
 courses_app = typer.Typer(
-    help="Inspect and reorder the captured course list. Alone, lists it.",
+    help="查看和调整已抓取的课程；不带子命令时列出课程。",
     add_completion=False,
     invoke_without_command=True,
 )
@@ -99,47 +99,41 @@ app.add_typer(courses_app, name="courses")
 @app.command()
 def run(
     verbose: Annotated[
-        bool, typer.Option("--verbose", help="Show progress on the console.")
+        bool, typer.Option("--verbose", help="在终端显示运行日志。")
     ] = False,
     debug: Annotated[
-        bool, typer.Option("--debug", help="Console debug logging and rich tracebacks.")
+        bool, typer.Option("--debug", help="在终端显示调试日志和完整报错。")
     ] = False,
     config_dir: ConfigDir = None,
     requests_per_second: Annotated[
         float | None,
-        typer.Option("--rps", help="Override requests_per_second for this run."),
+        typer.Option("--rps", help="本次运行临时改用的每秒请求数。"),
     ] = None,
     until: Annotated[
         str | None,
         typer.Option(
             "--until",
-            help="Stop at this time (HH:MM or YYYY-MM-DD HH:MM) instead of running on.",
+            help="到这个时间停止（HH:MM 或 YYYY-MM-DD HH:MM）。",
         ),
     ] = None,
     start: Annotated[
         str | None,
         typer.Option(
             "--from",
-            help="Aim the first round at the first mark at or after this time "
-            "(HH:MM or YYYY-MM-DD HH:MM) instead of the next one.",
+            help="从这个时间之后的第一个整点轮次开始（HH:MM 或 YYYY-MM-DD HH:MM）。",
         ),
     ] = None,
-    yes: Annotated[
-        bool, typer.Option("--yes", "-y", help="Skip the risk confirmation prompt.")
-    ] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="跳过风险确认。")] = False,
     force: Annotated[
         bool,
-        typer.Option("--force", help="Start even if the pre-flight found a blocker."),
+        typer.Option("--force", help="启动前检查有致命问题时也强行启动。"),
     ] = False,
 ) -> None:
-    """Run the selection loop until every course is resolved.
+    """开始选课，直到每门课都有结果。
 
-    Requests go out in short rounds rather than continuously; `rucourse config
-    list` shows the rhythm. Courses are tried in the order they appear in
-    `rucourse courses`.
-
-    The pre-flight runs first, every time, and refuses a setup that would waste
-    the night -- a stale course list, an expired session. `--force` overrides it.
+    只在每个五分钟整点前后发请求，每门课分到的请求一样多。
+    每次启动前都会先检查：课程列表过期、登录失效等问题会拒绝启动，
+    `--force` 可以强行启动。
     """
     paths = CoursePaths.create(config_dir)
     settings = load_settings(paths, settings_overrides(requests_per_second))
@@ -166,22 +160,21 @@ def run(
 @app.command()
 def collect(
     trace: Annotated[
-        bool, typer.Option("--trace", help="Record a Playwright trace for debugging.")
+        bool, typer.Option("--trace", help="保存 Playwright 跟踪记录，用于排查问题。")
     ] = False,
     replace: Annotated[
         bool,
         typer.Option(
             "--replace",
-            help="Start the list afresh instead of adding to the saved one.",
+            help="清空原有列表重新抓取，而不是追加。",
         ),
     ] = False,
     config_dir: ConfigDir = None,
 ) -> None:
-    """Capture course payloads by clicking each course once in a browser.
+    """在浏览器里把想选的课各点一次，抓取选课请求。
 
-    New courses are added after the ones already on the list; a course already
-    there is left where it is. A capture for another semester replaces the
-    list, as does `--replace`.
+    新抓的课追加在原有课程之后，已有的课不变。
+    抓到其他学期的课时会替换整个列表，`--replace` 也会。
     """
     paths = CoursePaths.create(config_dir)
     configure_logging(paths.log_file, verbose=True, console=console)
@@ -192,22 +185,22 @@ def collect(
 def login(
     username: Annotated[
         str | None,
-        typer.Option("--username", help="Save this username before signing in."),
+        typer.Option("--username", help="登录前先保存这个学号。"),
     ] = None,
     password: Annotated[
         str | None,
-        typer.Option("--password", help="Save this password before signing in."),
+        typer.Option("--password", help="登录前先保存这个密码。"),
     ] = None,
     browser: Annotated[
         str | None,
-        typer.Option("--browser", help="chromium (bundled), chrome or msedge."),
+        typer.Option("--browser", help="chromium（自带）、chrome 或 msedge。"),
     ] = None,
     trace: Annotated[
-        bool, typer.Option("--trace", help="Record a Playwright trace for debugging.")
+        bool, typer.Option("--trace", help="保存 Playwright 跟踪记录，用于排查问题。")
     ] = False,
     config_dir: ConfigDir = None,
 ) -> None:
-    """Sign in and save the session. The same as `ruclogin login`."""
+    """登录并保存登录状态，和 `ruclogin login` 相同。"""
     # The login directory *this* tool reads from -- under --config-dir when
     # one is given -- not wherever `ruclogin` would put it on its own.
     sign_in(
@@ -223,29 +216,25 @@ def login(
 def setup(
     config_dir: ConfigDir = None,
 ) -> None:
-    """First run, in one go: sign in, capture courses, check the setup.
-
-    Stops at the first step that fails, and ends by saying what to run next
-    rather than running it.
-    """
+    """第一次使用：依次登录、抓取课程、检查配置，哪一步失败就停在哪一步。"""
     paths = CoursePaths.create(config_dir)
     configure_logging(paths.log_file, verbose=True, console=console)
-    step(console, 1, 3, "sign in.")
+    step(console, 1, 3, "登录。")
     sign_in(paths.login_paths)
-    step(console, 2, 3, "capture the courses you want.")
+    step(console, 2, 3, "抓取想选的课。")
     captured = run_async(collect_courses_async(paths=paths))
     if not captured:
         console.print(
-            "[red]No courses captured.[/red] Run `rucourse collect` and click "
-            "each course you want once, then `rucourse doctor`."
+            "[red]没有抓到课程。[/red]请运行 `rucourse collect`，把想选的课各点一次，"
+            "再运行 `rucourse doctor`。"
         )
         raise typer.Exit(1)
-    step(console, 3, 3, "check the setup.")
+    step(console, 3, 3, "检查配置。")
     report = PreFlight(paths=paths, settings=load_settings(paths)).offline()
     print_report(console, report)
     if not report.sound:
         raise typer.Exit(1)
-    console.print("\n[bold]Next:[/bold] `uv run rucourse run`")
+    console.print("\n[bold]下一步：[/bold]`uv run rucourse run`")
 
 
 @app.command()
@@ -253,11 +242,9 @@ def check(
     config_dir: ConfigDir = None,
     as_json: AsJson = False,
 ) -> None:
-    """Ask the academic system whether the saved session still works.
+    """联网检查：除了 `doctor` 的内容，还会问教务系统登录状态是否有效。
 
-    The online counterpart to `doctor`: this one makes a network request and
-    reads the course list and headers, so it catches an expired session or a
-    stale courses.json. Run it shortly before a real run.
+    正式运行前建议跑一次。
     """
     paths = CoursePaths.create(config_dir)
     settings = load_settings(paths)
@@ -270,7 +257,7 @@ def check(
 def paths(
     config_dir: ConfigDir = None,
 ) -> None:
-    """Show where config, course list, headers and logs live."""
+    """显示配置、课程列表、请求头和日志的位置。"""
     console.print(paths_table(CoursePaths.create(config_dir)))
 
 
@@ -279,20 +266,14 @@ def doctor(
     config_dir: ConfigDir = None,
     as_json: AsJson = False,
 ) -> None:
-    """List what the setup is missing, offline.
-
-    Only looks at files and installed packages -- nothing is sent anywhere. Use
-    `check` to find out whether the saved session is still any good.
-    """
+    """离线检查配置还缺什么，不联网。登录状态是否有效用 `check` 检查。"""
     paths = CoursePaths.create(config_dir)
     settings = load_settings(paths)
     report = PreFlight(paths=paths, settings=settings).offline()
     if as_json:
         _report(report, as_json=True)
     print_report(console, report)
-    console.print(
-        "[dim]`rucourse check` verifies the session against the server.[/dim]"
-    )
+    console.print("[dim]`rucourse check` 会联网检查登录状态。[/dim]")
     if not report.sound:
         raise typer.Exit(1)
 
@@ -312,7 +293,7 @@ def config_list(
     config_dir: ConfigDir = None,
     as_json: AsJson = False,
 ) -> None:
-    """Show every setting and its current value."""
+    """列出全部设置和当前值。"""
     settings = load_settings(CoursePaths.create(config_dir))
     if as_json:
         data = settings.model_dump()
@@ -327,11 +308,11 @@ def config_get(
     key: str,
     config_dir: ConfigDir = None,
 ) -> None:
-    """Print one setting."""
+    """显示一项设置。"""
     settings = load_settings(CoursePaths.create(config_dir))
     data = settings.model_dump()
     if key not in data:
-        raise typer.BadParameter(f"Unknown config key: {key}")
+        raise typer.BadParameter(f"没有这项设置：{key}")
     console.print(shown(key, data[key]))
 
 
@@ -341,7 +322,7 @@ def config_set(
     value: str,
     config_dir: ConfigDir = None,
 ) -> None:
-    """Change one setting and save it."""
+    """修改一项设置并保存。"""
     stored = set_setting(CoursePaths.create(config_dir), key, value)
     console.print(f"{key} = {shown(key, stored)}")
 
@@ -361,7 +342,7 @@ def courses_list(
     config_dir: ConfigDir = None,
     as_json: AsJson = False,
 ) -> None:
-    """Show the captured courses, in the order they will be tried."""
+    """列出已抓取的课程。"""
     paths = CoursePaths.create(config_dir)
     entries = load_courses(paths)
     if as_json:
@@ -373,7 +354,7 @@ def courses_list(
         )
         return
     if not entries:
-        console.print("No courses captured yet. Run `rucourse collect`.")
+        console.print("还没有抓取课程，请运行 `rucourse collect`。")
         return
     console.print(
         courses_table(
@@ -385,23 +366,23 @@ def courses_list(
 
 @courses_app.command("remove")
 def courses_remove(
-    position: Annotated[int, typer.Argument(help="Row number from `courses list`.")],
+    position: Annotated[int, typer.Argument(help="`courses list` 里的序号。")],
     config_dir: ConfigDir = None,
 ) -> None:
-    """Drop one course from the list without re-running collect."""
+    """从列表里删掉一门课。"""
     dropped = remove_course(CoursePaths.create(config_dir), position)
-    console.print(f"Removed {dropped.name}.")
+    console.print(f"已删除 {dropped.name}。")
 
 
 @courses_app.command("move")
 def courses_move(
-    position: Annotated[int, typer.Argument(help="Row number from `courses list`.")],
-    to: Annotated[int, typer.Argument(help="New row number.")],
+    position: Annotated[int, typer.Argument(help="`courses list` 里的序号。")],
+    to: Annotated[int, typer.Argument(help="新的序号。")],
     config_dir: ConfigDir = None,
 ) -> None:
-    """Reorder the list. Position 1 is the course you most want."""
+    """调整课程顺序。"""
     moved = move_course(CoursePaths.create(config_dir), position, to)
-    console.print(f"Moved {moved.name} to position {to}.")
+    console.print(f"已把 {moved.name} 移到第 {to} 位。")
 
 
 def _report(report: PreFlightReport, *, as_json: bool) -> None:

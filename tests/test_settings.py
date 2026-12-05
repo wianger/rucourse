@@ -18,7 +18,7 @@ def test_an_unknown_key_is_an_error_naming_the_file(tmp_path: Path) -> None:
     paths = CoursePaths.create(tmp_path)
     paths.ensure()
     paths.config_file.write_text("[course]\ngap = 3\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="Unknown setting") as caught:
+    with pytest.raises(ValueError, match="不认识的设置") as caught:
         load_settings(paths)
     message = str(caught.value)
     assert "gap" in message
@@ -48,14 +48,14 @@ def test_set_setting_reads_each_value_as_its_type(tmp_path: Path) -> None:
     [
         # A bool that read anything unfamiliar as false stored `silent =
         # false` for a typed "maybe" without a word, and the chime woke someone.
-        ("silent", "maybe", "true or false"),
-        ("round_interval_minutes", "abc", "whole number"),
-        ("requests_per_second", "fast", "a number"),
-        ("round_interval_minutes", "7", "divide 60"),
-        ("requests_per_second", "99999", "hard limit"),
-        ("notify_url", "api.day.app/key", "URL, or off"),
-        ("notify_email", "me-at-qq", "email address"),
-        ("gap", "3", "Unknown config key"),
+        ("silent", "maybe", "true 或 false"),
+        ("round_interval_minutes", "abc", "整数"),
+        ("requests_per_second", "fast", "数字"),
+        ("round_interval_minutes", "7", "整除 60"),
+        ("requests_per_second", "99999", "上限"),
+        ("notify_url", "api.day.app/key", "网址，或 off"),
+        ("notify_email", "me-at-qq", "邮箱地址"),
+        ("gap", "3", "没有这项设置"),
     ],
 )
 def test_set_setting_refuses_a_bad_value_naming_the_key(

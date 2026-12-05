@@ -166,14 +166,14 @@ class Notifier:
                 if isinstance(exc, httpx.HTTPStatusError)
                 else type(exc).__name__
             )
-            LOGGER.warning("Notification to %s failed: %s", self.host, reason)
+            LOGGER.warning("发往 %s 的通知失败：%s", self.host, reason)
 
     def _deliver_email(self, text: str) -> None:
         assert self.email is not None
         try:
             self.email.deliver(text)
         except (OSError, smtplib.SMTPException) as exc:
-            LOGGER.warning("Email to %s failed: %s", self.email.to, exc)
+            LOGGER.warning("发往 %s 的邮件失败：%s", self.email.to, exc)
 
 
 def email_route(settings: CourseSettings) -> EmailRoute | None:

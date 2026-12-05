@@ -85,7 +85,7 @@ class AcademicSystem:
     It is not a mock of HTTP; it is a model of the three things that have ever
     made a run fail. Its clock disagrees with ours by `offset_seconds`. It takes
     a while to answer. And under load it refuses outright, in the academic
-    system's own words -- because a run that mistakes "server busy" for "no
+    system's own words -- because a run that mistakes "服务器繁忙" for "no
     seats" tunes the wrong setting all night.
     """
 

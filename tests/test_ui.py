@@ -33,7 +33,7 @@ VIEW = RunView(
     total_requests=539,
     rounds=7,
     courses=(
-        CourseTally(position=0, name="算法", last_reply="no seats", resolved=False),
+        CourseTally(position=0, name="算法", last_reply="无余量", resolved=False),
     ),
     wins=(),
 )
@@ -46,7 +46,8 @@ def _plain(renderable: RenderableType) -> str:
 
 
 @pytest.mark.parametrize(
-    ("seconds", "text"), [(9, "9s"), (139, "2m 19s"), (18720, "5h 12m"), (-1, "0s")]
+    ("seconds", "text"),
+    [(9, "9 秒"), (139, "2 分 19 秒"), (18720, "5 小时 12 分"), (-1, "0 秒")],
 )
 def test_format_duration(seconds: float, text: str) -> None:
     assert format_duration(seconds) == text
@@ -55,17 +56,17 @@ def test_format_duration(seconds: float, text: str) -> None:
 @pytest.mark.parametrize(
     ("changes", "text"),
     [
-        ({}, "Next release 01:04:22 (in 2m 19s)"),
-        ({"phase": Phase.SENDING}, "Sending, round 7"),
-        ({"phase": Phase.FINISHED}, "Finished"),
-        ({"holding_for": NOW + timedelta(hours=1)}, "Holding for 02:02:03"),
+        ({}, "下次放名额 01:04:22（还有 2 分 19 秒）"),
+        ({"phase": Phase.SENDING}, "正在发送，第 7 轮"),
+        ({"phase": Phase.FINISHED}, "已结束"),
+        ({"holding_for": NOW + timedelta(hours=1)}, "等待到 02:02:03"),
         (
             {"phase": Phase.SENDING, "resume_at": NOW + timedelta(hours=5)},
-            "Closed for the night, reopens 06:02:03",
+            "今晚已关闭，06:02:03",
         ),
-        ({"session_renewing": True}, "Signing in…"),
-        ({"session_lost": True}, "Session lost"),
-        ({"wins": ("线性代数",)}, "Won 线性代数"),
+        ({"session_renewing": True}, "正在登录…"),
+        ({"session_lost": True}, "登录失效"),
+        ({"wins": ("线性代数",)}, "选上了 线性代数"),
     ],
 )
 def test_the_frame_says_what_is_happening(changes: dict[str, Any], text: str) -> None:
@@ -78,16 +79,16 @@ def test_the_closing_panel_says_why_and_what_was_won() -> None:
     outcome = RunOutcome(
         selected=["算法"],
         pending=["编译"],
-        per_course=[("算法", 60, "59 no seats, 1 selected")],
+        per_course=[("算法", 60, "无余量 59，选上 1")],
         requests=60,
         elapsed=300,
-        reason="stop time reached",
+        reason="到了停止时间",
     )
     panel = _plain(closing_panel(outcome))
-    assert "Stopped: stop time reached · 60 requests in 5m 00s" in panel
-    assert "Won 算法" in panel
-    assert "Still wanted 编译" in panel
-    assert "59 no seats, 1 selected" in panel
+    assert "已停止：到了停止时间 · 5 分 00 秒 内 60 个请求" in panel
+    assert "选上了 算法" in panel
+    assert "还没选上 编译" in panel
+    assert "无余量 59，选上 1" in panel
 
 
 def test_a_disabled_dashboard_writes_nothing() -> None:

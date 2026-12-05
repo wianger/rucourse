@@ -40,7 +40,8 @@ class RunReporter:
     def end_round(self, sent: int) -> None:
         """One line per Round, so the morning terminal reads as a timeline."""
         line = (
-            f"Round {self.ledger.rounds}: {sent} sent, {self.ledger.round_breakdown()}"
+            f"第 {self.ledger.rounds} 轮：发出 {sent} 个，"
+            f"{self.ledger.round_breakdown()}"
         )
         LOGGER.info(line)
         self.dashboard.say(
@@ -55,7 +56,7 @@ class RunReporter:
         ):
             self._known_codes.add(reply.error_code)
             LOGGER.warning(
-                "Unknown errorCode %r. Full response: %s",
+                "不认识的 errorCode %r，完整回复：%s",
                 reply.error_code,
                 reply.response,
             )
@@ -66,10 +67,10 @@ class RunReporter:
             LOGGER.info(reply.message)
         if won:
             self.dashboard.say(
-                Text(f"{theme.OK} Won {reply.course_name}", theme.STYLE_OK)
+                Text(f"{theme.OK} 选上了 {reply.course_name}", theme.STYLE_OK)
             )
             self.player.play()
-            self.notifier.send(f"Won {reply.course_name}")
+            self.notifier.send(f"选上了 {reply.course_name}")
 
     def alarm(self, message: str) -> None:
         """Something has gone wrong that needs a person, and nobody is watching."""
@@ -82,7 +83,7 @@ class RunReporter:
         text = summary_text(outcome)
         LOGGER.info(text)
         for name, requests, breakdown in outcome.per_course:
-            LOGGER.info("%s: %s requests -- %s", name, requests, breakdown)
+            LOGGER.info("%s：%s 个请求，%s", name, requests, breakdown)
         self.notifier.send(text)
         # The run is over: nothing is left to stall, and the summary is the
         # one message worth waiting a few seconds for.
@@ -93,11 +94,11 @@ class RunReporter:
 def summary_text(outcome: RunOutcome) -> str:
     """The closing panel's first lines, as a phone shows them."""
     parts = [
-        f"Stopped: {outcome.reason} · {outcome.requests} requests in "
-        f"{format_duration(outcome.elapsed)}"
+        f"已停止：{outcome.reason} · {format_duration(outcome.elapsed)} 内发出 "
+        f"{outcome.requests} 个请求"
     ]
     if outcome.selected:
-        parts.append("Won " + ", ".join(outcome.selected))
+        parts.append("选上了 " + "、".join(outcome.selected))
     if outcome.pending:
-        parts.append("Still wanted " + ", ".join(outcome.pending))
+        parts.append("还没选上 " + "、".join(outcome.pending))
     return "\n".join(parts)

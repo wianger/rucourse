@@ -80,7 +80,7 @@ def _browser_state() -> str | None:
     run inside an event loop, and a run's pre-flight is inside one.
     """
     if find_spec("playwright") is None:
-        return "playwright is not installed; a mid-run re-login would fail"
+        return "没有安装 playwright，运行中需要重新登录时会失败"
     import playwright
 
     manifest = Path(playwright.__file__).parent / "driver" / "package" / "browsers.json"
@@ -93,7 +93,7 @@ def _browser_state() -> str | None:
         return None  # a Playwright laid out differently; not this check's call
     cache = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or _default_browsers_dir()
     if not (Path(cache).expanduser() / f"chromium-{revision}").exists():
-        return "the chromium browser is not downloaded; a mid-run re-login would fail"
+        return "没有下载 chromium 浏览器，运行中需要重新登录时会失败"
     return None
 
 
@@ -173,20 +173,19 @@ class PreFlight:
         if not courses:
             return [
                 Finding(
-                    name="courses",
+                    name="课程",
                     ok=False,
                     severity=Severity.FATAL,
-                    detail=unreadable
-                    or f"No captured courses in {self.paths.courses_file}",
+                    detail=unreadable or f"{self.paths.courses_file} 里没有课程",
                     remedy="rucourse collect",
                 )
             ]
         findings = [
             Finding(
-                name="courses",
+                name="课程",
                 ok=True,
                 severity=Severity.FATAL,
-                detail=f"{len(courses)} captured",
+                detail=f"已抓取 {len(courses)} 门",
             )
         ]
         incomplete = [
@@ -196,13 +195,13 @@ class PreFlight:
         ]
         findings.append(
             Finding(
-                name="course payloads",
+                name="选课请求",
                 ok=not incomplete,
                 severity=Severity.FATAL,
                 detail=(
-                    f"Entries {incomplete} are missing {NAME_FIELD} or {SEMESTER_FIELD}"
+                    f"第 {incomplete} 条缺少 {NAME_FIELD} 或 {SEMESTER_FIELD}"
                     if incomplete
-                    else "every course carries the fields a request needs"
+                    else "每门课都有请求需要的字段"
                 ),
                 remedy="rucourse collect",
             )
@@ -212,13 +211,13 @@ class PreFlight:
         )
         findings.append(
             Finding(
-                name="one semester",
+                name="学期一致",
                 ok=len(codes) <= 1,
                 severity=Severity.FATAL,
                 detail=(
-                    f"The list mixes semesters ({', '.join(codes)})"
+                    f"列表里混有多个学期（{'、'.join(codes)}）"
                     if len(codes) > 1
-                    else (codes[0] if codes else "none")
+                    else (codes[0] if codes else "无")
                 ),
                 remedy="rucourse collect",
             )
@@ -231,15 +230,15 @@ class PreFlight:
         stale = [code for code in codes if code != current]
         findings.append(
             Finding(
-                name="current semester",
+                name="当前学期",
                 ok=not stale,
                 severity=Severity.FATAL,
                 detail=(
-                    f"{', '.join(stale)} is not being selected now"
+                    f"{'、'.join(stale)} 现在不在选课期"
                     if stale
-                    else "the list is for a semester now being selected"
+                    else "列表是正在选课的学期"
                 ),
-                remedy="rucourse collect (or --force if the calendar is wrong)",
+                remedy="rucourse collect（学期判断有误时可加 --force）",
             )
         )
         return findings
@@ -248,20 +247,20 @@ class PreFlight:
         state = self.paths.login_paths.storage_state_path(DOMAIN)
         return [
             Finding(
-                name="saved session",
+                name="登录状态",
                 ok=state.exists(),
                 severity=Severity.FATAL,
-                detail=str(state) if state.exists() else "no saved session",
+                detail=str(state) if state.exists() else "没有保存的登录状态",
                 remedy="rucourse login",
             ),
             Finding(
-                name="headers",
+                name="请求头",
                 ok=self.paths.headers_file.exists(),
                 severity=Severity.ADVISORY,
                 detail=(
-                    "captured"
+                    "已抓取"
                     if self.paths.headers_file.exists()
-                    else "none captured; a default User-Agent will be used"
+                    else "没有抓到，将使用默认 User-Agent"
                 ),
                 remedy="rucourse collect",
             ),
@@ -273,23 +272,23 @@ class PreFlight:
         half_done = email is not None and not email.complete
         return [
             Finding(
-                name="notifications",
+                name="通知",
                 ok=not half_done,
                 severity=Severity.ADVISORY,
                 # Hosts and addresses only: a Bark key is the rest of the URL,
                 # and the SMTP password is never anyone's business here.
                 detail=(
-                    f"notify_email is set but {', '.join(email.missing)} "
-                    "is not; no email will be sent"
+                    f"设置了 notify_email，但没有设置 {'、'.join(email.missing)}，"
+                    "不会发邮件"
                     if half_done and email is not None
-                    else "a seat won, a lost session and the summary go to "
-                    + " and ".join(notifier.destinations)
+                    else "选上课、登录失效和结束汇总会发到 "
+                    + " 和 ".join(notifier.destinations)
                     if notifier.enabled
-                    else "none; the chime is the only signal "
-                    "(config notify_url … or notify_email …)"
+                    else "没有设置，只有提示音"
+                    "（config set notify_url … 或 notify_email …）"
                 ),
                 remedy=(
-                    f"config {email.missing[0]} …"
+                    f"config set {email.missing[0]} …"
                     if half_done and email is not None
                     else ""
                 ),
@@ -305,19 +304,18 @@ class PreFlight:
         browser = _browser_state()
         return [
             Finding(
-                name="browser",
+                name="浏览器",
                 ok=browser is None,
                 severity=Severity.ADVISORY,
-                detail=browser or "playwright and its chromium are installed",
+                detail=browser or "已安装 playwright 和 chromium",
                 remedy="uv run playwright install chromium",
             ),
             Finding(
-                name="log directory",
+                name="日志目录",
                 ok=writable,
                 severity=Severity.ADVISORY,
-                detail=str(self.paths.log_dir)
-                + ("" if writable else " is not writable"),
-                remedy="check the directory's permissions",
+                detail=str(self.paths.log_dir) + ("" if writable else " 不可写"),
+                remedy="检查目录权限",
             ),
         ]
 
@@ -328,10 +326,10 @@ class PreFlight:
         if not cookies:
             return [
                 Finding(
-                    name="session",
+                    name="登录",
                     ok=False,
                     severity=Severity.FATAL,
-                    detail="not authenticated against the academic system",
+                    detail="没有登录教务系统",
                     remedy="rucourse login",
                 )
             ], False
@@ -345,28 +343,28 @@ class PreFlight:
             # the saved session was never given a chance to prove itself.
             return [
                 Finding(
-                    name="session",
+                    name="登录",
                     ok=False,
                     severity=Severity.FATAL,
-                    detail="could not reach the academic system to verify it",
-                    remedy="check the network (or the VPN) and try again",
+                    detail="连不上教务系统，无法检查",
+                    remedy="检查网络（或 VPN）后重试",
                 )
             ], False
         if check.state is SessionState.EXPIRED:
             return [
                 Finding(
-                    name="session",
+                    name="登录",
                     ok=False,
                     severity=Severity.FATAL,
-                    detail="the saved session has expired",
+                    detail="登录已失效",
                     remedy="rucourse login",
                 )
             ], True
         return [
             Finding(
-                name="session",
+                name="登录",
                 ok=True,
                 severity=Severity.FATAL,
-                detail=check.message or "accepted by the academic system",
+                detail=check.message or "教务系统认可当前登录",
             )
         ], True

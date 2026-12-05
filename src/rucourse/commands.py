@@ -80,7 +80,7 @@ def parse_clock_time(
                 # Refused here rather than obeyed: a run that stops the
                 # moment it starts is the sign of a mistyped date, and the
                 # night it was meant to cover is still ahead.
-                msg = f"{flag} {value!r} is already past (it is {now:%Y-%m-%d %H:%M})"
+                msg = f"{flag} {value!r} 已经过了（现在是 {now:%Y-%m-%d %H:%M}）"
                 raise typer.BadParameter(msg)
             return parsed
         today = now.replace(
@@ -89,7 +89,7 @@ def parse_clock_time(
         # A bare time that has already passed means the coming one, not a
         # stop_time in the past that would stop the run immediately.
         return today if today > now else today + timedelta(days=1)
-    msg = f"{flag} must be HH:MM or YYYY-MM-DD HH:MM, got {value!r}"
+    msg = f"{flag} 的格式应为 HH:MM 或 YYYY-MM-DD HH:MM，收到的是 {value!r}"
     raise typer.BadParameter(msg)
 
 
@@ -126,16 +126,15 @@ async def run_night(
         print_report(console, report)
         if not force:
             console.print(
-                "[dim]Fix the above, or pass --force if you are sure the "
-                "pre-flight is the thing that is wrong.[/dim]"
+                "[dim]请先解决上面的问题；确定是检查本身出错时，可以加 --force。[/dim]"
             )
             raise typer.Exit(1)
-        console.print("[yellow]Starting anyway, because --force was given.[/yellow]")
+        console.print("[yellow]加了 --force，仍然启动。[/yellow]")
     elif report.advisories:
         for finding in report.advisories:
             console.print(f"[yellow]{finding.name}:[/yellow] {finding.detail}")
     confirm_the_risk(console, assume_yes=assume_yes)
-    console.print("Press Ctrl+C at any time to stop; progress is summarised on exit.")
+    console.print("随时按 Ctrl+C 停止，退出时会显示汇总。")
     runner = CourseRunner(
         paths=paths,
         settings=settings,

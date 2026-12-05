@@ -53,9 +53,9 @@ seconds before the mark.
 _Avoid_: slot, opening
 
 **Interlude**:
-The stretch between one Window and the next. Two jobs have to finish inside it
-— the Session is re-checked and the connection pool is warmed — and neither can
-be interrupted once started, so both are timed to end before the Window opens.
+The stretch between one Window and the next. The Session is re-checked inside
+it, and that check cannot be interrupted once started, so it is timed to end
+before the Window opens.
 _Avoid_: idle, gap, downtime, between rounds
 
 **Server clock**:

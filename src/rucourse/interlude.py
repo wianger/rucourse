@@ -67,7 +67,7 @@ class Interlude:
             seconds = min(seconds, (stop_time - self.clock.now()).total_seconds())
         if seconds <= 0:
             return
-        LOGGER.info("Idle for %.0fs", seconds)
+        LOGGER.info("空闲 %.0f 秒", seconds)
         # A deadline, not a sum of sleeps, because the check spends time too;
         # and on the *server's* clock, which is where the Window is.
         deadline = self.server_clock.now() + timedelta(seconds=seconds)

@@ -92,7 +92,7 @@ async def test_a_connect_timeout_is_not_retried(httpx_mock: HTTPXMock) -> None:
 
     assert len(httpx_mock.get_requests()) == 1
     assert result.undelivered is True
-    assert result.status == "network: ConnectTimeout"
+    assert result.status == "网络：ConnectTimeout"
 
 
 async def test_an_http_error_is_reported_as_the_server_refusing(
@@ -197,7 +197,7 @@ async def test_a_redirect_to_the_sign_on_is_a_lost_session(
         result = await client.select("Test Course", {"ktmc_name": "Test Course"})
 
     assert result.session_lost is True
-    assert "sign-on" in result.message
+    assert "登录页" in result.message
 
 
 @pytest.mark.parametrize("failure", ["status", "timeout"])

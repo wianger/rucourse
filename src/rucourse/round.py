@@ -62,4 +62,4 @@ class Round:
             reply = await self.client.select(course.name, course.payload)
             self.on_reply(reply, course, courses)
         except Exception:
-            LOGGER.exception("Unexpected error while requesting %s", course.name)
+            LOGGER.exception("请求 %s 时出现意外错误", course.name)

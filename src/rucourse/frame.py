@@ -25,10 +25,10 @@ def format_duration(seconds: float) -> str:
     minutes, secs = divmod(int(max(seconds, 0)), 60)
     hours, minutes = divmod(minutes, 60)
     if hours:
-        return f"{hours}h {minutes:02d}m"
+        return f"{hours} 小时 {minutes:02d} 分"
     if minutes:
-        return f"{minutes}m {secs:02d}s"
-    return f"{secs}s"
+        return f"{minutes} 分 {secs:02d} 秒"
+    return f"{secs} 秒"
 
 
 def render(view: RunView, *, tick: int = 0) -> RenderableType:
@@ -36,11 +36,12 @@ def render(view: RunView, *, tick: int = 0) -> RenderableType:
     body: list[RenderableType] = [
         _status(view, tick),
         _second_line(view),
-        Rule("Courses", style=theme.STYLE_FRAME, align="left"),
+        Rule("课程", style=theme.STYLE_FRAME, align="left"),
         _courses(view.courses),
     ]
     if view.wins:
-        body.insert(0, Text(f"{theme.OK} Won {', '.join(view.wins)}", theme.STYLE_OK))
+        won = Text(f"{theme.OK} 选上了 {'、'.join(view.wins)}", theme.STYLE_OK)
+        body.insert(0, won)
     return theme.frame(Group(*body), "rucourse")
 
 
@@ -50,48 +51,48 @@ def _status(view: RunView, tick: int) -> Text:
 
     def until(moment: datetime) -> str:
         left = format_duration((moment - view.now).total_seconds())
-        return f"{moment:%H:%M:%S} (in {left})"
+        return f"{moment:%H:%M:%S}（还有 {left}）"
 
     if view.phase is Phase.FINISHED:
-        return Text(f"{theme.STOPPED} Finished", theme.STYLE_DIM)
+        return Text(f"{theme.STOPPED} 已结束", theme.STYLE_DIM)
     if view.phase is Phase.SENDING and view.resume_at is None:
         return Text(
-            f"{theme.SENDING} Sending, round {view.rounds}", theme.STYLE_SENDING
+            f"{theme.SENDING} 正在发送，第 {view.rounds} 轮", theme.STYLE_SENDING
         )
     if view.resume_at is not None:
-        text = f"Closed for the night, reopens {until(view.resume_at)}"
+        text = f"今晚已关闭，{until(view.resume_at)} 恢复"
         if view.next_probe is not None:
-            text += f", next probe {view.next_probe:%H:%M}"
+            text += f"，下次探测 {view.next_probe:%H:%M}"
     elif view.holding_for is not None:
-        text = f"Holding for {until(view.holding_for)}"
+        text = f"等待到 {until(view.holding_for)}"
     elif view.release_at is not None:
-        text = f"Next release {until(view.release_at)}"
+        text = f"下次放名额 {until(view.release_at)}"
     else:
-        text = "Waiting"
+        text = "等待中"
     spinner = theme.SPINNER_FRAMES[tick % len(theme.SPINNER_FRAMES)]
     return Text(f"{spinner} {text}", theme.STYLE_WAITING)
 
 
 def _second_line(view: RunView) -> Text:
     if view.session_renewing:
-        text = Text("Signing in…", theme.STYLE_WARNING)
+        text = Text("正在登录…", theme.STYLE_WARNING)
     elif view.session_lost:
-        text = Text("Session lost", theme.STYLE_BLOCKED)
+        text = Text("登录失效", theme.STYLE_BLOCKED)
     elif view.session_checked_at is not None:
-        text = Text(f"Session ok at {view.session_checked_at:%H:%M}", theme.STYLE_OK)
+        text = Text(f"{view.session_checked_at:%H:%M} 登录有效", theme.STYLE_OK)
     else:
-        text = Text("Session not checked yet", theme.STYLE_DIM)
+        text = Text("还没检查登录", theme.STYLE_DIM)
     text.append(
-        f" · {view.total_requests} requests in {format_duration(view.elapsed)}",
+        f" · {format_duration(view.elapsed)} 内 {view.total_requests} 个请求",
         "default",
     )
     if view.stop_time is not None:
-        text.append(f" · stops {view.stop_time:%H:%M}", "default")
+        text.append(f" · {view.stop_time:%H:%M} 停止", "default")
     return text
 
 
 def _courses(courses: tuple[CourseTally, ...]) -> Table:
-    table = theme.table("#", "Course", "Sent", "Last reply", numbers=("#", "Sent"))
+    table = theme.table("#", "课程", "已发", "最近回复", numbers=("#", "已发"))
     for row in courses:
         won = row.outcomes[Outcome.SELECTED] > 0
         table.add_row(
@@ -107,26 +108,24 @@ def closing_panel(outcome: RunOutcome) -> RenderableType:
     """The run's last word: why it stopped, what it won, what each Course was told."""
     lines: list[RenderableType] = [
         Text(
-            f"{theme.STOPPED} Stopped: {outcome.reason} · {outcome.requests} requests "
-            f"in {format_duration(outcome.elapsed)}",
+            f"{theme.STOPPED} 已停止：{outcome.reason} · "
+            f"{format_duration(outcome.elapsed)} 内 {outcome.requests} 个请求",
             theme.STYLE_TITLE,
         )
     ]
     if outcome.selected:
         lines.append(
-            Text(f"{theme.OK} Won {', '.join(outcome.selected)}", theme.STYLE_OK)
+            Text(f"{theme.OK} 选上了 {'、'.join(outcome.selected)}", theme.STYLE_OK)
         )
     if outcome.pending:
         lines.append(
             Text(
-                f"{theme.PENDING} Still wanted {', '.join(outcome.pending)}",
+                f"{theme.PENDING} 还没选上 {'、'.join(outcome.pending)}",
                 theme.STYLE_WARNING,
             )
         )
     if outcome.per_course:
-        table = theme.table(
-            "Course", "Requests", "What came back", numbers=("Requests",)
-        )
+        table = theme.table("课程", "请求数", "回复", numbers=("请求数",))
         table.columns[2].overflow = "fold"
         for name, requests, breakdown in outcome.per_course:
             table.add_row(Text(name, theme.STYLE_COURSE), str(requests), breakdown)

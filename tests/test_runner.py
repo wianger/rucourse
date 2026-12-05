@@ -49,9 +49,9 @@ async def test_a_run_ends_when_every_course_is_selected(
         )
 
     assert outcome.pending == []
-    assert outcome.reason == "every course resolved"
+    assert outcome.reason == "每门课都有了结果"
     assert sorted(outcome.selected) == ["course-0", "course-1", "course-2"]
-    assert "Won course-0" in caplog.text
+    assert "选上了 course-0" in caplog.text
 
 
 def test_handle_result_announces_a_course_once(tmp_path: Path) -> None:
@@ -268,5 +268,5 @@ async def test_a_win_is_announced_even_if_the_list_cannot_be_saved(
     won = read_reply("course-0", {"errorCode": "success"})
     runner._handle_reply(won, courses[0], pending)  # pyright: ignore[reportPrivateUsage]
 
-    assert sent == ["Won course-0"]
+    assert sent == ["选上了 course-0"]
     assert pending == []

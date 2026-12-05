@@ -97,14 +97,14 @@ def test_new_courses_join_the_saved_list_after_it() -> None:
     voice = RecordingVoice()
     saved = merged_list([PAYLOAD], [OTHER], replace=False, voice=voice)
     assert saved == [PAYLOAD, OTHER]
-    assert "Added 1 course(s) after the 1 already on the list" in voice.lines[-1]
+    assert "在原有的 1 门之后追加了 1 门" in voice.lines[-1]
 
 
 def test_only_re_clicks_leaves_the_list_unchanged() -> None:
     voice = RecordingVoice()
     saved = merged_list([PAYLOAD], [], replace=False, voice=voice)
     assert saved == [PAYLOAD]
-    assert "Left unchanged" in voice.lines[-1]
+    assert "列表未改动" in voice.lines[-1]
 
 
 def test_a_capture_for_another_semester_replaces_the_list() -> None:
@@ -113,7 +113,7 @@ def test_a_capture_for_another_semester_replaces_the_list() -> None:
     voice = RecordingVoice()
     saved = merged_list([PAYLOAD], [NEXT_TERM], replace=False, voice=voice)
     assert saved == [NEXT_TERM]
-    assert "new semester" in voice.lines[-1]
+    assert "新学期" in voice.lines[-1]
 
 
 def test_replace_starts_afresh() -> None:
@@ -224,7 +224,7 @@ async def test_a_route_that_bounces_leaves_the_index_up() -> None:
     await open_the_selection_page(cast(Any, page), voice)
 
     assert page.went_to == [SELECTION_PAGE_URL, COURSE_CENTER_URL]
-    assert any("would not open by itself" in line for line in voice.lines)
+    assert any("没有自动打开" in line for line in voice.lines)
 
 
 PERIOD = {

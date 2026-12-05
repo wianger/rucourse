@@ -2,7 +2,7 @@
 
 How the engineering skills should consume this repo's domain documentation when exploring the codebase.
 
-This repo is **single-context**: one `CONTEXT.md` and one `docs/adr/` at the root, covering both workspace packages. `rucourse` (course selection rounds) and `ruclogin` (session acquisition) are two packages serving one domain, so they share one glossary rather than each carrying their own.
+This repo is **single-context**: one `CONTEXT.md` and one `docs/adr/` at the root. Signing in lives in the separate `ruclogin` repository; this one is course selection only.
 
 ## Before exploring, read these
 
@@ -21,12 +21,8 @@ If any of these files don't exist, **proceed silently**. Don't flag their absenc
 │   │   ├── 0001-....md
 │   │   └── 0002-....md
 │   └── agents/                        ← this file, and the tracker/label config
-└── packages/
-    ├── rucourse/src/
-    └── ruclogin/src/
+└── src/rucourse/
 ```
-
-If the two packages ever diverge enough to need separate glossaries, the layout becomes multi-context: a root `CONTEXT-MAP.md` pointing at `packages/<package>/CONTEXT.md`, with package-scoped decisions under `packages/<package>/docs/adr/` and system-wide ones staying in the root `docs/adr/`. Until that `CONTEXT-MAP.md` exists, treat this repo as single-context.
 
 ## Use the glossary's vocabulary
 

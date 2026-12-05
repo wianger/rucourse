@@ -27,12 +27,12 @@ def load_courses(paths: CoursePaths) -> list[Course]:
         # Not pydantic's "Expecting value: line 1 column 1": the reader needs
         # to know which file, and that re-capturing replaces it.
         msg = (
-            f"Malformed course list at {paths.courses_file} ({exc}); "
-            "re-run `rucourse collect`."
+            f"课程列表 {paths.courses_file} 格式有误（{exc}），"
+            "请重新运行 `rucourse collect`。"
         )
         raise ValueError(msg) from None
     if not isinstance(data, list):
-        msg = f"Malformed course list (expected a JSON array): {paths.courses_file}"
+        msg = f"课程列表格式有误（应为 JSON 数组）：{paths.courses_file}"
         raise ValueError(msg)
     items = cast(list[object], data)
     return [
@@ -74,7 +74,7 @@ def remove_course(paths: CoursePaths, position: int) -> Course:
 
 def _check_position(index: int, entries: Sequence[Course]) -> None:
     if not 1 <= index <= len(entries):
-        msg = f"No course at position {index}."
+        msg = f"第 {index} 位没有课程。"
         raise ValueError(msg)
 
 
@@ -89,14 +89,14 @@ def save_headers(paths: CoursePaths, headers: Mapping[str, str]) -> None:
 
 def load_headers(paths: CoursePaths) -> dict[str, str]:
     if not paths.headers_file.exists():
-        LOGGER.warning("No headers.json found; falling back to a default User-Agent.")
+        LOGGER.warning("没有 headers.json，使用默认 User-Agent。")
         return {"User-Agent": DEFAULT_USER_AGENT}
     try:
         data = cast(object, json.loads(paths.headers_file.read_text(encoding="utf-8")))
     except ValueError as exc:
         msg = (
-            f"Malformed headers at {paths.headers_file} ({exc}); "
-            "re-run `rucourse collect`."
+            f"请求头 {paths.headers_file} 格式有误（{exc}），"
+            "请重新运行 `rucourse collect`。"
         )
         raise ValueError(msg) from None
     if not isinstance(data, dict):

@@ -54,7 +54,7 @@ def test_config_rejects_unknown_key(tmp_path: Path) -> None:
 def test_check_reports_missing_courses_without_a_traceback(tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ["check", "--config-dir", str(tmp_path)])
     assert result.exit_code == 1
-    assert "Not ready" in result.output
+    assert "还不能运行" in result.output
     assert "rucourse collect" in result.output
     assert "Traceback" not in result.output
 
@@ -63,7 +63,7 @@ def test_doctor_refuses_a_setup_that_would_waste_the_night(tmp_path: Path) -> No
     """It used to report a missing course list and exit zero regardless."""
     result = CliRunner().invoke(app, ["doctor", "--config-dir", str(tmp_path)])
     assert result.exit_code == 1
-    assert "Not ready" in result.output
+    assert "还不能运行" in result.output
 
 
 def test_courses_list_shows_the_order_requests_will_follow(tmp_path: Path) -> None:
@@ -122,7 +122,7 @@ def test_until_accepts_a_bare_time_and_a_full_timestamp() -> None:
 
 def test_until_refuses_a_date_already_past() -> None:
     """A run that stops the moment it starts is a mistyped date, not a wish."""
-    with pytest.raises(Exception, match="already past"):
+    with pytest.raises(Exception, match="已经过了"):
         parse_until("2020-01-01 06:00")
 
 
@@ -135,7 +135,7 @@ def test_from_reads_like_until_and_must_come_first() -> None:
     """A Start time is on the same clock and in the same forms as a Stop
     time; one after the other is a night of nothing."""
     assert parse_from("2027-01-02 08:30") == datetime(2027, 1, 2, 8, 30)
-    with pytest.raises(Exception, match=r"--from .* already past"):
+    with pytest.raises(Exception, match=r"--from .* 已经过了"):
         parse_from("2020-01-01 06:00")
     check_order(datetime(2027, 1, 2, 8, 30), datetime(2027, 1, 2, 12, 0))
     with pytest.raises(Exception, match="not before"):
@@ -212,7 +212,7 @@ def test_setup_runs_the_first_run_in_order_and_says_what_is_next(
     # No session is saved in the temporary directory, so the offline check
     # cannot be sound -- and setup says so rather than pretending.
     assert result.exit_code == 1, result.output
-    assert "Step 3 of 3" in result.output
+    assert "第 3/3 步" in result.output
 
 
 def test_setup_stops_when_nothing_was_captured(
@@ -236,8 +236,8 @@ def test_setup_stops_when_nothing_was_captured(
     result = CliRunner().invoke(app, ["setup", "--config-dir", str(tmp_path)])
 
     assert result.exit_code == 1
-    assert "No courses captured" in result.output
-    assert "Step 3" not in result.output
+    assert "没有抓到课程" in result.output
+    assert "第 3/" not in result.output
 
 
 def test_json_output_for_scripts(tmp_path: Path) -> None:
@@ -260,7 +260,7 @@ def test_json_output_for_scripts(tmp_path: Path) -> None:
     report = json.loads(doctor.output)
     assert report["sound"] is False
     assert doctor.exit_code == 1
-    assert any(f["name"] == "saved session" and not f["ok"] for f in report["findings"])
+    assert any(f["name"] == "登录状态" and not f["ok"] for f in report["findings"])
 
 
 def test_the_mail_password_is_never_printed(tmp_path: Path) -> None:

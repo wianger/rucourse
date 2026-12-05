@@ -74,7 +74,7 @@ def test_a_failed_notification_is_one_warning_and_not_a_stop(
         notifier.send("anything")
         # Longer than the notifier's own timeout: the warning follows it.
         notifier.wait(5.0)
-    assert "Notification to 127.0.0.1:9 failed" in caplog.text
+    assert "发往 127.0.0.1:9 的通知失败" in caplog.text
 
 
 def test_a_refused_notification_does_not_log_the_key(
@@ -85,7 +85,7 @@ def test_a_refused_notification_does_not_log_the_key(
     with caplog.at_level("WARNING"):
         notifier.send("anything")
         notifier.wait()
-    assert "Notification to api.day.app failed: HTTP 400" in caplog.text
+    assert "发往 api.day.app 的通知失败：HTTP 400" in caplog.text
     assert "SECRET" not in caplog.text
 
 
@@ -137,14 +137,14 @@ def test_the_reporter_sends_the_three_messages_a_night_is_about() -> None:
             per_course=[],
             requests=120,
             elapsed=3725.0,
-            reason="stop time reached",
+            reason="到了停止时间",
         )
     )
     assert notifier.sent == [
-        "Won 算法",
+        "选上了 算法",
         "The session expired and could not be renewed.",
-        "Stopped: stop time reached · 120 requests in 1h 02m\nWon 算法\n"
-        "Still wanted 编译原理",
+        "已停止：到了停止时间 · 1 小时 02 分 内发出 120 个请求\n选上了 算法\n"
+        "还没选上 编译原理",
     ]
 
 
@@ -158,7 +158,7 @@ def test_summary_text_leaves_out_what_there_is_none_of() -> None:
             elapsed=9.0,
         )
     )
-    assert text == "Stopped: interrupted · 0 requests in 9s"
+    assert text == "已停止：被中断 · 9 秒 内发出 0 个请求"
 
 
 class _FakeSMTP:
@@ -251,7 +251,7 @@ def test_port_587_starts_tls(smtp: type[_FakeSMTP]) -> None:
         host="smtp.163.com", port=587, user="u@163.com", password="p", to="u@163.com"
     )
     notifier = Notifier(email=route)
-    notifier.send("Won 算法")
+    notifier.send("选上了 算法")
     notifier.wait()
     assert smtp.started_tls == 1
 

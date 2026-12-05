@@ -56,7 +56,7 @@ class CourseSettings(BaseSettings):
         if value.lower() in ("", "off", "none"):
             return ""
         if not value.lower().startswith(("http://", "https://")):
-            msg = "must be an http(s) URL, or off"
+            msg = "应为 http(s) 网址，或 off"
             raise ValueError(msg)
         return value
 
@@ -71,7 +71,7 @@ class CourseSettings(BaseSettings):
     @classmethod
     def _an_address_has_an_at(cls, value: str) -> str:
         if value and "@" not in value:
-            msg = "must be an email address, or off"
+            msg = "应为邮箱地址，或 off"
             raise ValueError(msg)
         return value
 
@@ -84,8 +84,8 @@ class CourseSettings(BaseSettings):
         # meant to.
         if 60 % value:
             msg = (
-                "round_interval_minutes must divide 60 "
-                f"(2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60), got {value}"
+                "round_interval_minutes 必须能整除 60"
+                f"（2、3、4、5、6、10、12、15、20、30、60），收到的是 {value}"
             )
             raise ValueError(msg)
         return value
@@ -94,7 +94,7 @@ class CourseSettings(BaseSettings):
     @classmethod
     def _within_the_hard_limit(cls, value: float) -> float:
         if value > cls.HARD_LIMIT:
-            msg = f"exceeds the hard limit of {cls.HARD_LIMIT:g} requests a second"
+            msg = f"超过了每秒 {cls.HARD_LIMIT:g} 个请求的上限"
             raise ValueError(msg)
         return value
 
@@ -118,7 +118,7 @@ def set_setting(paths: CoursePaths, key: str, value: str) -> object:
     the value as stored."""
     data = load_settings(paths).model_dump()
     if key not in data:
-        msg = f"Unknown config key: {key}"
+        msg = f"没有这项设置：{key}"
         raise ValueError(msg)
     data[key] = _parse_like(data[key], key, value)
     try:
@@ -127,7 +127,7 @@ def set_setting(paths: CoursePaths, key: str, value: str) -> object:
         # The one key that was typed, and what is wrong with it -- not the
         # whole report pydantic writes for a model.
         reasons = "; ".join(_reason(error["msg"]) for error in exc.errors())
-        msg = f"{key} cannot be {value!r}: {reasons}"
+        msg = f"{key} 不能是 {value!r}：{reasons}"
         raise ValueError(msg) from None
     write_settings(settings, paths)
     # As stored, not as typed: a validator may have normalised it.
@@ -146,7 +146,7 @@ def _parse_like(current: object, key: str, value: str) -> object:
             return True
         if word in FALSE_WORDS:
             return False
-        msg = f"{key} must be true or false, got {value!r}"
+        msg = f"{key} 应为 true 或 false，收到的是 {value!r}"
         raise ValueError(msg)
     try:
         if isinstance(current, int):
@@ -154,8 +154,8 @@ def _parse_like(current: object, key: str, value: str) -> object:
         if isinstance(current, float):
             return float(value)
     except ValueError:
-        kind = "a whole number" if isinstance(current, int) else "a number"
-        msg = f"{key} must be {kind}, got {value!r}"
+        kind = "整数" if isinstance(current, int) else "数字"
+        msg = f"{key} 应为{kind}，收到的是 {value!r}"
         raise ValueError(msg) from None
     return value
 

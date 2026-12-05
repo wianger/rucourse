@@ -92,8 +92,7 @@ async def open_the_selection_page(
     with suppress(PlaywrightError):
         await page.goto(COURSE_CENTER_URL, wait_until="domcontentloaded")
     voice.say(
-        "[dim]The selection page would not open by itself, so you are on the "
-        "index. Navigate to it yourself; everything else works the same.[/dim]"
+        "[dim]选课页面没有自动打开，现在在首页。请自己进入选课页面，其他照常。[/dim]"
     )
 
 
@@ -131,7 +130,7 @@ class CaptureVoice(Voice, Protocol):
 class ConsoleCaptureVoice(ConsoleVoice):
     def captured(self, name: str, *, again: bool) -> None:
         if again:
-            self.say(f"  already captured {name}")
+            self.say(f"  已经抓取过 {name}")
         else:
             self.say(f"  [green]captured[/green] {name}")
 
@@ -186,10 +185,7 @@ async def _launch_browser(
     try:
         return await playwright.chromium.launch(headless=False, channel=channel)
     except PlaywrightError:
-        voice.say(
-            f"Browser channel {channel!r} is unavailable; "
-            "falling back to Playwright's bundled Chromium."
-        )
+        voice.say(f"找不到浏览器 {channel!r}，改用 Playwright 自带的 Chromium。")
         return await playwright.chromium.launch(headless=False)
 
 
@@ -259,11 +255,8 @@ async def collect_courses_async(
             page, voice, previous=previous[0].payload if previous else None
         )
         voice.say(
-            "[bold]Click each course you want exactly once, then close the "
-            "browser window.[/bold]\n"
-            "Every captured course is listed below as you click. Only the request "
-            "payload and the headers needed to replay it are saved -- no "
-            "credentials."
+            "[bold]把想选的课各点一次，然后关闭浏览器窗口。[/bold]\n"
+            "每抓到一门课都会在下面列出。只保存选课请求和需要的请求头，不保存账号密码。"
         )
         await wait_until_finished_clicking(page)
         # The window may already be gone -- that is one of the ways of saying
@@ -271,14 +264,13 @@ async def collect_courses_async(
         with suppress(PlaywrightError):
             if trace:
                 await context.tracing.stop(path=str(trace_path))
-                voice.say(f"Playwright trace saved to {trace_path}")
+                voice.say(f"Playwright 跟踪记录已保存到 {trace_path}")
             await browser.close()
     # Validate before writing: otherwise a run that captured nothing would
     # truncate an existing courses.json to [].
     if not collector.payloads and not collector.headers:
         raise typer.BadParameter(
-            "No course selection request was captured -- make sure you clicked the "
-            f"selection button itself. Left unchanged: {paths.courses_file}"
+            f"没有抓到选课请求，请确认点的是选课按钮本身。未改动：{paths.courses_file}"
         )
     saved = merged_list(
         [c.payload for c in previous], collector.payloads, replace=replace, voice=voice
@@ -300,26 +292,20 @@ def merged_list(
     """The list to save, and a sentence about what happened to it."""
     names = ", ".join(_name(payload) for payload in captured)
     if not previous or replace:
-        voice.say(f"Captured {len(captured)} course(s): {names}")
+        voice.say(f"抓取了 {len(captured)} 门课：{names}")
         return captured
     if not captured:
-        voice.say(
-            f"Nothing new: every course clicked was already on the list of "
-            f"{len(previous)}. Left unchanged."
-        )
+        voice.say(f"没有新课：点的课都已在原有的 {len(previous)} 门里，列表未改动。")
         return previous
     if _semesters(captured) != _semesters(previous):
         # The saved list is for a term that is over; carrying it into this
         # one would only trip the pre-flight's mixed-semester check.
         voice.say(
-            f"Captured {len(captured)} course(s) for a new semester: {names}. "
-            f"The {len(previous)} from last time are replaced."
+            f"抓取了新学期的 {len(captured)} 门课：{names}。"
+            f"上次的 {len(previous)} 门已被替换。"
         )
         return captured
-    voice.say(
-        f"Added {len(captured)} course(s) after the {len(previous)} already "
-        f"on the list: {names}"
-    )
+    voice.say(f"在原有的 {len(previous)} 门之后追加了 {len(captured)} 门：{names}")
     return [*previous, *captured]
 
 
