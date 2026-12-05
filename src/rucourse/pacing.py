@@ -21,9 +21,6 @@ class RateLimiter:
         # all leave on it.
         self._turn = asyncio.Lock()
 
-    def set_rate(self, rate: float) -> None:
-        self.rate = max(rate, 0.001)
-
     async def wait(self) -> None:
         async with self._turn:
             now = self.clock.monotonic()

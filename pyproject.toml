@@ -45,12 +45,6 @@ ruclogin = { git = "https://github.com/wianger/ruclogin" }
 [tool.deptry]
 known_first_party = ["rucourse"]
 
-[tool.deptry.package_module_name_map]
-ruclogin = "ruclogin"
-
-[tool.hatch.metadata]
-allow-direct-references = true
-
 [tool.hatch.build.targets.wheel]
 packages = ["src/rucourse"]
 

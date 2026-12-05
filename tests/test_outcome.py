@@ -1,4 +1,4 @@
-from rucourse.outcome import REJECT_ERROR_CODES, Outcome, read_reply
+from rucourse.outcome import REFUSAL_LABELS, Outcome, read_reply
 
 
 def _classify(code: str):
@@ -9,7 +9,6 @@ def test_success_is_selected_and_resolved() -> None:
     reply = _classify("success")
     assert reply.outcome is Outcome.SELECTED
     assert reply.resolved is True
-    assert reply.unproductive is False
 
 
 def test_no_seats_is_a_real_answer_not_a_loss() -> None:
@@ -18,7 +17,6 @@ def test_no_seats_is_a_real_answer_not_a_loss() -> None:
     reply = _classify("eywxt.save.stuLimit.error")
     assert reply.outcome is Outcome.NO_SEATS
     assert reply.resolved is False
-    assert reply.unproductive is False
 
 
 def test_already_taken_resolves_without_being_selected() -> None:
@@ -35,20 +33,18 @@ def test_a_spent_category_quota_resolves_the_course() -> None:
     assert reply.selected is False
 
 
-def test_an_unknown_code_is_unrecognised_and_unproductive() -> None:
+def test_an_unknown_code_is_unrecognised() -> None:
     reply = _classify("new.error")
     assert reply.outcome is Outcome.UNRECOGNISED
     assert reply.resolved is False
-    assert reply.unproductive is True
 
 
 def test_a_request_that_never_arrived_is_undelivered() -> None:
     """It was not refused: nobody at the university ever saw it."""
     reply = _classify("transport_error:ConnectTimeout")
     assert reply.outcome is Outcome.UNDELIVERED
-    assert reply.undelivered is True
+    assert reply.outcome is Outcome.UNDELIVERED
     # Still not an accepted request, so the rates must count it as a loss.
-    assert reply.unproductive is True
     assert reply.status == "网络：ConnectTimeout"
 
 
@@ -56,7 +52,7 @@ def test_an_http_status_is_refused_not_undelivered() -> None:
     """It reached the server; saying otherwise sends the user to check the wifi."""
     reply = _classify("server_error:503")
     assert reply.outcome is Outcome.REFUSED
-    assert reply.undelivered is False
+    assert reply.outcome is not Outcome.UNDELIVERED
     assert reply.status == "HTTP 503"
 
 
@@ -69,13 +65,12 @@ def test_a_busy_server_is_refused_not_undelivered() -> None:
     """
     reply = _classify("服务器繁忙，请稍后再试！")
     assert reply.outcome is Outcome.REFUSED
-    assert reply.undelivered is False
-    assert reply.unproductive is True
+    assert reply.outcome is not Outcome.UNDELIVERED
     assert reply.status == "服务器繁忙"
 
 
 def test_every_refusal_the_system_speaks_is_recognised() -> None:
-    for code in REJECT_ERROR_CODES:
+    for code in REFUSAL_LABELS:
         assert _classify(code).outcome is Outcome.REFUSED
 
 

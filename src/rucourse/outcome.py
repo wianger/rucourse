@@ -13,7 +13,6 @@ REFUSAL_LABELS = {
     "正在准备数据，请稍后重试...": "正在准备数据",
     "选课已结束！": "选课已结束",
 }
-REJECT_ERROR_CODES = set(REFUSAL_LABELS)
 FULL_ERROR_CODE = "eywxt.save.stuLimit.error"
 TRANSPORT_ERROR_PREFIX = "transport_error:"
 SERVER_ERROR_PREFIX = "server_error:"
@@ -58,22 +57,12 @@ class Outcome(Enum):
     request was fine, the Session behind it is gone, and every request until
     a fresh sign-in will say the same. See ADR-0005."""
     UNRECOGNISED = "无法识别"
-    """A reply we have no rule for. Counted as unproductive, and warned about."""
+    """A reply we have no rule for, warned about once."""
 
 
 # A course in one of these states is finished with, whether or not it was won.
 _RESOLVING = frozenset(
     {Outcome.SELECTED, Outcome.ALREADY_TAKEN, Outcome.QUOTA_FULL},
-)
-# Outcomes that moved nothing forward. The rate maths counts these against the
-# accepted rate; NO_SEATS is a real answer to a real question and is not one.
-_UNPRODUCTIVE = frozenset(
-    {
-        Outcome.REFUSED,
-        Outcome.UNDELIVERED,
-        Outcome.UNRECOGNISED,
-        Outcome.SESSION_LOST,
-    },
 )
 
 
@@ -98,16 +87,6 @@ class Reply:
     @property
     def selected(self) -> bool:
         return self.outcome is Outcome.SELECTED
-
-    @property
-    def unproductive(self) -> bool:
-        """This request moved nothing forward, whoever's fault that was."""
-        return self.outcome in _UNPRODUCTIVE
-
-    @property
-    def undelivered(self) -> bool:
-        """It never reached the server, so nobody refused anything."""
-        return self.outcome is Outcome.UNDELIVERED
 
     @property
     def session_lost(self) -> bool:
@@ -182,7 +161,7 @@ def read_reply(
         )
     # Anything reaching this point is not a reply the server meaningfully
     # processed -- every code it does process is in the table above -- so it
-    # counts as unproductive and the runner warns about it once.
+    # is unrecognised, and the runner warns about it once.
     return Reply(
         course_name=name,
         outcome=Outcome.UNRECOGNISED,

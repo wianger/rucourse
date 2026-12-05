@@ -9,7 +9,7 @@ from . import theme
 from .frame import closing_panel, format_duration
 from .ledger import Ledger
 from .notify import Notifier
-from .outcome import REJECT_ERROR_CODES, Outcome, Reply
+from .outcome import Outcome, Reply
 from .ui import RunDashboard
 
 if TYPE_CHECKING:
@@ -32,7 +32,7 @@ class RunReporter:
         self.ledger = ledger
         self.dashboard = dashboard
         self.notifier = notifier or Notifier()
-        self._known_codes = set(REJECT_ERROR_CODES)
+        self._known_codes: set[str] = set()
 
     def end_round(self, sent: int) -> None:
         """One line per Round, so the morning terminal reads as a timeline."""

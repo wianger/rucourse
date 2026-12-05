@@ -8,6 +8,7 @@ from pytest_httpx import HTTPXMock
 
 from rucourse.client import CourseClient, filter_headers
 from rucourse.clock import ServerClock
+from rucourse.outcome import Outcome
 from rucourse.settings import CourseSettings
 
 
@@ -80,7 +81,7 @@ async def test_a_connect_timeout_is_not_retried(httpx_mock: HTTPXMock) -> None:
         result = await client.select("Test Course", {"ktmc_name": "Test Course"})
 
     assert len(httpx_mock.get_requests()) == 1
-    assert result.undelivered is True
+    assert result.outcome is Outcome.UNDELIVERED
     assert result.status == "网络：ConnectTimeout"
 
 
@@ -95,7 +96,7 @@ async def test_an_http_error_is_reported_as_the_server_refusing(
     ) as client:
         result = await client.select("Test Course", {"ktmc_name": "Test Course"})
 
-    assert result.undelivered is False
+    assert result.outcome is not Outcome.UNDELIVERED
     assert result.status == "HTTP 503"
 
 
@@ -109,7 +110,7 @@ async def test_an_unreadable_body_is_not_a_transport_failure(
     ) as client:
         result = await client.select("Test Course", {"ktmc_name": "Test Course"})
 
-    assert result.undelivered is False
+    assert result.outcome is not Outcome.UNDELIVERED
     assert result.error_code == "invalid_json"
 
 
@@ -153,7 +154,6 @@ async def test_an_unauthorised_reply_is_a_lost_session_not_a_refusal(
         result = await client.select("Test Course", {"ktmc_name": "Test Course"})
 
     assert result.session_lost is True
-    assert result.unproductive is True
     assert result.resolved is False
     # Proof is not retried: every attempt would say the same.
     assert len(httpx_mock.get_requests()) == 1

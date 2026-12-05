@@ -20,7 +20,7 @@ from rucourse.courses import (
 )
 from rucourse.outcome import (
     FULL_ERROR_CODE,
-    REJECT_ERROR_CODES,
+    REFUSAL_LABELS,
     SESSION_LOST_PREFIX,
     TRANSPORT_ERROR_PREFIX,
     Outcome,
@@ -168,7 +168,7 @@ class AcademicSystem:
 
     def _answer(self, name: str, arrived_at: datetime) -> dict[str, Any]:
         if self._rng.random() < self.busy_ratio:
-            return {"errorCode": self._rng.choice(sorted(REJECT_ERROR_CODES))}
+            return {"errorCode": self._rng.choice(sorted(REFUSAL_LABELS))}
         if name in self._selected:
             return {"errorCode": "eywxt.save.cantXkByCopy.error"}
         if self.quota is not None and len(self._selected) >= self.quota:

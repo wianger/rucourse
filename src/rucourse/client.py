@@ -33,7 +33,6 @@ HEADER_ALLOWLIST = {
     "Sec-Fetch-Dest",
     "Sec-Fetch-Mode",
     "Sec-Fetch-Site",
-    "Simulated-By",
     "User-Agent",
     "X-Requested-With",
     "app",
