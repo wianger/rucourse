@@ -84,9 +84,8 @@ class CourseRunner:
         """The pre-flight has just had the saved session accepted."""
         self.paths = paths
         self.clock: Clock = clock or SystemClock()
-        # Two clocks, never interchangeable: rounds are aimed on the server's,
-        # while the stop time and everything on screen are on this machine's.
-        # See ADR-0002.
+        # Rounds are aimed on the server's clock; the stop time and the screen
+        # use this machine's. See ADR-0002.
         self.server_clock = ServerClock(self.clock)
         self.dashboard = dashboard or RunDashboard(
             Console(), enabled=False, clock=self.clock
@@ -146,8 +145,7 @@ class CourseRunner:
                 self._finished = True
                 self.dashboard.update(self.view(started_at))
         except Exception as exc:
-            # Whatever it was, nobody is watching: a run that ends on its own
-            # has to say so.
+            # Nobody is watching, so a run that ends on its own says so.
             if isinstance(exc, SessionLostError):
                 self._stop_reason = "登录失效，且没能重新登录"
                 self.reporter.alarm(str(exc))
@@ -191,8 +189,7 @@ class CourseRunner:
                     stop_time=self.stop_time,
                 )
             if self.ledger.session_lost:
-                # From the round, or from the probe that ended a Closure. Every
-                # further request would say the same. See ADR-0005.
+                # From the round or a Closure probe. See ADR-0005.
                 self.ledger.session_lost = False
                 await self.session.renew(client)
         self._stop_reason = "每门课都有了结果"
@@ -254,15 +251,13 @@ class CourseRunner:
                 courses.remove(course)
             self.reporter.announce(reply, removed=removed, won=verdict.won)
         if verdict.won:
-            # Last, and never fatal: a full disk must not cost the news, nor
-            # keep the run asking for a seat it already has.
+            # Last, and never fatal: a full disk must not cost the news.
             try:
                 self._forget(course)
             except (OSError, ValueError) as exc:
                 LOGGER.warning("没能把 %s 从保存的列表里删掉（%s）。", course.name, exc)
 
     def _forget(self, won: Course) -> None:
-        """A seat won is a course the next run must not ask for. Only a win: a
-        spent quota may well be worth asking about tomorrow."""
+        """Drop a won course from the saved list; a spent quota stays, for later."""
         kept = [c for c in load_courses(self.paths) if c.payload != won.payload]
         save_courses(self.paths, renumber(kept))

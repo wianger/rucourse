@@ -30,8 +30,7 @@ def _glyph(finding: Finding) -> Text:
 
 
 def checklist(report: PreFlightReport) -> RenderableType:
-    """The pre-flight as a list read top-down: what blocks the night stands
-    out, the remedy sits under it, and what merely warns is a footnote."""
+    """The pre-flight as a checklist, each failure's remedy under it."""
     grid = theme.table("", "检查项", "详情")
     grid.show_header = False
     grid.columns[2].overflow = "fold"
@@ -69,8 +68,7 @@ RISK = "已有同学因使用自动选课工具受到处分。如果你不能自
 
 def paths_table(paths: CoursePaths) -> RenderableType:
     table = theme.table("项目", "路径")
-    # The path is the whole point of the row; an ellipsis in it cannot be
-    # copied from. Fold rather than crop, as the pre-flight checklist does.
+    # Fold rather than crop: a path with an ellipsis cannot be copied.
     table.columns[1].overflow = "fold"
     table.add_row("config", str(paths.config_file))
     table.add_row("courses", str(paths.courses_file))
@@ -94,9 +92,7 @@ def settings_table(settings: dict[str, object]) -> RenderableType:
 
 
 def courses_table(courses: list[tuple[int, str, str]]) -> Panel:
-    """(position, name, semester), in Preference position order. Every
-    Course in a list shares one Semester code, so it is the title, not a
-    column -- and a column only when a list is somehow mixed."""
+    """(position, name, semester) rows; the semester is the title unless mixed."""
     semesters = {semester for _, _, semester in courses}
     mixed = len(semesters) > 1
     columns = ("#", "课程", "学期") if mixed else ("#", "课程")
@@ -120,9 +116,7 @@ def confirm_the_risk(console: Console, *, assume_yes: bool) -> None:
     console.print(Text(RISK, style=f"bold {theme.STYLE_WARNING}"))
     console.print(Text("加 --yes 可以跳过这个确认。", style=theme.STYLE_DIM))
     if not has_a_terminal():
-        # A prompt with no terminal aborts the instant it opens, which is
-        # a confusing way to be told that accepting a risk requires
-        # somebody to accept it.
+        # A prompt with no terminal aborts at once with a bare "Aborted.".
         console.print(
             f"[{theme.STYLE_BLOCKED}]当前没有终端可以确认。[/{theme.STYLE_BLOCKED}]"
             "如果接受上面的风险，请加 --yes。"

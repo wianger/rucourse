@@ -12,12 +12,8 @@ from typing import Protocol
 class Clock(Protocol):
     """Every reading of time a run makes, in one place.
 
-    Nothing in a run calls the standard library's clocks directly. That is not
-    tidiness: a round is aimed at a second, and the only way to prove it lands
-    there is to run whole hours of it under a clock that answers instantly.
-    A module that reaches for ``datetime.now()`` behind this protocol cannot be
-    tested, and the timing bugs that cost whole nights are exactly the ones
-    that only appear hours in.
+    Nothing in a run calls the standard library's clocks directly, so hours of
+    a run can be tested under a fake clock that answers instantly.
     """
 
     def now(self) -> datetime:
@@ -25,11 +21,7 @@ class Clock(Protocol):
         ...
 
     def monotonic(self) -> float:
-        """Seconds from an arbitrary origin, for measuring an elapsed stretch.
-
-        Immune to the wall clock being corrected underneath a run, which
-        ``now()`` is not.
-        """
+        """Seconds from an arbitrary origin; immune to wall-clock corrections."""
         ...
 
     async def sleep(self, seconds: float) -> None:
@@ -53,15 +45,9 @@ class SystemClock:
 class ServerClock:
     """How far the academic system's clock is from this machine's.
 
-    Seats are released on the server's clock, not on ours, and a round is aimed
-    at a specific second. A local clock that is a second or two off aims the
-    whole window at the wrong moment, so every response is used to correct it:
-    ``Date`` is on all of them and costs nothing to read.
-
-    It *holds* a `Clock` rather than *being* one. The two are not
-    interchangeable: window aiming is server time, a stop time is local time,
-    and a type that could stand in for either would let them be mixed at
-    precisely the call sites where mixing them is the bug. See ADR-0002.
+    Seats are released on the server's clock, so every response's ``Date`` is
+    used to estimate the offset. It *holds* a `Clock` rather than being one, so
+    server and local time cannot be mixed up. See ADR-0002.
     """
 
     def __init__(self, clock: Clock | None = None, samples: int = 9) -> None:
@@ -69,11 +55,7 @@ class ServerClock:
         self._offsets: deque[float] = deque(maxlen=samples)
 
     def local_time(self) -> float:
-        """A raw local reading, in epoch seconds, to pair with a ``Date``.
-
-        Wall clock, not monotonic: it is being compared against the server's
-        wall clock, and only this class has any business making that comparison.
-        """
+        """A raw local wall-clock reading, in epoch seconds, to pair with a Date."""
         return self._clock.now().timestamp()
 
     def observe(

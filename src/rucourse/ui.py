@@ -60,8 +60,7 @@ class RunDashboard:
                 live.start(refresh=True)
 
     def say(self, line: RenderableType) -> None:
-        """Leave a line in scrollback above the frame. Nothing when disabled:
-        the log stream is saying it already."""
+        """Leave a line in scrollback above the frame; nothing when disabled."""
         if self._live is not None:
             self.console.print(line)
 

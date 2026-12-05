@@ -34,12 +34,7 @@ class CourseTally:
 
 
 class Ledger:
-    """The one account of what a run has been told.
-
-    Every reply is entered here exactly once, and everything that follows from
-    replies is answered here: whether a course is settled, whether the session
-    is gone, whether the system has closed for the night.
-    """
+    """The one account of what a run has been told; each reply is entered once."""
 
     def __init__(self) -> None:
         self.courses: dict[int, CourseTally] = {}

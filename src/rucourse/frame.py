@@ -1,5 +1,4 @@
-"""The run's frame and closing panel: pure renderers of a `RunView` or a
-`RunOutcome`."""
+"""The run's frame and closing panel: pure renderers of a RunView or RunOutcome."""
 
 from __future__ import annotations
 
@@ -46,8 +45,7 @@ def render(view: RunView, *, tick: int = 0) -> RenderableType:
 
 
 def _status(view: RunView, tick: int) -> Text:
-    """The line to read at two in the morning: what is it doing, and when does
-    the next thing happen."""
+    """What the run is doing, and when the next thing happens."""
 
     def until(moment: datetime) -> str:
         left = format_duration((moment - view.now).total_seconds())

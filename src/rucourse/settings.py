@@ -13,28 +13,19 @@ class CourseSettings(BaseModel):
     HARD_LIMIT: ClassVar[float] = 10.0
     """The Hard limit: the request rate no setting may exceed.
 
-    The ancestor project capped its speed so that the tool could not be made
-    abusive without editing its source, and students have been penalised for
-    less. A config key would be no cap at all, so this is not one.
+    Not a config key, so the tool cannot be made abusive without editing source.
     """
 
     requests_per_second: float = Field(default=6.0, gt=0)
     round_interval_minutes: int = Field(default=5, ge=2, le=60)
-    # A seat won, a run that could not sign back in, and the summary are
-    # emailed. `notify_email` is the address they
-    # go to and the setting that turns it on; the `smtp_*` keys are the
-    # account they go from. For QQ Mail and 163 the password is the SMTP
-    # authorisation code (授权码), not the account password. Port 465 is
-    # implicit TLS, 587 STARTTLS.
+    # `notify_email` turns email on; the `smtp_*` keys are the sending account.
     notify_email: str = ""
     smtp_host: str = ""
     smtp_port: int = Field(default=465, ge=1, le=65535)
     smtp_user: str = ""
     smtp_password: str = ""
-    # An unknown key is an error, not something to skip past. Ignoring one
-    # means a config file that says `gap = 3` after a rename keeps its default
-    # of 5 in silence, and the only symptom is a round that opens at the wrong
-    # minute -- days later, in the dark, on the one night it mattered.
+    # An unknown key is an error: ignoring a renamed key would silently keep
+    # its default.
     model_config = ConfigDict(extra="forbid")
 
     @field_validator("notify_email", "smtp_host", "smtp_user", "smtp_password")
@@ -55,10 +46,7 @@ class CourseSettings(BaseModel):
     @field_validator("round_interval_minutes")
     @classmethod
     def interval_divides_the_hour(cls, value: int) -> int:
-        # Rounds are placed by minute % interval, which resets at the top of
-        # every hour. An interval that does not divide 60 leaves a short,
-        # misaligned block there, and the window lands somewhere it was never
-        # meant to.
+        # Rounds are placed by minute % interval, which resets every hour.
         if 60 % value:
             msg = (
                 "round_interval_minutes 必须能整除 60"
@@ -87,8 +75,7 @@ def load_settings(
 
 
 def set_setting(paths: CoursePaths, key: str, value: str) -> object:
-    """Change one setting from its text form, as typed, and save. Returns
-    the value as stored."""
+    """Change one setting from its typed text and save; return the stored value."""
     data = load_settings(paths).model_dump()
     if key not in data:
         msg = f"没有这项设置：{key}"
@@ -97,8 +84,7 @@ def set_setting(paths: CoursePaths, key: str, value: str) -> object:
     try:
         settings = CourseSettings(**data)
     except ValidationError as exc:
-        # The one key that was typed, and what is wrong with it -- not the
-        # whole report pydantic writes for a model.
+        # Just the typed key's problem, not pydantic's whole report.
         reasons = "; ".join(_reason(error["msg"]) for error in exc.errors())
         msg = f"{key} 不能是 {value!r}：{reasons}"
         raise ValueError(msg) from None

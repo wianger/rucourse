@@ -20,14 +20,10 @@ def is_not_found(reply: Reply) -> bool:
 
 
 class Closure:
-    """The academic system has gone away for the night.
+    """The academic system has gone away for the night: all is "not found".
 
-    Sometimes, around eleven, every request starts coming back "not found"
-    until the morning. Rounds aimed at that win nothing, and stopping loses
-    the morning -- so a run in Closure sends one request at each mark instead
-    of a Round, and goes back to Rounds as soon as one is answered. A session
-    that died overnight shows in that answer, and is signed in again
-    (ADR-0005).
+    A run in Closure sends one probe per mark instead of a Round, and resumes
+    Rounds once one is answered. See ADR-0005.
     """
 
     def __init__(self, *, window: RoundWindow, clock: Clock) -> None:

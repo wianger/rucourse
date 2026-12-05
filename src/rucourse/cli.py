@@ -69,8 +69,7 @@ def main(
     pass
 
 
-# Bare `config` and `courses` list: a person who types
-# the noun wants to see the thing, not a usage error.
+# Bare `config` and `courses` list their contents rather than print usage.
 config_app = typer.Typer(
     help="查看和修改设置；不带子命令时列出全部设置。",
     add_completion=False,
@@ -182,8 +181,7 @@ def login(
     config_dir: ConfigDir = None,
 ) -> None:
     """登录并保存登录状态，和 `ruclogin login` 相同。"""
-    # The login directory *this* tool reads from -- under --config-dir when
-    # one is given -- not wherever `ruclogin` would put it on its own.
+    # This tool's login directory (under --config-dir), not ruclogin's default.
     sign_in(
         CoursePaths.create(config_dir).login_paths,
         browser=browser,
@@ -300,16 +298,12 @@ def courses_remove(
 def entry_point() -> None:
     """Run the CLI, keeping actionable failures off the traceback path.
 
-    `_run_async` covers the commands that await something; this covers the
-    ones that do their work synchronously, where a bad config file would
-    otherwise arrive as a wall of red frames.
+    `run_async` covers async commands; this covers the synchronous ones.
     """
     try:
         app()
     except EXPECTED_FAILURES as exc:
         console.print(f"[red]{exc}[/red]")
-        # SystemExit, not typer.Exit: this is outside Click's runtime, which is
-        # what turns a typer.Exit into an exit code. Raised here it simply
-        # escapes, and the traceback it prints is the exact thing this function
-        # exists to prevent.
+        # SystemExit, not typer.Exit: outside Click's runtime a typer.Exit
+        # would escape with a traceback.
         raise SystemExit(1) from None

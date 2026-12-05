@@ -63,8 +63,7 @@ class RoundWindow:
         return self.interval_minutes * 60 - past_mark
 
     def mark(self) -> datetime:
-        """The Seat release the open -- or next -- window is aimed at, on the
-        server's clock."""
+        """The Seat release the open or next window is aimed at, on server time."""
         position = self._position()
         if position >= LASTS:
             position -= self.interval_minutes * 60

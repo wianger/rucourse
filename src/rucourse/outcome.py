@@ -22,8 +22,7 @@ UNAUTHORISED_PREFIX = "security.httpstatu.401"
 
 
 def describe_replies(outcomes: Mapping[Outcome, int]) -> str:
-    """Replies in the academic system's own terms, commonest first: the
-    common one is the story and the rare one is the footnote."""
+    """Replies in the academic system's own terms, commonest first."""
     if not outcomes:
         return "没有回复"
     ranked = sorted(outcomes.items(), key=lambda item: -item[1])
@@ -31,14 +30,7 @@ def describe_replies(outcomes: Mapping[Outcome, int]) -> str:
 
 
 class Outcome(Enum):
-    """What became of one selection request. Exactly one of these is true.
-
-    This replaced four overlapping booleans (`terminal`, `selected`,
-    `rejected`, `transport`), which between them could describe sixteen states
-    of which six were real -- and which forced every reader to reconstruct the
-    category from the combination. The category is the thing; the flags are
-    derived from it below.
-    """
+    """What became of one selection request. Exactly one of these is true."""
 
     SELECTED = "选上"
     """A seat was won."""
@@ -53,9 +45,8 @@ class Outcome(Enum):
     UNDELIVERED = "没送达"
     """The request never reached the academic system."""
     SESSION_LOST = "登录失效"
-    """The academic system no longer knows who is asking. Not a refusal: the
-    request was fine, the Session behind it is gone, and every request until
-    a fresh sign-in will say the same. See ADR-0005."""
+    """The Session is gone; every request until a fresh sign-in says the same.
+    Not a refusal. See ADR-0005."""
     UNRECOGNISED = "无法识别"
     """A reply we have no rule for, warned about once."""
 
@@ -135,10 +126,8 @@ def read_reply(
 ) -> Reply:
     """Read one reply -- or one synthesised failure -- as a single Outcome.
 
-    The distinction that matters most: a transport failure never reached the
-    academic system, while an HTTP status came from it. Reporting the first as
-    a server-side refusal blames the university for a local network problem
-    and sends the user tuning the wrong knob.
+    A transport failure never reached the academic system, while an HTTP status
+    came from it; the two must not be confused.
     """
     error_code = str(response.get("errorCode", "unknown"))
     if error_code.startswith(TRANSPORT_ERROR_PREFIX):
@@ -159,9 +148,7 @@ def read_reply(
             message=message.format(name=name),
             status=status,
         )
-    # Anything reaching this point is not a reply the server meaningfully
-    # processed -- every code it does process is in the table above -- so it
-    # is unrecognised, and the runner warns about it once.
+    # Every code the server meaningfully processes is in the table below.
     return Reply(
         course_name=name,
         outcome=Outcome.UNRECOGNISED,
@@ -192,10 +179,7 @@ _KNOWN_CODES: dict[str, tuple[Outcome, str, str]] = {
     ),
 }
 
-# The academic system's own refusals. They belong in the table above rather
-# than falling through to UNRECOGNISED: the request arrived and was declined,
-# which is what Refused means, and reporting "unrecognised: 服务器繁忙" invites
-# the reader to go looking for a reply we failed to understand.
+# The academic system's own refusals: the request arrived and was declined.
 _KNOWN_CODES.update(
     {
         code: (

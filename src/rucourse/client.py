@@ -178,8 +178,7 @@ class CourseClient:
             return replace(reply, unanswered=sent)
         lost = _session_lost_reason(response)
         if lost is not None:
-            # Proof, not a hunch: every request after this one says the same
-            # until there is a fresh sign-in. See ADR-0005.
+            # See ADR-0005.
             return read_reply(name, {"errorCode": f"{SESSION_LOST_PREFIX}{lost}"})
         try:
             response.raise_for_status()
@@ -197,9 +196,8 @@ class CourseClient:
 def _session_lost_reason(response: httpx.Response) -> str | None:
     """Why this reply proves the session is gone, or None if it does not.
 
-    An unauthorised status is the plain case. The other is a redirect to the
-    single sign-on: the selection endpoint never legitimately redirects, and
-    that host is where the academic system sends a stranger.
+    A 401, or a redirect to the single sign-on, which the selection endpoint
+    never legitimately does.
     """
     if response.status_code == 401:
         return "HTTP 401"
@@ -211,9 +209,7 @@ def _session_lost_reason(response: httpx.Response) -> str | None:
 def _failure_code(error: Exception | None) -> str:
     """Name the failure without claiming more than we know.
 
-    A status code or an unreadable body came *from* the server; only a
-    transport error means the request never got there, and the run reports
-    those two very differently.
+    Only a transport error means the request never reached the server.
     """
     if isinstance(error, httpx.HTTPStatusError):
         return f"{SERVER_ERROR_PREFIX}{error.response.status_code}"

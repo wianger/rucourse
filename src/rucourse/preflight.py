@@ -110,14 +110,8 @@ def _default_browsers_dir() -> str:
 class PreFlight:
     """Everything that must be true before a night of requests is worth starting.
 
-    One object behind `doctor` and the start of `run`, because two code paths
-    that each decide for themselves whether a setup is sound will disagree.
-
-    The severities are the whole design. A run left alone for eight hours
-    cannot ask anything, so a fault it could have caught at the start is a
-    fault it discovers at dawn. Anything that guarantees the night wins nothing
-    is fatal and stops the run; anything survivable is said once and stepped
-    over.
+    Shared by `doctor` and `run`. A fault that guarantees the run wins nothing
+    is fatal; anything survivable is advisory.
     """
 
     def __init__(
@@ -132,11 +126,7 @@ class PreFlight:
         self.login_session = login_session or LoginSession(paths=paths.login_paths)
 
     def offline(self) -> PreFlightReport:
-        """What can be known from files and installed packages alone.
-
-        Nothing is sent anywhere, so this says nothing about whether the saved
-        session is still any good -- only that there is one.
-        """
+        """What can be known from files and installed packages alone."""
         courses, unreadable = self._load_courses()
         return PreFlightReport(
             findings=[
@@ -159,8 +149,7 @@ class PreFlight:
     # --- offline ---------------------------------------------------------
 
     def _load_courses(self) -> tuple[list[Course], str | None]:
-        """The list, or why it could not be read: a file that is there but
-        broken is a different finding from one that was never captured."""
+        """The list, or why it could not be read."""
         try:
             return load_courses(self.paths), None
         except ValueError as exc:
@@ -221,10 +210,8 @@ class PreFlight:
                 remedy="rucourse collect",
             )
         )
-        # Fatal, not advisory. A list for another semester passes every other check --
-        # the session is good, the payloads are complete -- and is then refused
-        # every request until morning. `--force` covers the other direction,
-        # where the calendar is wrong about the term rather than the user.
+        # Fatal: a list for another semester passes every other check and is
+        # then refused all night. `--force` covers a wrong calendar guess.
         current = selectable_code()
         stale = [code for code in codes if code != current]
         findings.append(
@@ -246,9 +233,7 @@ class PreFlight:
         username, password = get_username_and_password(self.paths.login_paths)
         saved = bool(username and password)
         return [
-            # Without them a session that expires mid-run cannot be renewed,
-            # and the run stops within two hours. An expired session itself
-            # is no reason not to start: the run signs in again.
+            # Without them a session that expires mid-run cannot be renewed.
             Finding(
                 name="学号密码",
                 ok=saved,
@@ -278,8 +263,7 @@ class PreFlight:
                 name="通知",
                 ok=not half_done,
                 severity=Severity.ADVISORY,
-                # The address only: the SMTP password is never anyone's
-                # business here.
+                # The address only, never the SMTP password.
                 detail=(
                     f"设置了 notify_email，但没有设置 {'、'.join(email.missing)}，"
                     "不会发邮件"
@@ -298,10 +282,7 @@ class PreFlight:
 
     def _environment_findings(self) -> list[Finding]:
         writable = os.access(self.paths.log_dir, os.W_OK)
-        # Only signing in needs a browser. A run that already has a session
-        # never opens one -- until the session expires mid-night, which is
-        # when this stops being advisory. The package installing is the
-        # first-run surprise; the browser it has to download is the second.
+        # Only signing in needs a browser, e.g. when a session expires mid-run.
         browser = _browser_state()
         return [
             Finding(
@@ -323,8 +304,7 @@ class PreFlight:
     # --- online ----------------------------------------------------------
 
     async def _session_findings(self) -> tuple[list[Finding], bool]:
-        """Advisory only: the run signs in again, and waits out a server
-        that does not answer."""
+        """Advisory only: the run signs in again, and waits out an absent server."""
         cookies = await self.login_session.saved_session(DOMAIN)
         if not cookies:
             return [
@@ -342,8 +322,7 @@ class PreFlight:
             timeout=CHECK_TIMEOUT_SECONDS,
         )
         if check.state is SessionState.UNREACHABLE:
-            # Sending the user off to sign in again would be the wrong advice:
-            # the saved session was never given a chance to prove itself.
+            # Not a reason to sign in again: the session was never tested.
             return [
                 Finding(
                     name="登录",

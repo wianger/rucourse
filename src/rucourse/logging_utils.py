@@ -47,9 +47,7 @@ def configure_logging(
     file_handler.setFormatter(formatter)
     root.addHandler(handler)
     root.addHandler(file_handler)
-    # One httpx line per request is most of a long run's log, and it quotes the
-    # URL, which for a notification holds the key: never, then, even with
-    # --debug. httpcore has the connections without the URLs.
-    # Set either way: configure_logging can run twice in one process.
+    # One httpx line per request would swamp the log, even with --debug;
+    # httpcore has the connections. Set either way: this can run twice.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.NOTSET if debug else logging.WARNING)

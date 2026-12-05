@@ -19,8 +19,7 @@ LOGGER = logging.getLogger("rucourse")
 
 
 class RunReporter:
-    """Everything the run says about itself: to the log, the screen and the
-    inbox."""
+    """Everything the run says about itself: to the log, screen and inbox."""
 
     def __init__(
         self,
@@ -79,8 +78,7 @@ class RunReporter:
         for name, requests, breakdown in outcome.per_course:
             LOGGER.info("%s：%s 个请求，%s", name, requests, breakdown)
         self.notifier.send(text)
-        # The run is over: nothing is left to stall, and the summary is the
-        # one message worth waiting a few seconds for.
+        # Nothing is left to stall, so wait for the summary to go out.
         self.notifier.wait()
         self.dashboard.console.print(closing_panel(outcome))
 

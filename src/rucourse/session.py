@@ -18,21 +18,15 @@ CHECK_TIMEOUT_SECONDS = 30.0
 class SessionLostError(RuntimeError):
     """The session is gone and cannot be restored from where the run stands.
 
-    Raised rather than logged, because there is nothing useful left for a run
-    to do: every request from here on is refused, and a run that carries on
-    looks healthy until morning while sending nothing that can succeed.
+    Raised rather than logged: every later request would be refused.
     """
 
 
 class SessionKeeper:
     """Keeps a usable session in the client's hands for the length of a run.
 
-    A run is meant to be left alone for hours, and the academic system expires
-    a session inside that. The Round itself is the surest check -- a reply the
-    system will not honour is proof -- and between Rounds there is one check,
-    placed where there is the most slack. Either way, an expired session is
-    signed in again at once, carefully: every failure mode here is worse than
-    the problem it would be fixing. See ADR-0005.
+    Rounds themselves reveal an expired session, and between Rounds there is one
+    check; either way it is signed in again at once. See ADR-0005.
     """
 
     def __init__(
@@ -92,12 +86,7 @@ class SessionKeeper:
     async def renew(self, client: CourseClient) -> None:
         """Sign in again, now, without a person.
 
-        Waiting for somebody to appear is five minutes of not sending requests
-        followed by the same failure, and the round it costs is the round that
-        mattered. A sign-in that does not finish ends the run: this used to be
-        logged and stepped over, which meant retrying every ten seconds for
-        the rest of the night -- eighteen rounds of a two-hour run, every one
-        of them silent, while the run looked perfectly healthy.
+        A sign-in that does not finish ends the run rather than silently retrying.
         """
         LOGGER.warning("登录已失效，重新登录。")
         self.renewing = True

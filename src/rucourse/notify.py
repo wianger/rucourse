@@ -1,9 +1,7 @@
 """Tell the user by email what happened.
 
-The whole point of a run is that nobody is at the terminal. Three messages
-a night at most: a seat won, a run that could not sign itself back in, and the
-summary. Nothing from a Payload, a cookie or a token ever goes in one --
-course names, times and counts only, the same things the Round record keeps.
+Nothing from a Payload, a cookie or a token ever goes in a message: course
+names, times and counts only.
 """
 
 from __future__ import annotations
@@ -30,10 +28,8 @@ SUBJECT_PREFIX = "rucourse: "
 class EmailRoute:
     """An SMTP account to send from, and an address to send to.
 
-    Port 465 is implicit TLS, 587 is STARTTLS; the two are what mail
-    providers offer, and which one is a fact about the provider, not a
-    choice. For QQ Mail and 163 the password is the SMTP authorisation code,
-    not the account password.
+    Port 465 is implicit TLS, anything else STARTTLS. For QQ Mail and 163 the
+    password is the SMTP authorisation code, not the account password.
     """
 
     host: str
@@ -115,9 +111,7 @@ class Notifier:
         thread.start()
 
     def wait(self, timeout: float | None = None) -> None:
-        """Let what is in flight land -- at the end of a run, when there is
-        nothing left to stall and the summary is the message that matters.
-        One deadline for them all, since they run at once."""
+        """Let what is in flight land, under one shared deadline."""
         deadline = time.monotonic() + (timeout if timeout is not None else self.timeout)
         for thread in self._threads:
             thread.join(max(0.0, deadline - time.monotonic()))
@@ -133,8 +127,7 @@ class Notifier:
 
 
 def email_route(settings: CourseSettings) -> EmailRoute | None:
-    """The route the settings describe, complete or not; None when no
-    address is given, which is the setting that means "email me"."""
+    """The route the settings describe, complete or not; None without an address."""
     if not settings.notify_email:
         return None
     return EmailRoute(

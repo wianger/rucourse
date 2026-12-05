@@ -1,9 +1,4 @@
-"""What the commands do, apart from parsing their arguments.
-
-`cli.py` turns flags into calls; this turns calls into a night or a one-line
-failure. Kept apart so the orchestration can be read -- and
-called from a test -- without typer in the way.
-"""
+"""What the commands do, apart from parsing their arguments (that is `cli.py`)."""
 
 from __future__ import annotations
 
@@ -31,11 +26,7 @@ EXPECTED_FAILURES = (ValueError, RuntimeError, TimeoutError, OSError)
 
 
 def run_async[T](coro: Coroutine[Any, Any, T]) -> T:
-    """Run *coro*, turning expected failures into a one-line message.
-
-    A missing course list or an expired session is user error, not a bug, and
-    should not greet the user with a traceback.
-    """
+    """Run *coro*, turning expected failures into a one-line message."""
     try:
         return asyncio.run(coro)
     except typer.Exit:
@@ -46,8 +37,7 @@ def run_async[T](coro: Coroutine[Any, Any, T]) -> T:
         console.print("\n已取消。")
         raise typer.Exit(1) from None
     except KeyboardInterrupt:
-        # The runner has already logged how far it got; do not bury that under
-        # a traceback the user did not ask for.
+        # The runner has already logged how far it got.
         console.print("\n已中断。")
         raise typer.Exit(130) from None
     except EXPECTED_FAILURES as exc:
@@ -65,8 +55,7 @@ def parse_until(value: str | None, clock: Clock | None = None) -> datetime | Non
 
 
 def parse_from(value: str | None, clock: Clock | None = None) -> datetime | None:
-    """Read --from the same way: a Start time is on the same clock as a Stop
-    time, because both are about the user's evening."""
+    """Read --from the same way, on the same Local clock as a Stop time."""
     return parse_clock_time(value, "--from", clock)
 
 
@@ -84,9 +73,7 @@ def parse_clock_time(
             continue
         if pattern != "%H:%M":
             if parsed <= now:
-                # Refused here rather than obeyed: a run that stops the
-                # moment it starts is the sign of a mistyped date, and the
-                # night it was meant to cover is still ahead.
+                # A full date in the past is most likely a typo.
                 msg = f"{flag} {value!r} 已经过了（现在是 {now:%Y-%m-%d %H:%M}）"
                 raise typer.BadParameter(msg)
             return parsed
@@ -126,8 +113,7 @@ async def run_night(
     stop_time: datetime | None = None,
     start_time: datetime | None = None,
 ) -> None:
-    # Before the confirmation, not after: there is no point asking someone to
-    # accept a risk on a run that cannot win anything.
+    # Before the confirmation: no point accepting a risk on a run that cannot win.
     report = await PreFlight(paths=paths, settings=settings).online()
     if not report.sound:
         print_report(console, report)

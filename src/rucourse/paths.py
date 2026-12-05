@@ -64,11 +64,8 @@ class CoursePaths:
 def write_atomically(path: Path, content: str | bytes) -> None:
     """Replace *path* with *content* in one step, or leave it as it was.
 
-    The course list is rewritten the moment a seat is won, at whatever hour
-    that is, and a crash between truncating the file and finishing the write
-    would leave an empty list -- and a next run that refuses to start. So the
-    content goes to a sibling file first and is renamed over the original,
-    which the filesystem does whole or not at all.
+    A crash mid-write must not leave an empty course list, so write a sibling
+    file and rename it over the original.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     data = content.encode("utf-8") if isinstance(content, str) else content

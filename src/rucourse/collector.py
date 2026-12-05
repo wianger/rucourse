@@ -28,20 +28,12 @@ def _name(payload: Mapping[str, Any]) -> str:
 COURSE_CENTER_URL = "https://jw.ruc.edu.cn/Njw2017/index.html"
 SAVE_ENDPOINT = "saveStuXkByRmdx"
 
-# The academic system is a Vue single-page application, and the page where
-# courses are selected is one of its routes. So it can simply be opened.
-#
-# The original tool clicks through the menu to reach it -- first section, first
-# item, then a button -- which is the right path only on the menu it was
-# written against. There is no need: the route is in the application's own
-# config, as `student-choice-center`, resource code XSMH0303, the same code the
-# selection request carries.
+# The selection centre is a route of the academic system's Vue app (resource
+# code XSMH0303), so it can be opened directly instead of clicked through.
 SELECTION_ROUTE = "#/student/student-choice-center/"
 SELECTION_PAGE_URL = COURSE_CENTER_URL + SELECTION_ROUTE
-# Better still is the course list itself: its own page, one level further in,
-# addressed by the semester and the two ids of the selection period. Those
-# ids change every period and are not known in advance -- but every captured
-# payload carries all three, so a second collect can go straight there.
+# The course list itself is addressed by the semester and two period ids, which
+# change every period; a previous capture carries all three.
 SELECT_COURSE_PAGE_URL = (
     "https://jw.ruc.edu.cn/Njw2017/student/student-choice-center/"
     "student-select-course.html"
@@ -67,13 +59,10 @@ async def open_the_selection_page(
     *,
     previous: Mapping[str, Any] | None = None,
 ) -> None:
-    """Open the page where courses are selected -- the course list itself when
-    a previous capture says where that is, the selection centre otherwise.
+    """Open the course list if a previous capture locates it, else the centre.
 
-    The address surviving in the address bar is what says it was accepted: a
-    single-page application sends an unknown route back to its default, taking
-    the address with it. If that happens, the browser is left on the index
-    rather than somewhere the user did not ask to be.
+    A route was accepted if it survives in the address bar: the app sends an
+    unknown route back to its default. Failing both, fall back to the index.
     """
     attempts = [
         (url, SELECT_COURSE_PAGE_URL)
@@ -101,11 +90,7 @@ def parse_selection_request(
     post_data: str | None,
     headers: Mapping[str, str],
 ) -> tuple[dict[str, Any], dict[str, str]] | None:
-    """Extract (payload, headers) from a request, or None if it is not one.
-
-    Split out from the Playwright callback so the matching and parsing rules
-    can be tested without driving a browser.
-    """
+    """Extract (payload, headers) from a request, or None if it is not one."""
     if SAVE_ENDPOINT not in url or not post_data:
         return None
     try:
@@ -139,10 +124,7 @@ class ConsoleCaptureVoice(ConsoleVoice):
 class CourseCollector:
     """Accumulates the selection requests seen while the user clicks.
 
-    *known* is the list already on file: a click on one of those is reported
-    as already captured and not collected again, so adding a fourth course
-    does not mean re-clicking the first three -- and a re-click by mistake is
-    only a real request, not a doubled request budget.
+    *known* is the list already on file; clicks on those are not collected again.
     """
 
     voice: CaptureVoice = field(default_factory=ConsoleCaptureVoice)
@@ -162,13 +144,10 @@ class CourseCollector:
         payload, allowed_headers = parsed
         self.headers = allowed_headers
         if payload in self.payloads or payload in self.known:
-            # Clicking a course twice would otherwise store it twice, and the
-            # runner would spend double the request budget on that one course.
+            # A duplicate would double the request budget spent on one course.
             self.voice.captured(_name(payload), again=True)
             return True
         self.payloads.append(payload)
-        # Immediate feedback: without it you only learn a click was missed
-        # after finishing, and have to redo the whole session.
         self.voice.captured(_name(payload), again=False)
         return True
 
@@ -193,17 +172,10 @@ POLL_SECONDS = 0.5
 
 
 async def wait_until_finished_clicking(page: Page) -> None:
-    """Closing the browser window is the one way of saying "done".
+    """Wait, without timeout, until the tab or browser window is closed.
 
-    The clicking happens in the browser, so its natural end is closing it;
-    an Enter to press back in the terminal was a second step for the same
-    fact -- and one that reached EOF at once when there was no terminal.
-    The tab or the whole window, whichever goes first. No timeout: however
-    long the clicking takes is how long this waits.
-
-    Asked, not awaited as an event: a window closed before the event was
-    listened for -- while the selection page was still loading, say -- has
-    already fired it, and the listener would wait for ever.
+    Polled, not awaited as an event: a window closed before the listener was
+    attached would already have fired it, and the wait would never end.
     """
     while not page.is_closed() and _connected(page):  # noqa: ASYNC110 -- see above
         await asyncio.sleep(POLL_SECONDS)
@@ -223,9 +195,8 @@ async def collect_courses_async(
 ) -> list[dict[str, Any]]:
     """Capture courses and return the list as saved.
 
-    New captures join the saved list, after it, unless *replace* -- or unless
-    they are for another semester, in which case the saved list is for a
-    term that is over and is replaced without being asked.
+    New captures are appended to the saved list, unless *replace* or they are
+    for another semester, in which case they replace it.
     """
     paths = paths or CoursePaths.create()
     paths.ensure()
@@ -233,8 +204,6 @@ async def collect_courses_async(
     login = LoginSession(paths=paths.login_paths, voice=voice)
     await login.ensure_session("jw")
     state_path = paths.login_paths.storage_state_path("jw")
-    # A previous capture knows which selection period this is; a first one
-    # can only get as far as the selection centre.
     previous = load_courses(paths)
     collector = CourseCollector(
         voice=voice, known=[] if replace else [c.payload for c in previous]
@@ -259,8 +228,7 @@ async def collect_courses_async(
             "每抓到一门课都会在下面列出。只保存选课请求和需要的请求头，不保存账号密码。"
         )
         await wait_until_finished_clicking(page)
-        # The window may already be gone -- that is one of the ways of saying
-        # "done" -- so neither the trace nor the close may assume it is there.
+        # The window may already be gone.
         with suppress(PlaywrightError):
             if trace:
                 await context.tracing.stop(path=str(trace_path))
@@ -298,8 +266,7 @@ def merged_list(
         voice.say(f"没有新课：点的课都已在原有的 {len(previous)} 门里，列表未改动。")
         return previous
     if _semesters(captured) != _semesters(previous):
-        # The saved list is for a term that is over; carrying it into this
-        # one would only trip the pre-flight's mixed-semester check.
+        # The saved list is for a past term; mixing would fail pre-flight.
         voice.say(
             f"抓取了新学期的 {len(captured)} 门课：{names}。"
             f"上次的 {len(previous)} 门已被替换。"

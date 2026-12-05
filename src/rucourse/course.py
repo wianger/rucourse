@@ -17,10 +17,8 @@ SEMESTER_FIELD = "jczy013id"
 class Course:
     """One thing a seat is wanted in.
 
-    The payload is the captured selection request, kept verbatim: it is
-    replayed byte for byte, and this type reads exactly two fields out of it.
-    Everything above the repository handles Courses, never raw dictionaries --
-    which is what lets two courses that happen to share a name stay apart.
+    The payload is the captured selection request, replayed verbatim; this type
+    reads only two fields out of it.
     """
 
     name: str
@@ -41,12 +39,7 @@ class Course:
 
     @property
     def semester_label(self) -> str:
-        """The semester as a person reads it, tolerating a stale course file.
-
-        Not on the CLI side despite being a label: the run logs the semester
-        it is about to spend the night on, and a hand-written courses.json
-        must not crash that line with an IndexError.
-        """
+        """The semester as a person reads it, tolerating a malformed course file."""
         try:
             return code2semester(self.semester_code)
         except (IndexError, KeyError):
@@ -69,7 +62,7 @@ class Course:
 
 
 def renumber(courses: Sequence[Course]) -> list[Course]:
-    """Re-rank a reordered list, so no Course carries a stale position."""
+    """Re-rank a list, so no Course carries a stale position."""
     return [course.at(position) for position, course in enumerate(courses)]
 
 
