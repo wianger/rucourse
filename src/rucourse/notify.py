@@ -13,8 +13,11 @@ import ssl
 import threading
 import time
 from dataclasses import dataclass
+from datetime import datetime
 from email.message import EmailMessage
 from typing import TYPE_CHECKING
+
+from .mail import Mail
 
 if TYPE_CHECKING:
     from .settings import CourseSettings
@@ -55,12 +58,14 @@ class EmailRoute:
             if not value
         ]
 
-    def deliver(self, text: str) -> None:
+    def deliver(self, mail: Mail) -> None:
         message = EmailMessage()
         message["From"] = self.user
         message["To"] = self.to
-        message["Subject"] = SUBJECT_PREFIX + text.splitlines()[0]
-        message.set_content(text)
+        message["Subject"] = SUBJECT_PREFIX + mail.title
+        # Plain text first: a client that cannot show the HTML shows this.
+        message.set_content(mail.text())
+        message.add_alternative(mail.html(datetime.now().astimezone()), subtype="html")
         # Without a context of its own, smtplib checks no certificate at all.
         tls = ssl.create_default_context()
         if self.port == 465:
@@ -103,10 +108,10 @@ class Notifier:
     def enabled(self) -> bool:
         return self.email is not None
 
-    def send(self, text: str) -> None:
+    def send(self, mail: Mail) -> None:
         if self.email is None:
             return
-        thread = threading.Thread(target=self._deliver, args=(text,), daemon=True)
+        thread = threading.Thread(target=self._deliver, args=(mail,), daemon=True)
         self._threads.append(thread)
         thread.start()
 
@@ -117,10 +122,10 @@ class Notifier:
             thread.join(max(0.0, deadline - time.monotonic()))
         self._threads = [t for t in self._threads if t.is_alive()]
 
-    def _deliver(self, text: str) -> None:
+    def _deliver(self, mail: Mail) -> None:
         assert self.email is not None
         try:
-            self.email.deliver(text)
+            self.email.deliver(mail)
         except (OSError, smtplib.SMTPException) as exc:
             # The message is a courtesy, not the run: one line, never a stop.
             LOGGER.warning("发往 %s 的邮件失败：%s", self.email.to, why_it_failed(exc))

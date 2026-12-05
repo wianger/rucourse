@@ -8,6 +8,7 @@ from rich.text import Text
 from . import theme
 from .frame import closing_panel, format_duration
 from .ledger import Ledger
+from .mail import Mail, Section, Tone
 from .notify import Notifier
 from .outcome import Outcome, Reply
 from .ui import RunDashboard
@@ -65,19 +66,25 @@ class RunReporter:
             self.dashboard.say(
                 Text(f"{theme.OK} 选上了 {reply.course_name}", theme.STYLE_OK)
             )
-            self.notifier.send(f"选上了 {reply.course_name}")
+            self.notifier.send(
+                Mail(
+                    f"选上了 {reply.course_name}",
+                    Tone.GOOD,
+                    body=("已经在你的课表里，不会再为它发请求。",),
+                )
+            )
 
     def alarm(self, message: str) -> None:
         """Something has gone wrong that needs a person, and nobody is watching."""
         LOGGER.error(message)
-        self.notifier.send(message)
+        self.notifier.send(Mail("运行已停止", Tone.BAD, body=(message,)))
 
     def summary(self, outcome: RunOutcome) -> None:
         text = summary_text(outcome)
         LOGGER.info(text)
         for name, requests, breakdown in outcome.per_course:
             LOGGER.info("%s：%s 个请求，%s", name, requests, breakdown)
-        self.notifier.send(text)
+        self.notifier.send(summary_mail(outcome))
         # Nothing is left to stall, so wait for the summary to go out.
         self.notifier.wait()
         self.dashboard.console.print(closing_panel(outcome))
@@ -100,3 +107,34 @@ def summary_text(outcome: RunOutcome) -> str:
 
 def _dropped(dropped: list[tuple[str, str]]) -> str:
     return "、".join(f"{name}（{why}）" for name, why in dropped)
+
+
+def summary_mail(outcome: RunOutcome) -> Mail:
+    """The night in one email: what was won, what was not, and what each got."""
+    sections = []
+    if outcome.selected:
+        sections.append(Section("选上了", tuple(outcome.selected), Tone.GOOD))
+    if outcome.pending:
+        sections.append(Section("还没选上", tuple(outcome.pending), Tone.WARN))
+    if outcome.dropped:
+        sections.append(
+            Section(
+                "停止尝试",
+                tuple(f"{name}（{why}）" for name, why in outcome.dropped),
+                Tone.INFO,
+            )
+        )
+    return Mail(
+        f"已停止：{outcome.reason}",
+        Tone.GOOD if outcome.selected else Tone.INFO,
+        facts=(
+            ("选上", f"{len(outcome.selected)} 门"),
+            ("用时", format_duration(outcome.elapsed)),
+            ("请求", f"{outcome.requests} 个"),
+        ),
+        sections=tuple(sections),
+        table=tuple(
+            (name, str(requests), breakdown)
+            for name, requests, breakdown in outcome.per_course
+        ),
+    )

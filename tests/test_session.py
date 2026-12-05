@@ -9,6 +9,7 @@ from rich.console import Console
 
 from rucourse import session as session_module
 from rucourse.client import CourseClient
+from rucourse.mail import Mail
 from rucourse.session import SessionKeeper, SessionLostError
 from rucourse.ui import RunDashboard
 
@@ -96,7 +97,7 @@ async def test_a_failed_relogin_is_tried_again_later_not_the_end(
     from rucourse.session import RETRY_GAP
 
     monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
-    told: list[str] = []
+    told: list[Mail] = []
     tries: list[object] = []
 
     class FlakySession(StubLoginSession):
@@ -127,8 +128,9 @@ async def test_a_failed_relogin_is_tried_again_later_not_the_end(
     assert client.cookies == {"SESSION": "fresh", "token": "fresh"}
     # One email for the outage and one for the recovery, not one per try.
     assert len(told) == 2
-    assert "下次空闲时会再试" in told[0]
-    assert "重新登录成功" in told[1]
+    assert told[0].title == "重新登录没有成功"
+    assert "下次空闲时会再试" in told[0].body[0]
+    assert told[1].title == "重新登录成功"
 
 
 @pytest.mark.parametrize("refusal", ["wrong", "locked"])

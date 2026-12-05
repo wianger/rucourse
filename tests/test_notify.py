@@ -7,6 +7,7 @@ from typing import Any, ClassVar
 
 import pytest
 
+from rucourse.mail import Mail, Section, Tone
 from rucourse.notify import Notifier
 from rucourse.settings import CourseSettings
 
@@ -50,7 +51,8 @@ class _FakeSMTP:
                 "from": message["From"],
                 "to": message["To"],
                 "subject": message["Subject"],
-                "body": message.get_content(),
+                "body": message.get_body(("plain",)).get_content(),
+                "html": message.get_body(("html",)).get_content(),
             }
         )
 
@@ -78,20 +80,21 @@ def test_email_goes_from_the_account_to_the_address_with_the_first_line_as_subje
         to="me@qq.com",
     )
     notifier = Notifier(route)
-    notifier.send("Stopped: every course resolved\nWon 算法")
+    notifier.send(Mail("已停止：每门课都有了结果", Tone.GOOD, body=("选上了 算法",)))
     notifier.wait()
 
     assert smtp.logins == [("me@qq.com", "authcode")]
     assert smtp.started_tls == 0  # 465 is implicit TLS
-    assert smtp.sent == [
-        {
-            "host": "smtp.qq.com:465",
-            "from": "me@qq.com",
-            "to": "me@qq.com",
-            "subject": "rucourse: Stopped: every course resolved",
-            "body": "Stopped: every course resolved\nWon 算法\n",
-        }
-    ]
+    [sent] = smtp.sent
+    html = sent.pop("html")
+    assert sent == {
+        "host": "smtp.qq.com:465",
+        "from": "me@qq.com",
+        "to": "me@qq.com",
+        "subject": "rucourse: 已停止：每门课都有了结果",
+        "body": "已停止：每门课都有了结果\n\n选上了 算法\n",
+    }
+    assert "已停止：每门课都有了结果" in html
 
 
 def test_port_587_starts_tls(smtp: type[_FakeSMTP]) -> None:
@@ -101,7 +104,7 @@ def test_port_587_starts_tls(smtp: type[_FakeSMTP]) -> None:
         host="smtp.163.com", port=587, user="u@163.com", password="p", to="u@163.com"
     )
     notifier = Notifier(route)
-    notifier.send("选上了 算法")
+    notifier.send(Mail("选上了 算法", Tone.GOOD))
     notifier.wait()
     assert smtp.started_tls == 1
 
@@ -132,6 +135,39 @@ def test_no_address_is_off_and_a_failure_is_one_warning(
     monkeypatch.setattr(smtplib, "SMTP_SSL", refuse)
     notifier = Notifier(EmailRoute("smtp.qq.com", 465, "me@qq.com", "x", "me@qq.com"))
     with caplog.at_level("WARNING", logger="rucourse"):
-        notifier.send("anything")
+        notifier.send(Mail("anything"))
         notifier.wait(5.0)
     assert "发往 me@qq.com 的邮件失败" in caplog.text
+
+
+def test_html_escapes_what_it_shows_and_keeps_every_part() -> None:
+    """Course names come from the academic system; none is markup."""
+    from datetime import datetime
+
+    mail = Mail(
+        "已停止：到了停止时间",
+        Tone.GOOD,
+        facts=(("选上", "1 门"),),
+        sections=(Section("选上了", ("<b>算法</b>",), Tone.GOOD),),
+        table=(("编译 & 原理", "12", "无余量 12"),),
+    )
+    html = mail.html(datetime(2026, 12, 5, 8, 0))
+    assert "&lt;b&gt;算法&lt;/b&gt;" in html
+    assert "<b>算法</b>" not in html
+    assert "编译 &amp; 原理" in html
+    assert "1 门" in html
+    assert "rucourse · 2026-12-05 08:00" in html
+    assert "prefers-color-scheme: dark" in html
+
+
+def test_the_plain_text_part_says_everything_the_html_does() -> None:
+    mail = Mail(
+        "已停止：到了停止时间",
+        facts=(("请求", "120 个"),),
+        sections=(Section("还没选上", ("编译原理",)),),
+        table=(("算法", "3", "选上 1，无余量 2"),),
+    )
+    assert mail.text() == (
+        "已停止：到了停止时间\n\n请求：120 个\n\n还没选上：\n  编译原理\n\n"
+        "每门课：\n  算法：3 个请求，选上 1，无余量 2\n"
+    )

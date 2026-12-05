@@ -16,6 +16,7 @@ from fake_clock import FakeClock
 
 from rucourse.course import Course
 from rucourse.courses import load_courses, save_courses
+from rucourse.mail import Mail
 from rucourse.outcome import read_reply
 from rucourse.paths import CoursePaths
 from rucourse.runner import CourseRunner
@@ -60,8 +61,8 @@ def test_handle_result_announces_a_course_once(tmp_path: Path) -> None:
     course = courses[0]
     played: list[str] = []
 
-    def play(text: str) -> None:
-        played.append(text)
+    def play(mail: Mail) -> None:
+        played.append(mail.title)
 
     runner.reporter.notifier.send = play
     reply = read_reply(course.name, {"errorCode": "success"})
@@ -88,8 +89,8 @@ def test_a_win_is_announced_even_when_an_already_taken_reply_overtakes_it(
     course = courses[0]
     played: list[str] = []
 
-    def play(text: str) -> None:
-        played.append(text)
+    def play(mail: Mail) -> None:
+        played.append(mail.title)
 
     runner.reporter.notifier.send = play
 
@@ -241,7 +242,9 @@ async def test_a_win_is_announced_even_if_the_list_cannot_be_saved(
     courses = _courses(1)
     pending = list(courses)
     sent: list[str] = []
-    monkeypatch.setattr(runner.reporter.notifier, "send", sent.append)
+    monkeypatch.setattr(
+        runner.reporter.notifier, "send", lambda mail: sent.append(mail.title)
+    )
 
     def full_disk(*_args: object) -> None:
         raise OSError("No space left on device")

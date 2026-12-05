@@ -14,6 +14,7 @@ from ruclogin import (
 )
 
 from .client import CourseClient
+from .mail import Mail, Tone
 from .ui import RunDashboard
 
 LOGGER = logging.getLogger("rucourse")
@@ -47,7 +48,7 @@ class SessionKeeper:
         *,
         login_session: LoginSession,
         dashboard: RunDashboard,
-        notify: Callable[[str], None] | None = None,
+        notify: Callable[[Mail], None] | None = None,
     ) -> None:
         self.login_session = login_session
         self.dashboard = dashboard
@@ -149,7 +150,7 @@ class SessionKeeper:
             LOGGER.warning(msg)
             # Once per outage: a night of retries is not a night of email.
             if first and self.notify is not None:
-                self.notify(msg)
+                self.notify(Mail("重新登录没有成功", Tone.WARN, body=(msg,)))
             return
         finally:
             self.renewing = False
@@ -157,7 +158,7 @@ class SessionKeeper:
             self.failed_at = None
             LOGGER.info("重新登录成功，继续运行。")
             if self.notify is not None:
-                self.notify("重新登录成功，继续运行。")
+                self.notify(Mail("重新登录成功", Tone.GOOD, body=("继续运行。",)))
         self.checked_at = self.clock.now()
         # The client must be handed the fresh cookies, or re-authenticating is
         # a no-op.

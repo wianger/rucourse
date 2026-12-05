@@ -20,6 +20,7 @@ from .commands import (
 )
 from .courses import load_courses, remove_course
 from .logging_utils import configure_logging
+from .mail import Mail
 from .notify import email_route, why_it_failed
 from .paths import CoursePaths
 from .preflight import PreFlight
@@ -217,7 +218,13 @@ def notify(
         console.print(f"还缺 {'、'.join(route.missing)}：rucourse config set 键 值")
         raise typer.Exit(1)
     try:
-        route.deliver("rucourse 测试邮件\n收到这封信，说明选课结果能发到这个邮箱。")
+        route.deliver(
+            Mail(
+                "测试邮件",
+                body=("收到这封信，说明选课结果能发到这个邮箱。",),
+                facts=(("收件", route.to), ("发件服务器", route.host)),
+            )
+        )
     except (OSError, smtplib.SMTPException) as exc:
         console.print(f"[red]发往 {route.to} 失败：{why_it_failed(exc)}[/red]")
         raise typer.Exit(1) from None

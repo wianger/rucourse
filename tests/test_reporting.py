@@ -8,6 +8,7 @@ from rich.console import Console
 
 from rucourse.course import Course
 from rucourse.ledger import Ledger
+from rucourse.mail import Mail, Tone
 from rucourse.outcome import read_reply
 from rucourse.reporting import RunReporter, summary_text
 from rucourse.runner import RunOutcome
@@ -52,10 +53,10 @@ def test_an_unknown_error_code_is_warned_about_once(
 
 class _Recording:
     def __init__(self) -> None:
-        self.sent: list[str] = []
+        self.sent: list[Mail] = []
 
-    def send(self, text: str) -> None:
-        self.sent.append(text)
+    def send(self, mail: Mail) -> None:
+        self.sent.append(mail)
 
     def wait(self, timeout: float | None = None) -> None:
         del timeout
@@ -87,11 +88,16 @@ def test_the_reporter_sends_the_three_messages_a_night_is_about() -> None:
             reason="到了停止时间",
         )
     )
-    assert notifier.sent == [
-        "选上了 算法",
-        "The session expired and could not be renewed.",
-        "已停止：到了停止时间 · 1 小时 02 分 内发出 120 个请求\n选上了 算法\n"
-        "还没选上 编译原理",
+    won, alarm, summary = notifier.sent
+    assert (won.title, won.tone) == ("选上了 算法", Tone.GOOD)
+    assert alarm.tone is Tone.BAD
+    assert alarm.body == ("The session expired and could not be renewed.",)
+    assert summary.title == "已停止：到了停止时间"
+    assert ("用时", "1 小时 02 分") in summary.facts
+    assert ("请求", "120 个") in summary.facts
+    assert [(s.label, s.items) for s in summary.sections] == [
+        ("选上了", ("算法",)),
+        ("还没选上", ("编译原理",)),
     ]
 
 
