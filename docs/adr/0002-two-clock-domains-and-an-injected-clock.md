@@ -18,7 +18,7 @@ would keep passing. So the clock is a collaborator, and the fake is an ordinary
 implementation of it.
 
 The cost is real and worth naming: `RoundWindow`, `CourseRunner`, `RateLimiter`,
-`Tally`, `RunDashboard` and `CourseClient` all now take a clock they did not
+`RunDashboard` and `CourseClient` all now take a clock they did not
 need before, and a module that reaches for `asyncio.sleep` directly will be
 silently jumped over rather than waited for under simulation. That is the trade.
 
@@ -50,6 +50,5 @@ wall clock. It is the one place local and server time are allowed to meet, and
 it belongs to the class whose whole job is that comparison.
 
 `FakeClock` advances only when every task in the run is parked on it. That
-holds only while all waiting goes through the clock — including the log loop,
-which is why it waits on the clock rather than on `asyncio.wait_for`, whose
+holds only while all waiting goes through the clock: an `asyncio.wait_for`
 timeout is real time even when nothing else in the run is.

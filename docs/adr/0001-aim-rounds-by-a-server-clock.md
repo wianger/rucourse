@@ -1,8 +1,8 @@
 # Aim rounds by a server clock read from response Date headers
 
 Seats are released on the academic system's clock, not on this machine's, and a
-round is aimed at a particular second — the window opens fifteen seconds before
-the mark and stays open for thirty-one. A local clock a second or two off aims
+round is aimed at a particular second — the window opens three seconds before
+the mark and stays open for ten. A local clock a second or two off aims
 the whole window at the wrong moment, so `ServerClock` estimates the offset from
 the `Date` header that every response already carries, and `RoundWindow` reads
 the time through it.
@@ -37,18 +37,9 @@ them without reading this:
   round's aim silently — nothing fails, the requests simply arrive at the wrong
   second and win nothing.
 
-With no samples the offset is zero, so a run must get one before its first
-round. It was once assumed that the session checks provided this — they do not:
-`check_cookies_detailed` lives in `ruclogin` and never reaches this clock, so
-nothing fed it until the first pool warm-up, at the *end* of the first wait.
-The simulation caught it: with a server a few seconds ahead, the first round's
-reserved tail and its warm-up both landed after the window had already opened.
-A run therefore warms the pool once at startup, before anything is timed.
-
-Which exposed the second half of it. The requests that *open* the pool pay for
-DNS, TCP and TLS before they are sent, so the midpoint of their round trip sits
-half a handshake — over a second, on a cold pool — after the moment the server
-saw them. Feeding those to the clock biases the offset and aims every round of
-the run early. So `warm_up` opens its connections untimed and then makes one
-further request on an already-open connection, purely to read a `Date` worth
-believing.
+With no samples the offset is zero, so a run reads the clock once at startup,
+before anything is timed (`CourseClient.read_clock`). It makes two requests: the
+first opens the connection and is not used, because its round trip includes DNS,
+TCP and TLS, and its midpoint would sit half a handshake after the moment the
+server saw it — enough to aim every round early. The second, on the open
+connection, gives a `Date` worth believing.
