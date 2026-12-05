@@ -18,14 +18,16 @@ class StubLoginSession:
         self.cookies = cookies
         self.forced_relogin = False
         self.waited_for_a_human: bool | None = None
+        self.rejected: Any = None
 
     async def saved_session(self, _domain: str = "v") -> Any:
         return dict(self.cookies) or None
 
     async def interactive_login(
-        self, *, wait_for_human: bool = True, **_kwargs: Any
+        self, *, wait_for_human: bool = True, rejected: Any = None, **_kwargs: Any
     ) -> Any:
         self.forced_relogin = True
+        self.rejected = rejected
         self.waited_for_a_human = wait_for_human
         return dict(self.cookies)
 
@@ -121,6 +123,18 @@ async def test_missing_credentials_point_at_this_tools_login(
             cast(CourseClient, StubClient())
         )
     assert "ruclogin credentials" not in str(caught.value)
+
+
+async def test_a_sign_in_is_told_which_session_was_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """So a session another tool saved meanwhile is taken, not signed over."""
+    login = StubLoginSession({"SESSION": "checked", "token": "checked"})
+    monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
+
+    await _keeper(login).check(cast(CourseClient, StubClient()))
+
+    assert login.rejected == {"SESSION": "checked", "token": "checked"}
 
 
 async def test_renewing_needs_no_check_first(

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from datetime import datetime
 
 from ruclogin import (
@@ -82,15 +83,19 @@ class SessionKeeper:
             # certain, so keep the cookies and carry on.
             LOGGER.warning("登录检查没有完成，继续使用当前登录。")
         elif check.state is SessionState.EXPIRED:
-            await self.renew(client)
+            await self.renew(client, rejected=cookies)
             return
         else:
             self.checked_at = self.clock.now()
         client.update_cookies(cookies)
 
-    async def renew(self, client: CourseClient) -> None:
+    async def renew(
+        self, client: CourseClient, *, rejected: Mapping[str, str] | None = None
+    ) -> None:
         """Sign in again, now, without a person.
 
+        *rejected* is the session found refused, the client's own by default.
+        A different one saved meanwhile is another tool's sign-in and is used.
         A sign-in that does not finish ends the run rather than silently retrying.
         """
         LOGGER.warning("登录已失效，重新登录。")
@@ -100,7 +105,9 @@ class SessionKeeper:
             # and the instructions are what the user needs to read right then.
             with self.dashboard.paused():
                 cookies = await self.login_session.interactive_login(
-                    domain=DOMAIN, wait_for_human=False
+                    domain=DOMAIN,
+                    wait_for_human=False,
+                    rejected=client.cookies if rejected is None else rejected,
                 )
         except MissingCredentialsError as exc:
             # ruclogin's own advice would save them where this tool may not
