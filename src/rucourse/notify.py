@@ -1,7 +1,7 @@
-"""Tell a phone what the chime tells the room.
+"""Tell a phone what happened.
 
-The whole point of a run is that nobody is at the terminal, and the chime
-only reaches the room the laptop is in. Two routes, three messages a night
+The whole point of a run is that nobody is at the terminal. Two routes,
+three messages a night
 at most: a seat won, a run that could not sign itself back in, and the
 summary. Nothing from a Payload, a cookie or a token ever goes in one --
 course names, times and counts only, the same things the Round record keeps.

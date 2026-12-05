@@ -67,9 +67,6 @@ exclude = [
     "**/*.py[cod]",
 ]
 
-[tool.hatch.build.targets.wheel.force-include]
-"src/rucourse/ring.wav" = "rucourse/ring.wav"
-
 [dependency-groups]
 dev = [
     "deptry>=0.24,<1",

@@ -56,7 +56,7 @@ def _preflight(
 ) -> PreFlight:
     return PreFlight(
         paths=paths,
-        settings=CourseSettings(silent=True, **overrides),
+        settings=CourseSettings(**overrides),
         login_session=cast(
             Any, StubLoginSession(cookies if cookies is not None else {})
         ),
@@ -137,7 +137,7 @@ def test_doctor_names_where_notifications_go_but_never_the_key(
 
     quiet = _finding(_preflight(paths).offline(), "通知")
     assert quiet.ok is True
-    assert "只有提示音" in quiet.detail
+    assert "只在终端里显示" in quiet.detail
 
     loud = _finding(
         _preflight(paths, notify_url="https://api.day.app/SECRET/{text}").offline(),

@@ -10,7 +10,6 @@ from .frame import closing_panel, format_duration
 from .ledger import Ledger
 from .notify import Notifier
 from .outcome import REJECT_ERROR_CODES, Outcome, Reply
-from .player import Player
 from .ui import RunDashboard
 
 if TYPE_CHECKING:
@@ -20,20 +19,18 @@ LOGGER = logging.getLogger("rucourse")
 
 
 class RunReporter:
-    """Everything the run says about itself: to the log, the screen, the room
-    and the phone."""
+    """Everything the run says about itself: to the log, the screen and the
+    phone."""
 
     def __init__(
         self,
         *,
         ledger: Ledger,
         dashboard: RunDashboard,
-        player: Player,
         notifier: Notifier | None = None,
     ) -> None:
         self.ledger = ledger
         self.dashboard = dashboard
-        self.player = player
         self.notifier = notifier or Notifier()
         self._known_codes = set(REJECT_ERROR_CODES)
 
@@ -69,17 +66,14 @@ class RunReporter:
             self.dashboard.say(
                 Text(f"{theme.OK} 选上了 {reply.course_name}", theme.STYLE_OK)
             )
-            self.player.play()
             self.notifier.send(f"选上了 {reply.course_name}")
 
     def alarm(self, message: str) -> None:
         """Something has gone wrong that needs a person, and nobody is watching."""
         LOGGER.error(message)
-        self.player.play()
         self.notifier.send(message)
 
     def summary(self, outcome: RunOutcome) -> None:
-        self.player.stop()
         text = summary_text(outcome)
         LOGGER.info(text)
         for name, requests, breakdown in outcome.per_course:

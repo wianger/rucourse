@@ -1,4 +1,4 @@
-"""Telling a phone what the chime tells the room."""
+"""Telling a phone what happened."""
 
 from __future__ import annotations
 
@@ -105,20 +105,11 @@ class _Recording:
         del timeout
 
 
-class _Silent:
-    def play(self) -> None:
-        pass
-
-    def stop(self) -> None:
-        pass
-
-
 def test_the_reporter_sends_the_three_messages_a_night_is_about() -> None:
     notifier = _Recording()
     reporter = RunReporter(
         ledger=Ledger(),
         dashboard=RunDashboard(Console(), enabled=False),
-        player=cast(Any, _Silent()),
         notifier=cast(Any, notifier),
     )
     reporter.announce(

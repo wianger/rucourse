@@ -21,10 +21,7 @@ class CourseSettings(BaseSettings):
 
     requests_per_second: float = Field(default=6.0, gt=0)
     round_interval_minutes: int = Field(default=5, ge=2, le=60)
-    # A run is meant to be left alone; the chime is the only thing that says a
-    # seat was won while you were doing something else. Set true to mute it.
-    silent: bool = False
-    # The chime only reaches the room. This URL reaches a phone: a seat won,
+    # A seat won,
     # a run that could not sign back in, and the summary are sent to it. With
     # `{text}` in it the message is put there and the URL fetched (Bark,
     # ServerChan); without, the message is the body of a POST (ntfy, a
@@ -109,10 +106,6 @@ def load_settings(
     return build(CourseSettings, data, overrides, paths.config_file)
 
 
-TRUE_WORDS = frozenset({"1", "true", "yes", "y", "on"})
-FALSE_WORDS = frozenset({"0", "false", "no", "n", "off"})
-
-
 def set_setting(paths: CoursePaths, key: str, value: str) -> object:
     """Change one setting from its text form, as typed, and save. Returns
     the value as stored."""
@@ -135,19 +128,7 @@ def set_setting(paths: CoursePaths, key: str, value: str) -> object:
 
 
 def _parse_like(current: object, key: str, value: str) -> object:
-    """Read *value* as the type the setting has now, or say why not.
-
-    A bool that read anything unfamiliar as false stored `silent = false`
-    for a typed "maybe" without a word, and the chime woke someone.
-    """
-    if isinstance(current, bool):
-        word = value.strip().lower()
-        if word in TRUE_WORDS:
-            return True
-        if word in FALSE_WORDS:
-            return False
-        msg = f"{key} 应为 true 或 false，收到的是 {value!r}"
-        raise ValueError(msg)
+    """Read *value* as the type the setting has now, or say why not."""
     try:
         if isinstance(current, int):
             return int(value)

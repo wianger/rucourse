@@ -52,10 +52,6 @@ class CoursePaths:
     def log_file(self) -> Path:
         return self.log_dir / "rucourse.log"
 
-    @property
-    def package_ring_file(self) -> Path:
-        return Path(__file__).with_name("ring.wav")
-
     def ensure(self) -> None:
         for path in [self.config_dir, self.data_dir, self.log_dir]:
             path.mkdir(parents=True, exist_ok=True)

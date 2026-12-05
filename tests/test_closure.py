@@ -134,7 +134,7 @@ async def test_a_round_of_not_found_puts_the_run_into_closure(
                 tmp_path,
                 [_course()],
                 client,
-                settings=CourseSettings(silent=True, requests_per_second=2),
+                settings=CourseSettings(requests_per_second=2),
                 clock=clock,
                 stop_time=clock.now() + timedelta(hours=7),
             )
@@ -189,7 +189,7 @@ async def test_a_session_lost_overnight_costs_one_sign_in_and_no_round(
             tmp_path,
             [_course()],
             Client(clock),
-            settings=CourseSettings(silent=True),
+            settings=CourseSettings(),
             clock=clock,
             session=session,
             stop_time=datetime(2026, 9, 12, 5, 22),

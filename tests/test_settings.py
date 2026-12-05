@@ -30,8 +30,6 @@ def test_set_setting_reads_each_value_as_its_type(tmp_path: Path) -> None:
     from rucourse.settings import set_setting
 
     paths = CoursePaths.create(tmp_path)
-    assert set_setting(paths, "silent", "off") is False
-    assert set_setting(paths, "silent", "Yes") is True
     assert set_setting(paths, "round_interval_minutes", "10") == 10
     assert set_setting(paths, "requests_per_second", "3") == 3.0
     assert set_setting(paths, "notify_url", "https://api.day.app/k/{text}") == (
@@ -46,9 +44,6 @@ def test_set_setting_reads_each_value_as_its_type(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("key", "value", "reason"),
     [
-        # A bool that read anything unfamiliar as false stored `silent =
-        # false` for a typed "maybe" without a word, and the chime woke someone.
-        ("silent", "maybe", "true 或 false"),
         ("round_interval_minutes", "abc", "整数"),
         ("requests_per_second", "fast", "数字"),
         ("round_interval_minutes", "7", "整除 60"),

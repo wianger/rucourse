@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from io import StringIO
-from typing import Any, cast
 
 import pytest
 from rich.console import Console
@@ -20,7 +19,6 @@ def _reporter() -> RunReporter:
     return RunReporter(
         ledger=Ledger(),
         dashboard=RunDashboard(Console(file=StringIO()), enabled=False),
-        player=cast(Any, None),
     )
 
 

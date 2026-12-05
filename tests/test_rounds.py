@@ -48,7 +48,7 @@ def clock() -> FakeClock:
     return FakeClock(BASE)
 
 
-SETTINGS = CourseSettings(silent=True, requests_per_second=2)
+SETTINGS = CourseSettings(requests_per_second=2)
 
 
 async def _run(

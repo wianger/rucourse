@@ -21,7 +21,7 @@ from rucourse.paths import CoursePaths
 from rucourse.runner import CourseRunner
 from rucourse.settings import CourseSettings
 
-SETTINGS = CourseSettings(silent=True)
+SETTINGS = CourseSettings()
 
 
 def _runner(tmp_path: Path) -> CourseRunner:
@@ -58,8 +58,8 @@ def test_handle_result_announces_a_course_once(tmp_path: Path) -> None:
     runner = _runner(tmp_path)
     courses = _courses(1)
     course = courses[0]
-    played: list[int] = []
-    runner.reporter.player.play = lambda: played.append(1)  # pyright: ignore[reportAttributeAccessIssue]
+    played: list[str] = []
+    runner.reporter.notifier.send = played.append  # pyright: ignore[reportAttributeAccessIssue]
     reply = read_reply(course.name, {"errorCode": "success"})
 
     # Concurrently, several requests for one course can all report success.
@@ -67,7 +67,7 @@ def test_handle_result_announces_a_course_once(tmp_path: Path) -> None:
     runner._handle_reply(reply, course, courses)  # pyright: ignore[reportPrivateUsage]
 
     assert courses == []
-    assert played == [1]
+    assert played == [f"选上了 {course.name}"]
 
 
 def test_a_win_is_announced_even_when_an_already_taken_reply_overtakes_it(
@@ -78,13 +78,13 @@ def test_a_win_is_announced_even_when_an_already_taken_reply_overtakes_it(
     That "already taken" can come back before the "selected" that caused it,
     and the seat is still won. It used to end the night with the course
     announced as merely already taken, absent from both the selected and the
-    pending list, and no chime -- the one piece of good news, swallowed.
+    pending list, and no notification -- the one piece of good news, swallowed.
     """
     runner = _runner(tmp_path)
     courses = _courses(1)
     course = courses[0]
-    played: list[int] = []
-    runner.reporter.player.play = lambda: played.append(1)  # pyright: ignore[reportAttributeAccessIssue]
+    played: list[str] = []
+    runner.reporter.notifier.send = played.append  # pyright: ignore[reportAttributeAccessIssue]
 
     overtaking = read_reply(course.name, {"errorCode": "eywxt.save.cantXkByCopy.error"})
     runner._handle_reply(overtaking, course, courses)  # pyright: ignore[reportPrivateUsage]
@@ -92,7 +92,7 @@ def test_a_win_is_announced_even_when_an_already_taken_reply_overtakes_it(
     runner._handle_reply(won, course, courses)  # pyright: ignore[reportPrivateUsage]
 
     assert runner.ledger.selected == [course.name]
-    assert played == [1]
+    assert played == [f"选上了 {course.name}"]
 
 
 def test_unknown_code_warning_skips_our_own_transport_codes(

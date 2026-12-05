@@ -78,7 +78,6 @@ def paths_table(paths: CoursePaths) -> RenderableType:
     table.add_row("log", str(paths.log_file))
     table.add_row("登录配置", str(paths.login_paths.config_file))
     table.add_row("登录状态", str(paths.login_paths.state_dir))
-    table.add_row("ring", str(paths.package_ring_file))
     return theme.frame(table, "路径")
 
 

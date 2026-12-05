@@ -284,7 +284,7 @@ class PreFlight:
                     else "选上课、登录失效和结束汇总会发到 "
                     + " 和 ".join(notifier.destinations)
                     if notifier.enabled
-                    else "没有设置，只有提示音"
+                    else "没有设置，选上课时只在终端里显示"
                     "（config set notify_url … 或 notify_email …）"
                 ),
                 remedy=(

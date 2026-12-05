@@ -21,7 +21,6 @@ from .notify import Notifier
 from .outcome import Reply
 from .pacing import RateLimiter
 from .paths import CoursePaths
-from .player import Player
 from .reporting import RunReporter
 from .round import Round
 from .session import SessionKeeper, SessionLostError
@@ -108,7 +107,6 @@ class CourseRunner:
         self.reporter = RunReporter(
             ledger=self.ledger,
             dashboard=self.dashboard,
-            player=Player(paths.package_ring_file, silent=settings.silent),
             notifier=Notifier.from_settings(settings),
         )
         self.client_factory = client_factory

@@ -83,7 +83,6 @@ def scenarios(
 ) -> Scenario:
     interval = draw(st.sampled_from(INTERVALS))
     settings = CourseSettings(
-        silent=True,
         round_interval_minutes=interval,
         requests_per_second=draw(st.floats(min_value=1.0, max_value=5.0)),
     )
