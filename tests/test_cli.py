@@ -1,9 +1,12 @@
 import json
 import sys
 from datetime import datetime, timedelta
+from io import StringIO
 from pathlib import Path
 
 import pytest
+import typer
+from rich.console import Console
 from typer.testing import CliRunner
 
 from rucourse import cli as cli_module
@@ -275,3 +278,22 @@ def test_the_mail_password_is_never_printed(tmp_path: Path) -> None:
         assert result.exit_code == 0
         assert "AUTHCODE" not in result.output
     assert "AUTHCODE" in CoursePaths.create(tmp_path).config_file.read_text()
+
+
+@pytest.mark.parametrize(("answer", "code"), [("n\n", 0), ("", 1)])
+def test_declining_the_risk_is_not_a_failure(
+    monkeypatch: pytest.MonkeyPatch, answer: str, code: int
+) -> None:
+    """Saying no, or Ctrl+D at the prompt, used to print an empty red line."""
+    from rucourse.commands import run_async
+    from rucourse.present import confirm_the_risk
+
+    monkeypatch.setattr("rucourse.present.has_a_terminal", lambda: True)
+
+    async def ask() -> None:
+        confirm_the_risk(Console(file=StringIO()), assume_yes=False)
+
+    monkeypatch.setattr("sys.stdin", StringIO(answer))
+    with pytest.raises(typer.Exit) as caught:
+        run_async(ask())
+    assert caught.value.exit_code == code

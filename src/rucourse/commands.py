@@ -38,10 +38,17 @@ def run_async[T](coro: Coroutine[Any, Any, T]) -> T:
     """
     try:
         return asyncio.run(coro)
+    except typer.Exit:
+        # A RuntimeError too, but a decision, not a failure.
+        raise
+    except typer.Abort:
+        # Ctrl+C or end of input at a prompt.
+        console.print("\n已取消。")
+        raise typer.Exit(1) from None
     except KeyboardInterrupt:
         # The runner has already logged how far it got; do not bury that under
         # a traceback the user did not ask for.
-        console.print("\nInterrupted.")
+        console.print("\n已中断。")
         raise typer.Exit(130) from None
     except EXPECTED_FAILURES as exc:
         console.print(f"[red]{exc}[/red]")

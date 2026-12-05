@@ -146,4 +146,5 @@ def confirm_the_risk(console: Console, *, assume_yes: bool) -> None:
         )
         raise typer.Exit(1)
     if not typer.confirm("我了解风险，继续吗？", default=True):
+        console.print("已取消。")
         raise typer.Exit()
