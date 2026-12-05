@@ -212,7 +212,7 @@ def login(
 
 
 @app.command()
-def check(
+def doctor(
     config_dir: ConfigDir = None,
     as_json: AsJson = False,
 ) -> None:

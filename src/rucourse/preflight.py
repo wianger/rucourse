@@ -110,7 +110,7 @@ def _default_browsers_dir() -> str:
 class PreFlight:
     """Everything that must be true before a night of requests is worth starting.
 
-    One object behind `check` and the start of `run`, because two code paths
+    One object behind `doctor` and the start of `run`, because two code paths
     that each decide for themselves whether a setup is sound will disagree.
 
     The severities are the whole design. A run left alone for eight hours

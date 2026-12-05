@@ -128,7 +128,7 @@ def test_missing_headers_are_survivable(tmp_path: Path) -> None:
     assert finding.blocks_a_run is False
 
 
-def test_check_names_where_notifications_go_but_never_the_key(
+def test_doctor_names_where_notifications_go_but_never_the_key(
     tmp_path: Path,
 ) -> None:
     paths = _paths(tmp_path, [{"ktmc_name": "a", "jczy013id": CURRENT_SEMESTER}])

@@ -1,6 +1,6 @@
 """The one place a colour or a glyph is named.
 
-Every command draws from here, so `check` and `run` look like one product
+Every command draws from here, so `doctor` and `run` look like one product
 and a change of palette is a change to one file. Theme colours only -- the
 sixteen the terminal already has -- so the screen reads on a light background
 as well as a dark one, and over SSH from anything.
@@ -40,7 +40,7 @@ STYLE_COURSE = "bold bright_blue"
 
 
 def frame(body: RenderableType, title: str) -> Panel:
-    """The titled frame every command draws in, so `check` and `run` look
+    """The titled frame every command draws in, so `doctor` and `run` look
     like one product."""
     return Panel(
         body,

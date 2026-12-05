@@ -55,16 +55,16 @@ def test_config_rejects_unknown_key(tmp_path: Path) -> None:
 
 
 def test_check_reports_missing_courses_without_a_traceback(tmp_path: Path) -> None:
-    result = CliRunner().invoke(app, ["check", "--config-dir", str(tmp_path)])
+    result = CliRunner().invoke(app, ["doctor", "--config-dir", str(tmp_path)])
     assert result.exit_code == 1
     assert "还不能运行" in result.output
     assert "rucourse collect" in result.output
     assert "Traceback" not in result.output
 
 
-def test_check_refuses_a_setup_that_would_waste_the_night(tmp_path: Path) -> None:
+def test_doctor_refuses_a_setup_that_would_waste_the_night(tmp_path: Path) -> None:
     """It used to report a missing course list and exit zero regardless."""
-    result = CliRunner().invoke(app, ["check", "--config-dir", str(tmp_path)])
+    result = CliRunner().invoke(app, ["doctor", "--config-dir", str(tmp_path)])
     assert result.exit_code == 1
     assert "还不能运行" in result.output
 
@@ -153,7 +153,7 @@ def test_an_actionable_failure_exits_cleanly_rather_than_raising(
     `typer.Exit` into an exit code. Raised there it simply escaped, and printed
     the traceback the function exists to prevent."""
     monkeypatch.setattr(
-        sys, "argv", ["rucourse", "check", "--config-dir", str(tmp_path)]
+        sys, "argv", ["rucourse", "doctor", "--config-dir", str(tmp_path)]
     )
 
     with pytest.raises(SystemExit) as caught:
@@ -205,10 +205,10 @@ def test_json_output_for_scripts(tmp_path: Path) -> None:
     ]
     settings = CliRunner().invoke(app, ["config", "list", "--json", *base])
     assert json.loads(settings.output)["round_interval_minutes"] == 5
-    check = CliRunner().invoke(app, ["check", "--json", *base])
-    report = json.loads(check.output)
+    doctor = CliRunner().invoke(app, ["doctor", "--json", *base])
+    report = json.loads(doctor.output)
     assert report["sound"] is False
-    assert check.exit_code == 1
+    assert doctor.exit_code == 1
     assert any(f["name"] == "学号密码" and not f["ok"] for f in report["findings"])
 
 

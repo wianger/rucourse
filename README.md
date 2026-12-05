@@ -26,7 +26,7 @@ uv run rucourse run
 uv run rucourse login      # 登录；第一次会问学号和密码
 uv run rucourse collect    # 在浏览器里抓取选课请求，追加到已有列表（--replace 重新开始）
 uv run rucourse courses    # 查看课程；courses move 2 1 调整顺序，courses remove 2 删除
-uv run rucourse check      # 检查配置和登录，和 run 启动前的检查相同
+uv run rucourse doctor     # 检查配置和登录，和 run 启动前的检查相同
 uv run rucourse run        # 开始选课（-y 跳过风险确认）
 uv run rucourse paths      # 显示各文件位置
 uv run rucourse config     # 查看设置；config set 键 值 修改
