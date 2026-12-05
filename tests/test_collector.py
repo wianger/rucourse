@@ -5,7 +5,7 @@ import json
 from typing import Any, cast
 
 import pytest
-from voices import RecordingVoice, SilentVoice  # type: ignore[import-untyped]
+from voices import RecordingVoice, SilentVoice
 
 from rucourse import collector as collector_module
 from rucourse.collector import (

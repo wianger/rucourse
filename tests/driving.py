@@ -1,8 +1,7 @@
 """Drive a whole run through its one interface, `CourseRunner.run()`.
 
-Every test of the runner used to call `_request_loop` with a course list in
-hand; this writes the list where a run reads it and hands the run its stub
-client and session at construction, so nothing reaches past the seam.
+Writes the course list where a run reads it and hands the run its stub
+client and session at construction, so no test reaches past the seam.
 """
 
 from __future__ import annotations

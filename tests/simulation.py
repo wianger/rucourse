@@ -257,7 +257,7 @@ class SimulatedSession:
         self.expires_after = expires_after
         self.reauth_seconds = reauth_seconds
         # Whether anyone is awake to finish the sign-in. False is the
-        # unattended case, and the one that used to cost the whole night.
+        # unattended case.
         self.recovers = recovers
         self.checks: list[tuple[float, float]] = []
         self.reauths: list[tuple[float, float]] = []

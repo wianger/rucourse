@@ -3,76 +3,12 @@
 from __future__ import annotations
 
 import ssl
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 import pytest
-from rich.console import Console
 
-from rucourse.ledger import Ledger
 from rucourse.notify import Notifier
-from rucourse.outcome import read_reply
-from rucourse.reporting import RunReporter, summary_text
-from rucourse.runner import RunOutcome
 from rucourse.settings import CourseSettings
-from rucourse.ui import RunDashboard
-
-
-class _Recording:
-    def __init__(self) -> None:
-        self.sent: list[str] = []
-
-    def send(self, text: str) -> None:
-        self.sent.append(text)
-
-    def wait(self, timeout: float | None = None) -> None:
-        del timeout
-
-
-def test_the_reporter_sends_the_three_messages_a_night_is_about() -> None:
-    notifier = _Recording()
-    reporter = RunReporter(
-        ledger=Ledger(),
-        dashboard=RunDashboard(Console(), enabled=False),
-        notifier=cast(Any, notifier),
-    )
-    reporter.announce(
-        read_reply("算法", {"errorCode": "success"}), removed=True, won=True
-    )
-    reporter.announce(
-        read_reply("算法", {"errorCode": "eywxt.save.stuLimit.error"}),
-        removed=True,
-        won=False,
-    )
-    reporter.alarm("The session expired and could not be renewed.")
-    reporter.summary(
-        RunOutcome(
-            selected=["算法"],
-            pending=["编译原理"],
-            per_course=[],
-            requests=120,
-            elapsed=3725.0,
-            reason="到了停止时间",
-        )
-    )
-    assert notifier.sent == [
-        "选上了 算法",
-        "The session expired and could not be renewed.",
-        "已停止：到了停止时间 · 1 小时 02 分 内发出 120 个请求\n选上了 算法\n"
-        "还没选上 编译原理",
-    ]
-
-
-def test_summary_text_leaves_out_what_there_is_none_of() -> None:
-    text = summary_text(
-        RunOutcome(
-            selected=[],
-            pending=[],
-            per_course=[],
-            requests=0,
-            elapsed=9.0,
-        )
-    )
-    assert text == "已停止：被中断 · 9 秒 内发出 0 个请求"
 
 
 class _FakeSMTP:

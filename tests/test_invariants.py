@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
-from fake_clock import FakeClock  # type: ignore[import-untyped]
+from fake_clock import FakeClock
 from hypothesis import (
     HealthCheck,
     given,
@@ -258,7 +258,7 @@ async def test_no_request_is_launched_after_the_window_closes(
     scenario: Scenario,
     tmp_path: Path,
 ) -> None:
-    """Requests used to escape a closed window via the pacer or a busy slot."""
+    """Nothing escapes a closed window via the pacer or a busy slot."""
     report = await _run(scenario, tmp_path)
 
     for record in report.requests:
@@ -274,10 +274,8 @@ async def test_a_session_check_is_never_started_unless_it_can_finish(
     scenario: Scenario,
     tmp_path: Path,
 ) -> None:
-    """A check runs to its own timeout, and the tail of the wait is reserved.
-
-    The last check of a round used to outlast the window it was protecting.
-    """
+    """A check runs to its own timeout, and the tail of the wait is reserved,
+    so the last check before a window never outlasts the wait."""
     report = await _run(scenario, tmp_path)
     budget = CHECK_TIMEOUT_SECONDS
 

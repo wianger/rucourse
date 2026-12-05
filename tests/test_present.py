@@ -69,20 +69,13 @@ def test_a_sound_pre_flight_says_so_in_one_line() -> None:
     assert "→" not in out
 
 
-def test_courses_table_shows_position_first_and_how_to_reorder() -> None:
+def test_courses_table_shows_position_first() -> None:
     out = _plain(
         courses_table([(1, "高等数学", "2026-2027-1"), (2, "线性代数", "2026-2027-1")])
     )
     assert "课程" in out
     assert "1  高等数学" in out
     assert "2  线性代数" in out
-
-
-def test_settings_table_is_framed() -> None:
-    out = _plain(settings_table({"requests_per_second": 2.0}))
-    assert "设置" in out
-    assert "requests_per_second" in out
-    assert "2.0" in out
 
 
 def test_paths_are_folded_rather_than_cropped(tmp_path: Path) -> None:

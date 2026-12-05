@@ -3,7 +3,7 @@ from itertools import pairwise
 
 import httpx
 import pytest
-from fake_clock import FakeClock  # type: ignore[import-untyped]
+from fake_clock import FakeClock
 from pytest_httpx import HTTPXMock
 
 from rucourse.client import CourseClient, filter_headers
@@ -144,8 +144,8 @@ def test_filter_headers_removes_sensitive_values() -> None:
 async def test_an_unauthorised_reply_is_a_lost_session_not_a_refusal(
     httpx_mock: HTTPXMock,
 ) -> None:
-    """HTTP 401 used to read as "the university declined", which is the one
-    reading that sends the user tuning the wrong setting. See ADR-0005."""
+    """HTTP 401 is a lost Session, not "the university declined", which
+    would send the user tuning the wrong setting. See ADR-0005."""
     httpx_mock.add_response(method="POST", status_code=401, is_reusable=True)
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},

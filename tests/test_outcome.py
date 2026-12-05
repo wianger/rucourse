@@ -57,12 +57,9 @@ def test_an_http_status_is_refused_not_undelivered() -> None:
 
 
 def test_a_busy_server_is_refused_not_undelivered() -> None:
-    """The request arrived and was declined, which is what Refused means.
-
-    It used to fall through to UNRECOGNISED, which reads on the dashboard as
-    "unrecognised: 服务器繁忙" -- inviting the reader to go looking for a reply
-    we had failed to understand, when in fact we understand it perfectly.
-    """
+    """The request arrived and was declined, which is what Refused means --
+    not Unrecognised, which would send the reader looking for a reply we
+    failed to understand."""
     reply = _classify("服务器繁忙，请稍后再试！")
     assert reply.outcome is Outcome.REFUSED
     assert reply.outcome is not Outcome.UNDELIVERED

@@ -4,7 +4,7 @@ from typing import Any, cast
 
 import pytest
 from cookie_checks import always_invalid, always_valid, unreachable
-from driving import StubClient  # type: ignore[import-untyped]
+from driving import StubClient
 from rich.console import Console
 
 from rucourse import session as session_module
@@ -87,13 +87,9 @@ async def test_a_check_that_times_out_keeps_the_session(
 async def test_a_failed_relogin_ends_the_run(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """It used to carry on, on the grounds that losing the run was the worse loss.
-
-    Measured, that reasoning was backwards. With the session dead halfway
-    through a two-hour night and nobody at the keyboard, carrying on did not
-    preserve the run: eighteen of the eighteen remaining rounds sent nothing,
-    while it retried the sign-in every ten seconds and looked healthy. A run
-    that cannot win anything is worth less than one that says so.
+    """A run whose session is dead and cannot be renewed sends nothing for the
+    rest of the night while looking healthy. Ending it, and saying so, is
+    worth more.
     """
     monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
 
@@ -130,7 +126,7 @@ async def test_renewing_needs_no_check_first(
 
 
 async def test_a_session_file_gone_mid_run_is_renewed_without_a_window() -> None:
-    """It used to open a browser and wait five minutes for somebody."""
+    """No browser opens to wait for somebody who is asleep."""
     login = StubLoginSession({})
     await _keeper(login).check(cast(CourseClient, StubClient()))
     assert login.waited_for_a_human is False

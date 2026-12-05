@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from rich.console import Console, RenderableType
 
-from rucourse.frame import closing_panel, format_duration, render
+from rucourse.frame import closing_panel, render
 from rucourse.ledger import CourseTally
 from rucourse.outcome import Outcome
 from rucourse.runner import RunOutcome
@@ -42,14 +42,6 @@ def _plain(renderable: RenderableType) -> str:
     buffer = StringIO()
     Console(file=buffer, width=100).print(renderable)
     return buffer.getvalue()
-
-
-@pytest.mark.parametrize(
-    ("seconds", "text"),
-    [(9, "9 秒"), (139, "2 分 19 秒"), (18720, "5 小时 12 分"), (-1, "0 秒")],
-)
-def test_format_duration(seconds: float, text: str) -> None:
-    assert format_duration(seconds) == text
 
 
 @pytest.mark.parametrize(

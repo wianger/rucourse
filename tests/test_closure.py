@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from driving import QuietSession, drive  # type: ignore[import-untyped]
-from fake_clock import FakeClock  # type: ignore[import-untyped]
+from driving import QuietSession, drive
+from fake_clock import FakeClock
 
 from rucourse.client import CourseClient
 from rucourse.clock import ServerClock

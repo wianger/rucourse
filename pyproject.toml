@@ -120,8 +120,11 @@ include = [
     "src",
     "tests",
 ]
+# The test helpers (fake_clock, driving, ...) are imported as top-level modules.
+extraPaths = ["tests"]
 
 [tool.pytest.ini_options]
+pythonpath = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]

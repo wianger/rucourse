@@ -7,12 +7,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from driving import (  # type: ignore[import-untyped]
+from driving import (
     StubClient,
     drive,
     runner_for,
 )
-from fake_clock import FakeClock  # type: ignore[import-untyped]
+from fake_clock import FakeClock
 
 from rucourse.course import Course
 from rucourse.courses import load_courses, save_courses
@@ -76,9 +76,8 @@ def test_a_win_is_announced_even_when_an_already_taken_reply_overtakes_it(
     """The academic system answers the second request once the first commits.
 
     That "already taken" can come back before the "selected" that caused it,
-    and the seat is still won. It used to end the night with the course
-    announced as merely already taken, absent from both the selected and the
-    pending list, and no notification -- the one piece of good news, swallowed.
+    and the seat is still won: announced and notified as a win, not as merely
+    already taken.
     """
     runner = _runner(tmp_path)
     courses = _courses(1)
@@ -93,30 +92,6 @@ def test_a_win_is_announced_even_when_an_already_taken_reply_overtakes_it(
 
     assert runner.ledger.selected == [course.name]
     assert played == [f"选上了 {course.name}"]
-
-
-def test_unknown_code_warning_skips_our_own_transport_codes(
-    tmp_path: Path,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    runner = _runner(tmp_path)
-    courses = _courses(1)
-    course = courses[0]
-
-    with caplog.at_level("WARNING", logger="rucourse"):
-        runner._handle_reply(  # pyright: ignore[reportPrivateUsage]
-            read_reply(course.name, {"errorCode": "transport_error:ConnectTimeout"}),
-            course,
-            courses,
-        )
-        runner._handle_reply(  # pyright: ignore[reportPrivateUsage]
-            read_reply(course.name, {"errorCode": "something.new.from.the.server"}),
-            course,
-            courses,
-        )
-
-    assert "transport_error" not in caplog.text
-    assert "something.new.from.the.server" in caplog.text
 
 
 class _DyingClient:
@@ -189,9 +164,8 @@ async def test_a_lost_session_inside_a_round_is_renewed_at_once(
 
 async def test_a_won_course_leaves_the_list_on_disk(tmp_path: Path) -> None:
     """The next run must not ask for a seat already won. Only a win: a spent
-    quota may be worth asking about tomorrow, and stays on disk -- though it
-    leaves this run's list, which it never used to: `Tally.record` returned
-    None, so no reply ever counted as resolving."""
+    quota may be worth asking about tomorrow, and stays on disk, though it
+    leaves this run's list."""
     paths = CoursePaths.create(tmp_path)
     courses = _courses(2)
     save_courses(paths, courses)

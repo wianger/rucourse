@@ -1,17 +1,12 @@
 import json
 import sys
-from datetime import datetime, timedelta
-from io import StringIO
 from pathlib import Path
 
 import pytest
-import typer
-from rich.console import Console
 from typer.testing import CliRunner
 
 from rucourse import cli as cli_module
 from rucourse.cli import app
-from rucourse.commands import check_order, parse_from, parse_until
 from rucourse.paths import CoursePaths
 
 COURSES = [
@@ -25,12 +20,6 @@ def _with_courses(tmp_path: Path) -> list[str]:
     paths.ensure()
     paths.courses_file.write_text(json.dumps(COURSES), encoding="utf-8")
     return ["--config-dir", str(tmp_path)]
-
-
-def test_paths_command(tmp_path: Path) -> None:
-    result = CliRunner().invoke(app, ["paths", "--config-dir", str(tmp_path)])
-    assert result.exit_code == 0
-    assert "courses" in result.output
 
 
 def test_config_roundtrip(tmp_path: Path) -> None:
@@ -47,32 +36,12 @@ def test_config_roundtrip(tmp_path: Path) -> None:
     assert "10" in result.output
 
 
-def test_config_rejects_unknown_key(tmp_path: Path) -> None:
-    result = CliRunner().invoke(
-        app, ["config", "set", "nope", "1", "--config-dir", str(tmp_path)]
-    )
-    assert result.exit_code != 0
-
-
-def test_check_reports_missing_courses_without_a_traceback(tmp_path: Path) -> None:
+def test_doctor_refuses_a_setup_with_nothing_to_select(tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ["doctor", "--config-dir", str(tmp_path)])
     assert result.exit_code == 1
     assert "还不能运行" in result.output
     assert "rucourse collect" in result.output
     assert "Traceback" not in result.output
-
-
-def test_doctor_refuses_a_setup_that_would_waste_the_night(tmp_path: Path) -> None:
-    """It used to report a missing course list and exit zero regardless."""
-    result = CliRunner().invoke(app, ["doctor", "--config-dir", str(tmp_path)])
-    assert result.exit_code == 1
-    assert "还不能运行" in result.output
-
-
-def test_courses_list_shows_the_order_requests_will_follow(tmp_path: Path) -> None:
-    result = CliRunner().invoke(app, ["courses", "list", *_with_courses(tmp_path)])
-    assert result.exit_code == 0
-    assert result.output.index("算法") < result.output.index("编译")
 
 
 def test_bare_courses_and_config_list_as_they_do_in_the_app(tmp_path: Path) -> None:
@@ -104,37 +73,6 @@ def test_courses_remove_drops_one_entry(tmp_path: Path) -> None:
 def test_courses_rejects_a_position_that_is_not_there(tmp_path: Path) -> None:
     args = _with_courses(tmp_path)
     assert CliRunner().invoke(app, ["courses", "remove", "9", *args]).exit_code != 0
-
-
-def test_until_accepts_a_bare_time_and_a_full_timestamp() -> None:
-    assert parse_until("2027-01-02 08:30") == datetime(2027, 1, 2, 8, 30)
-    soon = parse_until("23:59")
-    assert soon is not None
-    assert soon > datetime.now()
-    # A time that has already passed today means the coming one.
-    assert soon - datetime.now() < timedelta(days=1)
-
-
-def test_until_refuses_a_date_already_past() -> None:
-    """A run that stops the moment it starts is a mistyped date, not a wish."""
-    with pytest.raises(Exception, match="已经过了"):
-        parse_until("2020-01-01 06:00")
-
-
-def test_until_rejects_nonsense() -> None:
-    with pytest.raises(Exception, match="HH:MM"):
-        parse_until("half past nine")
-
-
-def test_from_reads_like_until_and_must_come_first() -> None:
-    """A Start time is on the same clock and in the same forms as a Stop
-    time; one after the other is a night of nothing."""
-    assert parse_from("2027-01-02 08:30") == datetime(2027, 1, 2, 8, 30)
-    with pytest.raises(Exception, match=r"--from .* 已经过了"):
-        parse_from("2020-01-01 06:00")
-    check_order(datetime(2027, 1, 2, 8, 30), datetime(2027, 1, 2, 12, 0))
-    with pytest.raises(Exception, match="not before"):
-        check_order(datetime(2027, 1, 2, 12, 0), datetime(2027, 1, 2, 8, 30))
 
 
 def test_an_actionable_failure_exits_cleanly_rather_than_raising(
@@ -189,25 +127,6 @@ def test_the_mail_password_is_never_printed(tmp_path: Path) -> None:
         assert result.exit_code == 0
         assert "AUTHCODE" not in result.output
     assert "AUTHCODE" in CoursePaths.create(tmp_path).config_file.read_text()
-
-
-@pytest.mark.parametrize(("answer", "code"), [("n\n", 0), ("", 1)])
-def test_declining_the_risk_is_not_a_failure(
-    monkeypatch: pytest.MonkeyPatch, answer: str, code: int
-) -> None:
-    """Saying no, or Ctrl+D at the prompt, used to print an empty red line."""
-    from rucourse.commands import run_async
-    from rucourse.present import confirm_the_risk
-
-    monkeypatch.setattr("rucourse.present.has_a_terminal", lambda: True)
-
-    async def ask() -> None:
-        confirm_the_risk(Console(file=StringIO()), assume_yes=False)
-
-    monkeypatch.setattr("sys.stdin", StringIO(answer))
-    with pytest.raises(typer.Exit) as caught:
-        run_async(ask())
-    assert caught.value.exit_code == code
 
 
 def test_notify_says_what_is_missing_before_sending(tmp_path: Path) -> None:

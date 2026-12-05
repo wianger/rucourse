@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from typing import Any, cast
 
 import pytest
-from fake_clock import FakeClock  # type: ignore[import-untyped]
+from fake_clock import FakeClock
 
 from rucourse.clock import ServerClock
 from rucourse.interlude import Interlude

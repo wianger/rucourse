@@ -1,0 +1,58 @@
+"""Parsing the run's times, and the risk prompt."""
+
+from datetime import datetime, timedelta
+from io import StringIO
+
+import pytest
+import typer
+from rich.console import Console
+
+from rucourse.commands import check_order, parse_from, parse_until, run_async
+from rucourse.present import confirm_the_risk
+
+
+def test_until_accepts_a_bare_time_and_a_full_timestamp() -> None:
+    assert parse_until("2027-01-02 08:30") == datetime(2027, 1, 2, 8, 30)
+    soon = parse_until("23:59")
+    assert soon is not None
+    assert soon > datetime.now()
+    # A time that has already passed today means the coming one.
+    assert soon - datetime.now() < timedelta(days=1)
+
+
+def test_until_refuses_a_date_already_past() -> None:
+    """A run that stops the moment it starts is a mistyped date, not a wish."""
+    with pytest.raises(Exception, match="已经过了"):
+        parse_until("2020-01-01 06:00")
+
+
+def test_until_rejects_nonsense() -> None:
+    with pytest.raises(Exception, match="HH:MM"):
+        parse_until("half past nine")
+
+
+def test_from_reads_like_until_and_must_come_first() -> None:
+    """A Start time is on the same clock and in the same forms as a Stop
+    time; one after the other is a night of nothing."""
+    assert parse_from("2027-01-02 08:30") == datetime(2027, 1, 2, 8, 30)
+    with pytest.raises(Exception, match=r"--from .* 已经过了"):
+        parse_from("2020-01-01 06:00")
+    check_order(datetime(2027, 1, 2, 8, 30), datetime(2027, 1, 2, 12, 0))
+    with pytest.raises(Exception, match="not before"):
+        check_order(datetime(2027, 1, 2, 12, 0), datetime(2027, 1, 2, 8, 30))
+
+
+@pytest.mark.parametrize(("answer", "code"), [("n\n", 0), ("", 1)])
+def test_declining_the_risk_is_not_a_failure(
+    monkeypatch: pytest.MonkeyPatch, answer: str, code: int
+) -> None:
+    """Saying no exits 0; Ctrl+D at the prompt is a cancel, exit 1."""
+    monkeypatch.setattr("rucourse.present.has_a_terminal", lambda: True)
+
+    async def ask() -> None:
+        confirm_the_risk(Console(file=StringIO()), assume_yes=False)
+
+    monkeypatch.setattr("sys.stdin", StringIO(answer))
+    with pytest.raises(typer.Exit) as caught:
+        run_async(ask())
+    assert caught.value.exit_code == code

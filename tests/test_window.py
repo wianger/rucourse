@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 
 import pytest
-from fake_clock import FakeClock  # type: ignore[import-untyped]
+from fake_clock import FakeClock
 
 from rucourse.clock import ServerClock
 from rucourse.window import Phase, RoundWindow
