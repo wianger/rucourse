@@ -278,17 +278,15 @@ class PreFlight:
                 name="通知",
                 ok=not half_done,
                 severity=Severity.ADVISORY,
-                # Hosts and addresses only: a Bark key is the rest of the URL,
-                # and the SMTP password is never anyone's business here.
+                # The address only: the SMTP password is never anyone's
+                # business here.
                 detail=(
                     f"设置了 notify_email，但没有设置 {'、'.join(email.missing)}，"
                     "不会发邮件"
                     if half_done and email is not None
-                    else "选上课、登录失效和结束汇总会发到 "
-                    + " 和 ".join(notifier.destinations)
-                    if notifier.enabled
-                    else "没有设置，选上课时只在终端里显示"
-                    "（config set notify_url … 或 notify_email …）"
+                    else f"选上课、登录失效和结束汇总会发到 {notifier.email.to}"
+                    if notifier.email is not None
+                    else "没有设置，选上课时只在终端里显示（config set notify_email …）"
                 ),
                 remedy=(
                     f"config set {email.missing[0]} …"

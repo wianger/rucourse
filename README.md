@@ -55,17 +55,15 @@ uv run rucourse run --yes --from 09:00 --until 12:00   # 九点开放选课，08
 | --- | --- | --- |
 | `requests_per_second` | `6` | 每秒请求数，最多 10。 |
 | `round_interval_minutes` | `5` | 轮次间隔（分钟），至少 2，且要能整除 60。 |
-| `notify_url` | 关 | 推送到手机。网址里有 `{text}` 时把消息填进去后 GET（Bark、Server酱）；没有时把消息作为 POST 正文（ntfy、webhook）。设为 `off` 关闭。 |
-| `notify_email` | 关 | 把同样的消息发到这个邮箱，需要同时设置下面三个 `smtp_*`。 |
+| `notify_email` | 关 | 把通知发到这个邮箱，需要同时设置下面三个 `smtp_*`。设为 `off` 关闭。 |
 | `smtp_host` | | SMTP 服务器，如 `smtp.qq.com`、`smtp.163.com`。 |
 | `smtp_port` | `465` | `465` 用 SSL，`587` 用 STARTTLS。 |
 | `smtp_user` | | 发件账号，通常就是收件地址。 |
 | `smtp_password` | | QQ 邮箱和 163 填 SMTP 授权码，不是登录密码。 |
 
-通知最多三类：选上课、登录失效且无法重新登录、结束汇总。只含课程名、时间和数量，不含 cookie、token 或请求内容。推送失败只记一条警告，不会让运行停下。
+邮件通知最多三类：选上课、登录失效且无法重新登录、结束汇总。只含课程名、时间和数量，不含 cookie、token 或请求内容。发送失败只记一条警告，不会让运行停下。
 
 ```bash
-uv run rucourse config set notify_url "https://api.day.app/你的KEY/{text}"   # Bark
 uv run rucourse config set notify_email you@qq.com
 uv run rucourse config set smtp_host smtp.qq.com
 uv run rucourse config set smtp_user you@qq.com
@@ -74,7 +72,7 @@ uv run rucourse config set smtp_password 你的授权码
 
 ## 隐私
 
-所有数据只留在本机。只会连接 `v.ruc.edu.cn`、`jw.ruc.edu.cn` 和你自己设置的通知地址。保存的请求头经过白名单过滤，日志里不写 cookie 和 token。状态目录、cookie 和配置文件都只有本人可读写。
+所有数据只留在本机。只会连接 `v.ruc.edu.cn`、`jw.ruc.edu.cn` 和你设置的 SMTP 服务器。保存的请求头经过白名单过滤，日志里不写 cookie 和 token。状态目录、cookie 和配置文件都只有本人可读写。
 
 ## 开发
 

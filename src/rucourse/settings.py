@@ -20,13 +20,8 @@ class CourseSettings(BaseModel):
 
     requests_per_second: float = Field(default=6.0, gt=0)
     round_interval_minutes: int = Field(default=5, ge=2, le=60)
-    # A seat won,
-    # a run that could not sign back in, and the summary are sent to it. With
-    # `{text}` in it the message is put there and the URL fetched (Bark,
-    # ServerChan); without, the message is the body of a POST (ntfy, a
-    # webhook). Empty means off.
-    notify_url: str = ""
-    # The same three messages by email. `notify_email` is the address they
+    # A seat won, a run that could not sign back in, and the summary are
+    # emailed. `notify_email` is the address they
     # go to and the setting that turns it on; the `smtp_*` keys are the
     # account they go from. For QQ Mail and 163 the password is the SMTP
     # authorisation code (授权码), not the account password. Port 465 is
@@ -41,17 +36,6 @@ class CourseSettings(BaseModel):
     # of 5 in silence, and the only symptom is a round that opens at the wrong
     # minute -- days later, in the dark, on the one night it mattered.
     model_config = ConfigDict(extra="forbid")
-
-    @field_validator("notify_url")
-    @classmethod
-    def _notify_url_is_http_or_off(cls, value: str) -> str:
-        value = value.strip()
-        if value.lower() in ("", "off", "none"):
-            return ""
-        if not value.lower().startswith(("http://", "https://")):
-            msg = "应为 http(s) 网址，或 off"
-            raise ValueError(msg)
-        return value
 
     @field_validator("notify_email", "smtp_host", "smtp_user", "smtp_password")
     @classmethod

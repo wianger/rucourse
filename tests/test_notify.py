@@ -1,15 +1,11 @@
-"""Telling a phone what happened."""
+"""Telling the user by email what happened."""
 
 from __future__ import annotations
 
 import ssl
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any, ClassVar, cast
-from urllib.parse import unquote
 
 import pytest
-from pytest_httpx import HTTPXMock
 from rich.console import Console
 
 from rucourse.ledger import Ledger
@@ -19,79 +15,6 @@ from rucourse.reporting import RunReporter, summary_text
 from rucourse.runner import RunOutcome
 from rucourse.settings import CourseSettings
 from rucourse.ui import RunDashboard
-
-
-class _Hits(BaseHTTPRequestHandler):
-    seen: ClassVar[list[tuple[str, str, str]]] = []
-
-    def do_GET(self) -> None:
-        self._record("GET", "")
-
-    def do_POST(self) -> None:
-        length = int(self.headers.get("Content-Length", "0"))
-        self._record("POST", self.rfile.read(length).decode("utf-8"))
-
-    def _record(self, method: str, body: str) -> None:
-        _Hits.seen.append((method, unquote(self.path), body))
-        self.send_response(200)
-        self.end_headers()
-
-    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-        del format, args
-
-
-@pytest.fixture
-def server() -> Any:
-    _Hits.seen = []
-    httpd = HTTPServer(("127.0.0.1", 0), _Hits)
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    thread.start()
-    yield f"http://127.0.0.1:{httpd.server_port}"
-    httpd.shutdown()
-
-
-def test_a_url_with_the_placeholder_is_fetched_with_the_text_in_it(server: str) -> None:
-    """Bark and ServerChan take the message in the URL."""
-    notifier = Notifier(f"{server}/key/{{text}}")
-    notifier.send("Won 经济学原理I07班")
-    notifier.wait()
-    assert _Hits.seen == [("GET", "/key/Won 经济学原理I07班", "")]
-
-
-def test_a_url_without_it_gets_the_text_as_the_body(server: str) -> None:
-    """ntfy and a plain webhook read the body."""
-    notifier = Notifier(f"{server}/hook")
-    notifier.send("Stopped: every course resolved")
-    notifier.wait()
-    assert _Hits.seen == [("POST", "/hook", "Stopped: every course resolved")]
-
-
-def test_a_failed_notification_is_one_warning_and_not_a_stop(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    notifier = Notifier("http://127.0.0.1:9/nobody-listens", timeout=0.5)
-    with caplog.at_level("WARNING", logger="rucourse"):
-        notifier.send("anything")
-        # Longer than the notifier's own timeout: the warning follows it.
-        notifier.wait(5.0)
-    assert "发往 127.0.0.1:9 的通知失败" in caplog.text
-
-
-def test_a_refused_notification_does_not_log_the_key(
-    httpx_mock: HTTPXMock, caplog: pytest.LogCaptureFixture
-) -> None:
-    httpx_mock.add_response(status_code=400)
-    notifier = Notifier("https://api.day.app/SECRET/{text}")
-    with caplog.at_level("WARNING"):
-        notifier.send("anything")
-        notifier.wait()
-    assert "发往 api.day.app 的通知失败：HTTP 400" in caplog.text
-    assert "SECRET" not in caplog.text
-
-
-def test_an_empty_url_is_off_and_shows_only_a_host() -> None:
-    assert Notifier("").enabled is False
-    assert Notifier("https://api.day.app/SECRETKEY/{text}").host == "api.day.app"
 
 
 class _Recording:
@@ -218,7 +141,7 @@ def test_email_goes_from_the_account_to_the_address_with_the_first_line_as_subje
         password="authcode",
         to="me@qq.com",
     )
-    notifier = Notifier(email=route)
+    notifier = Notifier(route)
     notifier.send("Stopped: every course resolved\nWon 算法")
     notifier.wait()
 
@@ -241,7 +164,7 @@ def test_port_587_starts_tls(smtp: type[_FakeSMTP]) -> None:
     route = EmailRoute(
         host="smtp.163.com", port=587, user="u@163.com", password="p", to="u@163.com"
     )
-    notifier = Notifier(email=route)
+    notifier = Notifier(route)
     notifier.send("选上了 算法")
     notifier.wait()
     assert smtp.started_tls == 1
@@ -258,11 +181,21 @@ def test_a_half_configured_email_route_sends_nothing_and_says_what_is_missing() 
     assert Notifier.from_settings(settings).enabled is False
 
 
-def test_both_routes_are_named_and_neither_secret_is(server: str) -> None:
+def test_no_address_is_off_and_a_failure_is_one_warning(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    import smtplib
+
     from rucourse.notify import EmailRoute
 
-    notifier = Notifier(
-        f"{server}/SECRET/{{text}}",
-        email=EmailRoute("smtp.qq.com", 465, "me@qq.com", "authcode", "me@qq.com"),
-    )
-    assert notifier.destinations == [server.removeprefix("http://"), "me@qq.com"]
+    assert Notifier().enabled is False
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise smtplib.SMTPAuthenticationError(535, b"bad auth code")
+
+    monkeypatch.setattr(smtplib, "SMTP_SSL", refuse)
+    notifier = Notifier(EmailRoute("smtp.qq.com", 465, "me@qq.com", "x", "me@qq.com"))
+    with caplog.at_level("WARNING", logger="rucourse"):
+        notifier.send("anything")
+        notifier.wait(5.0)
+    assert "发往 me@qq.com 的邮件失败" in caplog.text

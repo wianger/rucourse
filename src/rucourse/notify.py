@@ -1,8 +1,7 @@
-"""Tell a phone what happened.
+"""Tell the user by email what happened.
 
-The whole point of a run is that nobody is at the terminal. Two routes,
-three messages a night
-at most: a seat won, a run that could not sign itself back in, and the
+The whole point of a run is that nobody is at the terminal. Three messages
+a night at most: a seat won, a run that could not sign itself back in, and the
 summary. Nothing from a Payload, a cookie or a token ever goes in one --
 course names, times and counts only, the same things the Round record keeps.
 """
@@ -17,19 +16,11 @@ import time
 from dataclasses import dataclass
 from email.message import EmailMessage
 from typing import TYPE_CHECKING
-from urllib.parse import quote, urlsplit
-
-import httpx
 
 if TYPE_CHECKING:
     from .settings import CourseSettings
 
 LOGGER = logging.getLogger("rucourse")
-
-TEXT_PLACEHOLDER = "{text}"
-"""Where the message goes in a URL that carries it -- Bark, ServerChan and
-their kind take the text in the path or the query. A URL without it gets
-the text as the body of a POST, which is what ntfy and a plain webhook read."""
 
 SUBJECT_PREFIX = "rucourse: "
 
@@ -98,45 +89,29 @@ class Notifier:
 
     def __init__(
         self,
-        url: str = "",
-        *,
         email: EmailRoute | None = None,
+        *,
         # As long as the slowest delivery may take: an email's SMTP timeout.
         timeout: float = 20.0,
     ) -> None:
-        self.url = url.strip()
         self.email = email if email is not None and email.complete else None
         self.timeout = timeout
         self._threads: list[threading.Thread] = []
 
     @classmethod
     def from_settings(cls, settings: CourseSettings) -> Notifier:
-        return cls(settings.notify_url, email=email_route(settings))
+        return cls(email_route(settings))
 
     @property
     def enabled(self) -> bool:
-        return bool(self.url) or self.email is not None
-
-    @property
-    def host(self) -> str:
-        """Where messages go, without the key that is usually in the path."""
-        return urlsplit(self.url).netloc
-
-    @property
-    def destinations(self) -> list[str]:
-        """Each place a message goes, as `doctor` may print it."""
-        places: list[str] = []
-        if self.url:
-            places.append(self.host)
-        if self.email is not None:
-            places.append(self.email.to)
-        return places
+        return self.email is not None
 
     def send(self, text: str) -> None:
-        if self.url:
-            self._start(self._deliver_url, text)
-        if self.email is not None:
-            self._start(self._deliver_email, text)
+        if self.email is None:
+            return
+        thread = threading.Thread(target=self._deliver, args=(text,), daemon=True)
+        self._threads.append(thread)
+        thread.start()
 
     def wait(self, timeout: float | None = None) -> None:
         """Let what is in flight land -- at the end of a run, when there is
@@ -147,40 +122,12 @@ class Notifier:
             thread.join(max(0.0, deadline - time.monotonic()))
         self._threads = [t for t in self._threads if t.is_alive()]
 
-    def _start(self, target: object, text: str) -> None:
-        thread = threading.Thread(target=target, args=(text,), daemon=True)  # type: ignore[arg-type]
-        self._threads.append(thread)
-        thread.start()
-
-    def _deliver_url(self, text: str) -> None:
-        try:
-            with httpx.Client(timeout=self.timeout, follow_redirects=True) as client:
-                if TEXT_PLACEHOLDER in self.url:
-                    response = client.get(
-                        self.url.replace(TEXT_PLACEHOLDER, quote(text, safe=""))
-                    )
-                else:
-                    response = client.post(
-                        self.url,
-                        content=text.encode("utf-8"),
-                        headers={"Content-Type": "text/plain; charset=utf-8"},
-                    )
-            response.raise_for_status()
-        except httpx.HTTPError as exc:
-            # The message is a courtesy, not the run: one line, never a stop.
-            # Not the error's own text, which quotes the URL, key and all.
-            reason = (
-                f"HTTP {exc.response.status_code}"
-                if isinstance(exc, httpx.HTTPStatusError)
-                else type(exc).__name__
-            )
-            LOGGER.warning("发往 %s 的通知失败：%s", self.host, reason)
-
-    def _deliver_email(self, text: str) -> None:
+    def _deliver(self, text: str) -> None:
         assert self.email is not None
         try:
             self.email.deliver(text)
         except (OSError, smtplib.SMTPException) as exc:
+            # The message is a courtesy, not the run: one line, never a stop.
             LOGGER.warning("发往 %s 的邮件失败：%s", self.email.to, exc)
 
 

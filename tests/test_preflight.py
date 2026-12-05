@@ -128,7 +128,7 @@ def test_missing_headers_are_survivable(tmp_path: Path) -> None:
     assert finding.blocks_a_run is False
 
 
-def test_doctor_names_where_notifications_go_but_never_the_key(
+def test_doctor_names_where_notifications_go_but_never_the_password(
     tmp_path: Path,
 ) -> None:
     paths = _paths(tmp_path, [{"ktmc_name": "a", "jczy013id": CURRENT_SEMESTER}])
@@ -136,13 +136,6 @@ def test_doctor_names_where_notifications_go_but_never_the_key(
     quiet = _finding(_preflight(paths).offline(), "通知")
     assert quiet.ok is True
     assert "只在终端里显示" in quiet.detail
-
-    loud = _finding(
-        _preflight(paths, notify_url="https://api.day.app/SECRET/{text}").offline(),
-        "通知",
-    )
-    assert "api.day.app" in loud.detail
-    assert "SECRET" not in loud.detail
 
     half = _finding(
         _preflight(paths, notify_email="me@qq.com", smtp_host="smtp.qq.com").offline(),
@@ -155,7 +148,6 @@ def test_doctor_names_where_notifications_go_but_never_the_key(
     both = _finding(
         _preflight(
             paths,
-            notify_url="https://api.day.app/SECRET/{text}",
             notify_email="me@qq.com",
             smtp_host="smtp.qq.com",
             smtp_user="me@qq.com",
@@ -163,7 +155,7 @@ def test_doctor_names_where_notifications_go_but_never_the_key(
         ).offline(),
         "通知",
     )
-    assert "api.day.app 和 me@qq.com" in both.detail
+    assert "me@qq.com" in both.detail
     assert "AUTHCODE" not in both.detail
 
 

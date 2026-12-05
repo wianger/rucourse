@@ -32,11 +32,7 @@ def test_set_setting_reads_each_value_as_its_type(tmp_path: Path) -> None:
     paths = CoursePaths.create(tmp_path)
     assert set_setting(paths, "round_interval_minutes", "10") == 10
     assert set_setting(paths, "requests_per_second", "3") == 3.0
-    assert set_setting(paths, "notify_url", "https://api.day.app/k/{text}") == (
-        "https://api.day.app/k/{text}"
-    )
     # "off" is the word for none, because a config key cannot hold nothing.
-    assert set_setting(paths, "notify_url", "off") == ""
     assert set_setting(paths, "notify_email", "me@qq.com") == "me@qq.com"
     assert set_setting(paths, "notify_email", "off") == ""
 
@@ -48,7 +44,6 @@ def test_set_setting_reads_each_value_as_its_type(tmp_path: Path) -> None:
         ("requests_per_second", "fast", "数字"),
         ("round_interval_minutes", "7", "整除 60"),
         ("requests_per_second", "99999", "上限"),
-        ("notify_url", "api.day.app/key", "网址，或 off"),
         ("notify_email", "me-at-qq", "邮箱地址"),
         ("gap", "3", "没有这项设置"),
     ],

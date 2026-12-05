@@ -20,7 +20,7 @@ LOGGER = logging.getLogger("rucourse")
 
 class RunReporter:
     """Everything the run says about itself: to the log, the screen and the
-    phone."""
+    inbox."""
 
     def __init__(
         self,
@@ -86,7 +86,7 @@ class RunReporter:
 
 
 def summary_text(outcome: RunOutcome) -> str:
-    """The closing panel's first lines, as a phone shows them."""
+    """The closing panel's first lines, as an email carries them."""
     parts = [
         f"已停止：{outcome.reason} · {format_duration(outcome.elapsed)} 内发出 "
         f"{outcome.requests} 个请求"
