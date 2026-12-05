@@ -64,13 +64,11 @@ SELECTION_PARAMS = {
 HOME_URL = "https://jw.ruc.edu.cn/"
 # Where the academic system sends a request whose session it no longer knows.
 SSO_HOST = "v.ruc.edu.cn"
-# Long enough that connections opened just before a round survive to the start
-# of it and last through it. httpx's 5s default drops them while we wait.
+# Long enough that a connection lasts through a Window; httpx's default is 5s.
 KEEPALIVE_EXPIRY_SECONDS = 120.0
 # A selection request that has not answered by now is not going to. Opening a
 # connection has its own budget: DNS, TCP and TLS take seconds here.
 TIMEOUT = httpx.Timeout(10, connect=15, pool=15)
-RETRIES = 1
 
 
 class CourseClient:
@@ -88,7 +86,7 @@ class CourseClient:
         self.server_clock = server_clock or ServerClock(self.clock)
         self._client: httpx.AsyncClient | None = None
         # The Hard limit is on what reaches the academic system, so it sits
-        # where every request leaves: retries and probes included.
+        # where every request leaves: probes included.
         self._hard_limit = RateLimiter(CourseSettings.HARD_LIMIT, self.clock)
 
     async def __aenter__(self) -> CourseClient:
@@ -161,60 +159,40 @@ class CourseClient:
                 "TOKEN": self.cookies.get("token", ""),
             }
         )
-        last_error: Exception | None = None
-        unanswered = False
-        attempts = RETRIES + 1
-        for attempt in range(attempts):
-            try:
-                response = await self._request(
-                    SELECTION_URL,
-                    method="POST",
-                    params=SELECTION_PARAMS,
-                    json=payload,
-                    headers=headers,
-                )
-                lost = _session_lost_reason(response)
-                if lost is not None:
-                    # Proof, not a hunch: every request after this one says the
-                    # same until there is a fresh sign-in, so retrying is
-                    # spending the slot on a known answer. See ADR-0005.
-                    return read_reply(
-                        name, {"errorCode": f"{SESSION_LOST_PREFIX}{lost}"}
-                    )
-                response.raise_for_status()
-                raw_data = cast(object, response.json())
-                data: dict[str, Any]
-                data = (
-                    cast(dict[str, Any], raw_data)
-                    if isinstance(raw_data, dict)
-                    else {
-                        "errorCode": "invalid_json",
-                        "raw": raw_data,
-                    }
-                )
-                return replace(read_reply(name, data), unanswered=unanswered)
-            except (httpx.HTTPError, ValueError) as exc:
-                last_error = exc
-                never_left = (
-                    httpx.ConnectError,
-                    httpx.ConnectTimeout,
-                    httpx.PoolTimeout,
-                )
-                if isinstance(exc, httpx.TransportError):
-                    unanswered = unanswered or not isinstance(exc, never_left)
-                if isinstance(exc, httpx.ConnectTimeout | httpx.PoolTimeout):
-                    # The connection layer is already saturated; trying again
-                    # from inside the slot only holds it longer and adds to the
-                    # queue that caused the timeout.
-                    break
-                if isinstance(exc, httpx.HTTPStatusError | ValueError):
-                    # The server did answer. Asking a struggling one twice as
-                    # often is no help; the Round asks again soon enough.
-                    break
-                if attempt < attempts - 1:
-                    await self.clock.sleep(0.2 * 2**attempt)
-        reply = read_reply(name, {"errorCode": _failure_code(last_error)})
-        return replace(reply, unanswered=unanswered)
+        # Sent once. A retry could go out after the Window has closed, and
+        # the next Round asks again anyway.
+        try:
+            response = await self._request(
+                SELECTION_URL,
+                method="POST",
+                params=SELECTION_PARAMS,
+                json=payload,
+                headers=headers,
+            )
+        except httpx.HTTPError as exc:
+            never_left = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+            reply = read_reply(name, {"errorCode": _failure_code(exc)})
+            # A request that may have arrived could have won the seat.
+            sent = isinstance(exc, httpx.TransportError) and not isinstance(
+                exc, never_left
+            )
+            return replace(reply, unanswered=sent)
+        lost = _session_lost_reason(response)
+        if lost is not None:
+            # Proof, not a hunch: every request after this one says the same
+            # until there is a fresh sign-in. See ADR-0005.
+            return read_reply(name, {"errorCode": f"{SESSION_LOST_PREFIX}{lost}"})
+        try:
+            response.raise_for_status()
+            raw_data = cast(object, response.json())
+        except (httpx.HTTPError, ValueError) as exc:
+            return read_reply(name, {"errorCode": _failure_code(exc)})
+        data: dict[str, Any] = (
+            cast(dict[str, Any], raw_data)
+            if isinstance(raw_data, dict)
+            else {"errorCode": "invalid_json", "raw": raw_data}
+        )
+        return read_reply(name, data)
 
 
 def _session_lost_reason(response: httpx.Response) -> str | None:

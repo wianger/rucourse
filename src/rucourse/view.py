@@ -16,10 +16,8 @@ class RunView:
     phase: Phase
     release_at: datetime | None
     """The Seat release the open or next Window is aimed at. None once finished."""
-    resume_at: datetime | None
-    """When Rounds resume, while in Closure."""
-    next_probe: datetime | None
-    """When the Closure is next probed, while in one."""
+    closed: bool
+    """In Closure: probing once a mark instead of sending Rounds."""
     holding_for: datetime | None
     """The Start time, while the run is holding for `--from`."""
     session_checked_at: datetime | None

@@ -15,7 +15,7 @@ from .clock import Clock, ServerClock, SystemClock
 from .closure import Closure
 from .course import Course, renumber, validate_courses, warn_if_not_current
 from .courses import load_courses, load_headers, save_courses
-from .interlude import CHECK_BUDGET, CHECK_MARGIN, Interlude
+from .interlude import Interlude
 from .ledger import Ledger
 from .notify import Notifier
 from .outcome import Reply
@@ -27,7 +27,7 @@ from .session import SessionKeeper, SessionLostError
 from .settings import CourseSettings
 from .ui import RunDashboard
 from .view import RunView
-from .window import OPENS_BEFORE_MARK, Phase, RoundWindow
+from .window import Phase, RoundWindow
 
 LOGGER = logging.getLogger("rucourse")
 
@@ -104,12 +104,7 @@ class CourseRunner:
             server_clock=self.server_clock,
             session=self.session,
         )
-        self.closure = Closure(
-            clock=self.clock,
-            server_clock=self.server_clock,
-            # Room for the session check before the first morning Window.
-            ends_early=CHECK_BUDGET + CHECK_MARGIN + OPENS_BEFORE_MARK,
-        )
+        self.closure = Closure(window=self.window, clock=self.clock)
         self.limiter = RateLimiter(settings.requests_per_second, self.clock)
         self.ledger = Ledger()
         self.reporter = RunReporter(
@@ -224,8 +219,7 @@ class CourseRunner:
             phase=self.phase(),
             # The mark is on the Server clock; the screen is on ours.
             release_at=self.window.mark() - timedelta(seconds=self.server_clock.offset),
-            resume_at=self.closure.resume_at,
-            next_probe=self.closure.next_probe,
+            closed=self.closure.closed,
             holding_for=self.interlude.holding_for,
             session_checked_at=self.session.checked_at,
             session_renewing=self.session.renewing,

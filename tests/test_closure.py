@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -17,6 +17,7 @@ from rucourse.closure import Closure
 from rucourse.course import Course
 from rucourse.outcome import Reply, read_reply
 from rucourse.settings import CourseSettings
+from rucourse.window import RoundWindow
 
 LATE = datetime(2026, 9, 11, 23, 30, 0)
 NOT_FOUND = "server_error:404"
@@ -49,28 +50,24 @@ def _course() -> Course:
 
 def _closure(clock: FakeClock) -> tuple[Closure, list[Reply]]:
     replies: list[Reply] = []
-    closure = Closure(
-        clock=clock,
-        server_clock=ServerClock(clock),
-        ends_early=98,
-    )
+    closure = Closure(window=RoundWindow(5, ServerClock(clock)), clock=clock)
     return closure, replies
 
 
-async def test_a_closure_is_waited_out_until_the_system_reopens() -> None:
+async def test_a_closure_is_probed_once_a_mark_until_the_system_reopens() -> None:
     clock = FakeClock(LATE)
     closure, replies = _closure(clock)
-    client = NightClient(clock)
+    client = NightClient(clock, open_from=6.5 * 3600)
 
     await clock.run(
         closure.wait(cast(CourseClient, client), _course(), on_reply=replies.append)
     )
 
-    # 23:30 to 06:00 is six and a half hours, probed every fifteen minutes,
-    # ending with room to check the session before the 06:00 Window.
-    assert clock.now() == datetime(2026, 9, 12, 5, 58, 22)
-    assert len(client.sent_at) == 25
-    assert all(reply.error_code == NOT_FOUND for reply in replies)
+    # 23:30 to 06:00, one request at each of the 78 marks, and no Round.
+    assert clock.now() == datetime(2026, 9, 12, 6, 0, 0)
+    assert len(client.sent_at) == 78
+    assert all(reply.error_code == NOT_FOUND for reply in replies[:-1])
+    assert replies[-1].error_code == NO_SEATS
     assert closure.closed is False
 
 
@@ -83,25 +80,8 @@ async def test_a_probe_that_is_answered_ends_the_closure_early() -> None:
         closure.wait(cast(CourseClient, client), _course(), on_reply=replies.append)
     )
 
-    # The fourth probe, at 60 minutes, is the first after the system came back.
-    assert clock.elapsed == pytest.approx(4 * 15 * 60)
+    assert clock.elapsed == pytest.approx(50 * 60)
     assert replies[-1].error_code != NOT_FOUND
-
-
-async def test_it_reopens_on_the_server_clock() -> None:
-    clock = FakeClock(LATE)
-    closure, _replies = _closure(clock)
-    server_clock = closure.server_clock
-    # The server is two minutes ahead of us.
-    at = clock.now().timestamp()
-    server_clock.observe(
-        "Fri, 11 Sep 2026 15:32:00 GMT", sent_at=at, received_at=at
-    )  # 23:32 in UTC+8
-
-    reopens = closure.reopens_at()
-
-    assert reopens.time() == time(6, 0)
-    assert reopens.date() == datetime(2026, 9, 12).date()
 
 
 async def test_the_stop_time_still_ends_a_run_in_closure() -> None:
@@ -144,10 +124,10 @@ async def test_a_round_of_not_found_puts_the_run_into_closure(
     )
 
     assert outcome.pending == ["wanted"]
-    # One round, then only a probe every fifteen minutes until six -- not
-    # seventy-eight more rounds of sixty requests aimed at nothing.
+    # One round, then one probe a mark until six -- not seventy-eight more
+    # rounds of sixty requests aimed at nothing.
     overnight = [sent for sent in client.sent_at if 60 < sent < 6.5 * 3600 - 60]
-    assert len(overnight) <= 26
+    assert len(overnight) <= 78
     resumed = [sent for sent in client.sent_at if sent >= 6.5 * 3600 - 60]
     assert resumed, "rounds did not resume in the morning"
 

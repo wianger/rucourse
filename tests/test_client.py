@@ -26,29 +26,18 @@ async def test_course_client_maps_success(httpx_mock: HTTPXMock) -> None:
     assert result.resolved is True
 
 
-async def test_course_client_retries_then_succeeds(httpx_mock: HTTPXMock) -> None:
+async def test_a_timed_out_request_is_not_sent_again(httpx_mock: HTTPXMock) -> None:
+    """A retry could leave after the Window has closed; the next Round asks."""
     httpx_mock.add_exception(httpx.ReadTimeout("boom"))
-    httpx_mock.add_response(method="POST", json={"errorCode": "success"})
-    async with CourseClient(
-        cookies={"SESSION": "s", "token": "t"},
-        headers={"User-Agent": "ua"},
-    ) as client:
-        result = await client.select("Test Course", {"ktmc_name": "Test Course"})
-    assert result.selected is True
-
-
-async def test_course_client_reports_transport_failure_after_retries(
-    httpx_mock: HTTPXMock,
-) -> None:
-    httpx_mock.add_exception(httpx.ReadTimeout("boom"), is_reusable=True)
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},
     ) as client:
         result = await client.select("Test Course", {"ktmc_name": "Test Course"})
     assert result.selected is False
-    assert result.unproductive is True
+    assert result.unanswered is True
     assert result.error_code.startswith("transport_error:")
+    assert len(httpx_mock.get_requests()) == 1
 
 
 async def test_the_clock_is_read_on_an_open_connection(httpx_mock: HTTPXMock) -> None:
@@ -122,18 +111,6 @@ async def test_an_unreadable_body_is_not_a_transport_failure(
 
     assert result.undelivered is False
     assert result.error_code == "invalid_json"
-
-
-async def test_a_read_timeout_is_still_retried(httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_exception(httpx.ReadTimeout("slow"))
-    httpx_mock.add_response(method="POST", json={"errorCode": "success"})
-    async with CourseClient(
-        cookies={"SESSION": "s", "token": "t"},
-        headers={"User-Agent": "ua"},
-    ) as client:
-        assert (
-            await client.select("Test Course", {"ktmc_name": "Test Course"})
-        ).selected is True
 
 
 async def test_update_cookies_replaces_the_session(httpx_mock: HTTPXMock) -> None:
@@ -243,11 +220,10 @@ async def test_nothing_exceeds_the_hard_limit(
     ("error", "unanswered"),
     [(httpx.ReadTimeout("slow"), True), (httpx.ConnectError("down"), False)],
 )
-async def test_a_reply_says_whether_an_earlier_answer_was_lost(
+async def test_a_reply_says_whether_the_request_may_have_arrived(
     error: httpx.TransportError, unanswered: bool, httpx_mock: HTTPXMock
 ) -> None:
     httpx_mock.add_exception(error)
-    httpx_mock.add_response(json={"errorCode": "eywxt.save.cantXkByCopy.error"})
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},

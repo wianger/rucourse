@@ -55,14 +55,14 @@ def _status(view: RunView, tick: int) -> Text:
 
     if view.phase is Phase.FINISHED:
         return Text(f"{theme.STOPPED} 已结束", theme.STYLE_DIM)
-    if view.phase is Phase.SENDING and view.resume_at is None:
+    if view.phase is Phase.SENDING and not view.closed:
         return Text(
             f"{theme.SENDING} 正在发送，第 {view.rounds} 轮", theme.STYLE_SENDING
         )
-    if view.resume_at is not None:
-        text = f"今晚已关闭，{until(view.resume_at)} 恢复"
-        if view.next_probe is not None:
-            text += f"，下次探测 {view.next_probe:%H:%M}"
+    if view.closed:
+        text = "今晚已关闭，每次放名额时探测一次"
+        if view.release_at is not None:
+            text += f"，下次 {until(view.release_at)}"
     elif view.holding_for is not None:
         text = f"等待到 {until(view.holding_for)}"
     elif view.release_at is not None:

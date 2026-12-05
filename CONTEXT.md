@@ -123,10 +123,9 @@ _Avoid_: rejected, denied, error
 
 **Closure**:
 The academic system has gone away for the night: a whole Round answered with
-nothing but "not found". Seats will be released again when it reopens, at a
-known hour, so a run in Closure waits rather than stops — probing now and then
-in case the night was shorter than usual, and signing in afresh before the
-first Round of the morning.
+nothing but "not found". A run in Closure waits rather than stops: one request
+at each mark instead of a Round, back to Rounds as soon as one is answered, and
+a fresh sign-in if that answer shows the session died overnight.
 _Avoid_: outage, downtime, maintenance, offline
 
 ### Refusal

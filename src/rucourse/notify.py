@@ -13,6 +13,7 @@ import logging
 import smtplib
 import ssl
 import threading
+import time
 from dataclasses import dataclass
 from email.message import EmailMessage
 from typing import TYPE_CHECKING
@@ -76,15 +77,19 @@ class EmailRoute:
         tls = ssl.create_default_context()
         if self.port == 465:
             with smtplib.SMTP_SSL(
-                self.host, self.port, timeout=15, context=tls
+                self.host, self.port, timeout=SMTP_TIMEOUT, context=tls
             ) as smtp:
                 smtp.login(self.user, self.password)
                 smtp.send_message(message)
         else:
-            with smtplib.SMTP(self.host, self.port, timeout=15) as smtp:
+            with smtplib.SMTP(self.host, self.port, timeout=SMTP_TIMEOUT) as smtp:
                 smtp.starttls(context=tls)
                 smtp.login(self.user, self.password)
                 smtp.send_message(message)
+
+
+# Each SMTP step; the run waits for this much at the end, and no longer.
+SMTP_TIMEOUT = 15
 
 
 class Notifier:
@@ -96,7 +101,8 @@ class Notifier:
         url: str = "",
         *,
         email: EmailRoute | None = None,
-        timeout: float = 5.0,
+        # As long as the slowest delivery may take: an email's SMTP timeout.
+        timeout: float = 20.0,
     ) -> None:
         self.url = url.strip()
         self.email = email if email is not None and email.complete else None
@@ -134,9 +140,11 @@ class Notifier:
 
     def wait(self, timeout: float | None = None) -> None:
         """Let what is in flight land -- at the end of a run, when there is
-        nothing left to stall and the summary is the message that matters."""
+        nothing left to stall and the summary is the message that matters.
+        One deadline for them all, since they run at once."""
+        deadline = time.monotonic() + (timeout if timeout is not None else self.timeout)
         for thread in self._threads:
-            thread.join(timeout if timeout is not None else self.timeout)
+            thread.join(max(0.0, deadline - time.monotonic()))
         self._threads = [t for t in self._threads if t.is_alive()]
 
     def _start(self, target: object, text: str) -> None:

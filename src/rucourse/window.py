@@ -52,6 +52,16 @@ class RoundWindow:
         """Never finished -- that is the run's to say."""
         return Phase.INTERLUDE if self.wait_seconds() else Phase.SENDING
 
+    def seconds_to_next_mark(self) -> float:
+        """Seconds until the next mark that is still ahead."""
+        now = self.server_clock.now()
+        past_mark = (
+            (now.minute % self.interval_minutes) * 60
+            + now.second
+            + now.microsecond / 1_000_000
+        )
+        return self.interval_minutes * 60 - past_mark
+
     def mark(self) -> datetime:
         """The Seat release the open -- or next -- window is aimed at, on the
         server's clock."""
