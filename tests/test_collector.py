@@ -325,3 +325,29 @@ async def test_collect_opens_the_selection_page_from_the_last_capture(
         await collect_courses_async(paths=paths)
 
     assert opened == [PERIOD]
+
+
+def test_a_capture_is_saved_owner_only_and_keeps_headers_it_did_not_get(
+    tmp_path: Any,
+) -> None:
+    import stat
+    import sys
+
+    from rucourse.collector import save_capture
+
+    paths = CoursePaths.create(tmp_path)
+    save_capture(paths, [PERIOD], {"User-Agent": "ua", "Cookie": "secret"})
+    assert json.loads(paths.courses_file.read_text(encoding="utf-8")) == [PERIOD]
+    assert json.loads(paths.headers_file.read_text(encoding="utf-8")) == {
+        "User-Agent": "ua"
+    }
+
+    save_capture(paths, [PERIOD, PERIOD], {})
+
+    assert len(json.loads(paths.courses_file.read_text(encoding="utf-8"))) == 2
+    assert json.loads(paths.headers_file.read_text(encoding="utf-8")) == {
+        "User-Agent": "ua"
+    }
+    if sys.platform != "win32":
+        for path in (paths.courses_file, paths.headers_file):
+            assert stat.S_IMODE(path.stat().st_mode) == 0o600

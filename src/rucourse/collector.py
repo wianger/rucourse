@@ -23,8 +23,8 @@ from ruclogin.settings import load_settings as load_login_settings
 
 from .client import filter_headers
 from .course import SEMESTER_FIELD, Course
-from .courses import load_courses
-from .paths import CoursePaths
+from .courses import load_courses, save_headers
+from .paths import CoursePaths, write_atomically
 
 
 def _name(payload: Mapping[str, Any]) -> str:
@@ -240,11 +240,24 @@ async def collect_courses_async(
     saved = merged_list(
         [c.payload for c in previous], collector.payloads, replace=replace, voice=voice
     )
-    with paths.courses_file.open("w", encoding="utf-8") as file:
-        json.dump(saved, file, ensure_ascii=False, indent=2)
-    with paths.headers_file.open("w", encoding="utf-8") as file:
-        json.dump(collector.headers, file, ensure_ascii=False, indent=2)
+    save_capture(paths, saved, collector.headers)
     return saved
+
+
+def save_capture(
+    paths: CoursePaths, payloads: list[dict[str, Any]], headers: dict[str, str]
+) -> None:
+    """Write both files whole and owner-only, or leave each as it was.
+
+    No headers this time keeps the last ones: an empty file would send every
+    request with none of them.
+    """
+    paths.ensure()
+    write_atomically(
+        paths.courses_file, json.dumps(payloads, ensure_ascii=False, indent=2)
+    )
+    if headers:
+        save_headers(paths, headers)
 
 
 def merged_list(
