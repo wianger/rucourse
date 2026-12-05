@@ -15,14 +15,14 @@ git clone https://github.com/wianger/rucourse.git
 cd rucourse
 uv sync
 uv run playwright install chromium
-uv run rucourse setup     # 登录、在浏览器里把想选的课各点一次、检查配置
+uv run rucourse login     # 登录，第一次会问学号和密码
+uv run rucourse collect   # 在浏览器里把想选的课各点一次
 uv run rucourse run
 ```
 
 ## 命令
 
 ```bash
-uv run rucourse setup      # 第一次使用：依次 login、collect、doctor
 uv run rucourse login      # 登录；第一次会问学号和密码
 uv run rucourse collect    # 在浏览器里抓取选课请求，追加到已有列表（--replace 重新开始）
 uv run rucourse courses    # 查看课程；courses move 2 1 调整顺序，courses remove 2 删除

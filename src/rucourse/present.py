@@ -119,17 +119,6 @@ def courses_table(courses: list[tuple[int, str, str]]) -> Panel:
     return theme.frame(table, title)
 
 
-def step(console: Console, number: int, total: int, title: str) -> None:
-    """A `setup` step header, in the same frame as everything else."""
-    console.print()
-    console.print(
-        Text.assemble(
-            (f"第 {number}/{total} 步", theme.STYLE_TITLE),
-            (f"  {title}", ""),
-        )
-    )
-
-
 def confirm_the_risk(console: Console, *, assume_yes: bool) -> None:
     """Make sure somebody has accepted what a real run means, or stop."""
     if assume_yes:

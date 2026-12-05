@@ -189,60 +189,6 @@ def test_login_signs_in_to_this_tools_own_login_directory(
     }
 
 
-def test_setup_runs_the_first_run_in_order_and_says_what_is_next(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    steps: list[str] = []
-
-    def fake_sign_in(_paths: object, **_kwargs: object) -> None:
-        steps.append("login")
-
-    async def fake_collect(
-        *, paths: CoursePaths, trace: bool = False
-    ) -> list[dict[str, str]]:
-        del trace
-        steps.append("collect")
-        paths.ensure()
-        paths.courses_file.write_text(json.dumps(COURSES), encoding="utf-8")
-        return COURSES
-
-    monkeypatch.setattr(cli_module, "sign_in", fake_sign_in)
-    monkeypatch.setattr(cli_module, "collect_courses_async", fake_collect)
-
-    result = CliRunner().invoke(app, ["setup", "--config-dir", str(tmp_path)])
-
-    assert steps == ["login", "collect"]
-    # No session is saved in the temporary directory, so the offline check
-    # cannot be sound -- and setup says so rather than pretending.
-    assert result.exit_code == 1, result.output
-    assert "第 3/3 步" in result.output
-
-
-def test_setup_stops_when_nothing_was_captured(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    steps: list[str] = []
-
-    def fake_sign_in(_paths: object, **_kwargs: object) -> None:
-        steps.append("login")
-
-    async def fake_collect(
-        *, paths: CoursePaths, trace: bool = False
-    ) -> list[dict[str, str]]:
-        del paths, trace
-        steps.append("collect")
-        return []
-
-    monkeypatch.setattr(cli_module, "sign_in", fake_sign_in)
-    monkeypatch.setattr(cli_module, "collect_courses_async", fake_collect)
-
-    result = CliRunner().invoke(app, ["setup", "--config-dir", str(tmp_path)])
-
-    assert result.exit_code == 1
-    assert "没有抓到课程" in result.output
-    assert "第 3/" not in result.output
-
-
 def test_json_output_for_scripts(tmp_path: Path) -> None:
     import json
 

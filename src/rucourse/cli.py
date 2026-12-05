@@ -30,7 +30,6 @@ from .present import (
     print_report,
     settings_table,
     shown,
-    step,
 )
 from .settings import load_settings, set_setting
 from .ui import RunDashboard
@@ -210,31 +209,6 @@ def login(
         browser=browser,
         trace=trace,
     )
-
-
-@app.command()
-def setup(
-    config_dir: ConfigDir = None,
-) -> None:
-    """第一次使用：依次登录、抓取课程、检查配置，哪一步失败就停在哪一步。"""
-    paths = CoursePaths.create(config_dir)
-    configure_logging(paths.log_file, verbose=True, console=console)
-    step(console, 1, 3, "登录。")
-    sign_in(paths.login_paths)
-    step(console, 2, 3, "抓取想选的课。")
-    captured = run_async(collect_courses_async(paths=paths))
-    if not captured:
-        console.print(
-            "[red]没有抓到课程。[/red]请运行 `rucourse collect`，把想选的课各点一次，"
-            "再运行 `rucourse doctor`。"
-        )
-        raise typer.Exit(1)
-    step(console, 3, 3, "检查配置。")
-    report = PreFlight(paths=paths, settings=load_settings(paths)).offline()
-    print_report(console, report)
-    if not report.sound:
-        raise typer.Exit(1)
-    console.print("\n[bold]下一步：[/bold]`uv run rucourse run`")
 
 
 @app.command()
