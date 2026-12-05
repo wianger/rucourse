@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from rucourse.course import Course, renumber, validate_courses
+from rucourse.course import Course, renumber
 from rucourse.courses import load_courses, load_headers, save_courses, save_headers
 from rucourse.paths import CoursePaths
 
@@ -26,17 +26,6 @@ def test_semester_label_tolerates_a_missing_code() -> None:
     assert _course("x", "2023-2024-1").semester_label.startswith("2023-2024")
     # A hand-written course file must not crash the run with an IndexError.
     assert Course.from_payload({"ktmc_name": "x"}, 0).semester_label == "<unknown>"
-
-
-def test_validate_rejects_payloads_missing_required_fields() -> None:
-    with pytest.raises(ValueError, match="ktmc_name 或 jczy013id"):
-        validate_courses([Course.from_payload({"ktmc_name": "c"}, 0)])
-
-
-def test_validate_rejects_a_course_list_mixing_semesters() -> None:
-    courses = [_course("a", "2024-2025-1", 0), _course("b", "2025-2026-1", 1)]
-    with pytest.raises(ValueError, match="混有多个学期"):
-        validate_courses(courses)
 
 
 def test_missing_course_file_reads_as_empty(tmp_path: Path) -> None:

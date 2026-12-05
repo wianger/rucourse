@@ -13,7 +13,7 @@ from ruclogin import LoginSession
 from .client import CourseClient
 from .clock import Clock, ServerClock, SystemClock
 from .closure import Closure
-from .course import Course, renumber, validate_courses, warn_if_not_current
+from .course import Course, renumber
 from .courses import load_courses, load_headers, save_courses
 from .interlude import Interlude
 from .ledger import Ledger
@@ -127,8 +127,8 @@ class CourseRunner:
         if not self.pending:
             msg = "课程列表是空的，请先运行 `rucourse collect`。"
             raise ValueError(msg)
-        validate_courses(self.pending)
-        warn_if_not_current(self.pending)
+        # The rest of the list's checks are the pre-flight's, which --force
+        # can overrule; repeating them here would not let it.
         headers = load_headers(self.paths)
         cookies = await self.session.cookies(checked=self.session_checked)
         started_at = self.clock.monotonic()

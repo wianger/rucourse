@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from .semesters import code2semester, selectable_code
+from .semesters import code2semester
 
 LOGGER = logging.getLogger("rucourse")
 
@@ -64,31 +64,3 @@ class Course:
 def renumber(courses: Sequence[Course]) -> list[Course]:
     """Re-rank a list, so no Course carries a stale position."""
     return [course.at(position) for position, course in enumerate(courses)]
-
-
-def validate_courses(courses: Sequence[Course]) -> None:
-    """A stale courses.json passes a cookie check and then fails all night."""
-    incomplete = [
-        course.row for course in courses if not course.semester_code or not course.name
-    ]
-    if incomplete:
-        msg = (
-            f"第 {incomplete} 条课程缺少 {NAME_FIELD} 或 {SEMESTER_FIELD}，"
-            "请重新运行 `rucourse collect`。"
-        )
-        raise ValueError(msg)
-    codes = {course.semester_code for course in courses}
-    if len(codes) > 1:
-        msg = (
-            f"课程列表混有多个学期（{'、'.join(sorted(codes))}），"
-            "请重新运行 `rucourse collect`。"
-        )
-        raise ValueError(msg)
-
-
-def warn_if_not_current(courses: Sequence[Course]) -> None:
-    """A list for another semester passes every other check and wins nothing."""
-    current = selectable_code()
-    for code in {course.semester_code for course in courses}:
-        if code != current:
-            LOGGER.warning("课程列表是 %s 的，现在不在选课期。", code)
