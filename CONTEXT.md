@@ -19,8 +19,8 @@ interpreted beyond the two fields the glossary names.
 _Avoid_: body, request, course data
 
 **Preference position**:
-A Course's rank in `courses.json`, first being most wanted. What the list shows
-and what tells two Courses of one name apart; requests are shared equally.
+A Course's row in `courses.json`, in the order it was captured. What the list
+shows and what tells two Courses of one name apart; requests are shared equally.
 _Avoid_: priority, index, order
 
 ### Timing

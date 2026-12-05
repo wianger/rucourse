@@ -92,14 +92,6 @@ def test_courses_list_says_what_to_do_when_empty(tmp_path: Path) -> None:
     assert "rucourse collect" in result.output
 
 
-def test_courses_move_changes_the_preference_order(tmp_path: Path) -> None:
-    args = _with_courses(tmp_path)
-    runner = CliRunner()
-    assert runner.invoke(app, ["courses", "move", "2", "1", *args]).exit_code == 0
-    result = runner.invoke(app, ["courses", "list", *args])
-    assert result.output.index("编译") < result.output.index("算法")
-
-
 def test_courses_remove_drops_one_entry(tmp_path: Path) -> None:
     args = _with_courses(tmp_path)
     runner = CliRunner()

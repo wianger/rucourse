@@ -93,12 +93,6 @@ def settings_table(settings: dict[str, object]) -> RenderableType:
     return theme.frame(table, "设置")
 
 
-REORDER_NOTE = Text(
-    "每门课分到的请求一样多；`rucourse courses move` 可以调整顺序。",
-    style=theme.STYLE_DIM,
-)
-
-
 def courses_table(courses: list[tuple[int, str, str]]) -> Panel:
     """(position, name, semester), in Preference position order. Every
     Course in a list shares one Semester code, so it is the title, not a

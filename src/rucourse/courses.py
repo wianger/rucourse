@@ -53,16 +53,6 @@ def save_courses(paths: CoursePaths, courses: Sequence[Course]) -> None:
     )
 
 
-def move_course(paths: CoursePaths, position: int, to: int) -> Course:
-    """Put the course at *position* at *to*; both counted from 1."""
-    entries = load_courses(paths)
-    for index in (position, to):
-        _check_position(index, entries)
-    entries.insert(to - 1, entries.pop(position - 1))
-    save_courses(paths, renumber(entries))
-    return entries[to - 1]
-
-
 def remove_course(paths: CoursePaths, position: int) -> Course:
     """Drop the course at *position*, counted from 1."""
     entries = load_courses(paths)

@@ -19,12 +19,11 @@ from .commands import (
     run_night,
     settings_overrides,
 )
-from .courses import load_courses, move_course, remove_course
+from .courses import load_courses, remove_course
 from .logging_utils import configure_logging
 from .paths import CoursePaths
 from .preflight import PreFlight, PreFlightReport
 from .present import (
-    REORDER_NOTE,
     courses_table,
     paths_table,
     print_report,
@@ -315,7 +314,6 @@ def courses_list(
             [(course.row, course.name, course.semester_label) for course in entries]
         )
     )
-    console.print(REORDER_NOTE)
 
 
 @courses_app.command("remove")
@@ -326,17 +324,6 @@ def courses_remove(
     """从列表里删掉一门课。"""
     dropped = remove_course(CoursePaths.create(config_dir), position)
     console.print(f"已删除 {dropped.name}。")
-
-
-@courses_app.command("move")
-def courses_move(
-    position: Annotated[int, typer.Argument(help="`courses list` 里的序号。")],
-    to: Annotated[int, typer.Argument(help="新的序号。")],
-    config_dir: ConfigDir = None,
-) -> None:
-    """调整课程顺序。"""
-    moved = move_course(CoursePaths.create(config_dir), position, to)
-    console.print(f"已把 {moved.name} 移到第 {to} 位。")
 
 
 def _report(report: PreFlightReport, *, as_json: bool) -> None:

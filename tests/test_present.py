@@ -11,7 +11,6 @@ from rucourse import theme
 from rucourse.paths import CoursePaths
 from rucourse.preflight import Finding, PreFlightReport, Severity
 from rucourse.present import (
-    REORDER_NOTE,
     courses_table,
     paths_table,
     print_report,
@@ -77,7 +76,6 @@ def test_courses_table_shows_position_first_and_how_to_reorder() -> None:
     assert "课程" in out
     assert "1  高等数学" in out
     assert "2  线性代数" in out
-    assert "每门课分到的请求一样多" in _plain(REORDER_NOTE)
 
 
 def test_settings_table_is_framed() -> None:
