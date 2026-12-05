@@ -42,14 +42,14 @@ def test_config_roundtrip(tmp_path: Path) -> None:
         ).exit_code
         == 0
     )
-    result = runner.invoke(app, ["config", "get", "round_interval_minutes", *args])
+    result = runner.invoke(app, ["config", "list", *args])
     assert result.exit_code == 0
     assert "10" in result.output
 
 
 def test_config_rejects_unknown_key(tmp_path: Path) -> None:
     result = CliRunner().invoke(
-        app, ["config", "get", "nope", "--config-dir", str(tmp_path)]
+        app, ["config", "set", "nope", "1", "--config-dir", str(tmp_path)]
     )
     assert result.exit_code != 0
 
@@ -81,9 +81,9 @@ def test_bare_courses_and_config_list_as_they_do_in_the_app(tmp_path: Path) -> N
     courses = CliRunner().invoke(app, ["courses", *args])
     assert courses.exit_code == 0
     assert "算法" in courses.output
-    config = CliRunner().invoke(app, ["config", "--json", *args])
+    config = CliRunner().invoke(app, ["config", *args])
     assert config.exit_code == 0
-    assert '"round_interval_minutes"' in config.output
+    assert "round_interval_minutes" in config.output
 
 
 def test_courses_list_says_what_to_do_when_empty(tmp_path: Path) -> None:
@@ -174,43 +174,16 @@ def test_login_signs_in_to_this_tools_own_login_directory(
     assert result.exit_code == 0, result.output
     assert seen[0] == CoursePaths.create(tmp_path).login_paths
     assert seen[1] == {
-        "username": None,
-        "password": None,
         "browser": "chrome",
         "trace": False,
     }
-
-
-def test_json_output_for_scripts(tmp_path: Path) -> None:
-    import json
-
-    paths = CoursePaths.create(tmp_path)
-    paths.ensure()
-    paths.courses_file.write_text(
-        json.dumps([{"ktmc_name": "算法", "jczy013id": "2026-2027-1"}]),
-        encoding="utf-8",
-    )
-    base = ["--config-dir", str(tmp_path)]
-    courses = CliRunner().invoke(app, ["courses", "list", "--json", *base])
-    assert json.loads(courses.output) == [
-        {"position": 1, "name": "算法", "semester": "2026-2027-1"}
-    ]
-    settings = CliRunner().invoke(app, ["config", "list", "--json", *base])
-    assert json.loads(settings.output)["round_interval_minutes"] == 5
-    doctor = CliRunner().invoke(app, ["doctor", "--json", *base])
-    report = json.loads(doctor.output)
-    assert report["sound"] is False
-    assert doctor.exit_code == 1
-    assert any(f["name"] == "学号密码" and not f["ok"] for f in report["findings"])
 
 
 def test_the_mail_password_is_never_printed(tmp_path: Path) -> None:
     args = ["--config-dir", str(tmp_path)]
     for command in (
         ["config", "set", "smtp_password", "AUTHCODE", *args],
-        ["config", "get", "smtp_password", *args],
         ["config", "list", *args],
-        ["config", "list", "--json", *args],
     ):
         result = CliRunner().invoke(app, command)
         assert result.exit_code == 0

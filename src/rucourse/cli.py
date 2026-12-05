@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import json
-from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated
 
@@ -22,7 +20,7 @@ from .commands import (
 from .courses import load_courses, remove_course
 from .logging_utils import configure_logging
 from .paths import CoursePaths
-from .preflight import PreFlight, PreFlightReport
+from .preflight import PreFlight
 from .present import (
     courses_table,
     paths_table,
@@ -41,15 +39,6 @@ ConfigDir = Annotated[
         help="使用单独的状态目录。",
     ),
 ]
-
-
-AsJson = Annotated[
-    bool, typer.Option("--json", help="输出 JSON 而不是表格，供脚本使用。")
-]
-
-
-def _emit_json(data: object) -> None:
-    typer.echo(json.dumps(data, ensure_ascii=False, indent=2, default=str))
 
 
 def _show_version(value: bool) -> None:
@@ -181,14 +170,6 @@ def collect(
 
 @app.command()
 def login(
-    username: Annotated[
-        str | None,
-        typer.Option("--username", help="登录前先保存这个学号。"),
-    ] = None,
-    password: Annotated[
-        str | None,
-        typer.Option("--password", help="登录前先保存这个密码。"),
-    ] = None,
     browser: Annotated[
         str | None,
         typer.Option("--browser", help="chromium（自带）、chrome 或 msedge。"),
@@ -203,8 +184,6 @@ def login(
     # one is given -- not wherever `ruclogin` would put it on its own.
     sign_in(
         CoursePaths.create(config_dir).login_paths,
-        username=username,
-        password=password,
         browser=browser,
         trace=trace,
     )
@@ -213,14 +192,14 @@ def login(
 @app.command()
 def doctor(
     config_dir: ConfigDir = None,
-    as_json: AsJson = False,
 ) -> None:
     """检查配置和登录，和 run 启动前的检查相同。"""
     paths = CoursePaths.create(config_dir)
     settings = load_settings(paths)
-    configure_logging(paths.log_file, verbose=not as_json, console=console)
+    configure_logging(paths.log_file, verbose=True, console=console)
     report = run_async(PreFlight(paths=paths, settings=settings).online())
-    _report(report, as_json=as_json)
+    print_report(console, report)
+    raise typer.Exit(0 if report.sound else 1)
 
 
 @app.command()
@@ -235,38 +214,18 @@ def paths(
 def config_main(
     ctx: typer.Context,
     config_dir: ConfigDir = None,
-    as_json: AsJson = False,
 ) -> None:
     if ctx.invoked_subcommand is None:
-        config_list(config_dir=config_dir, as_json=as_json)
+        config_list(config_dir=config_dir)
 
 
 @config_app.command("list")
 def config_list(
     config_dir: ConfigDir = None,
-    as_json: AsJson = False,
 ) -> None:
     """列出全部设置和当前值。"""
     settings = load_settings(CoursePaths.create(config_dir))
-    if as_json:
-        data = settings.model_dump()
-        data["smtp_password"] = shown("smtp_password", data["smtp_password"])
-        _emit_json(data)
-        return
     console.print(settings_table(settings.model_dump()))
-
-
-@config_app.command("get")
-def config_get(
-    key: str,
-    config_dir: ConfigDir = None,
-) -> None:
-    """显示一项设置。"""
-    settings = load_settings(CoursePaths.create(config_dir))
-    data = settings.model_dump()
-    if key not in data:
-        raise typer.BadParameter(f"没有这项设置：{key}")
-    console.print(shown(key, data[key]))
 
 
 @config_app.command("set")
@@ -284,28 +243,18 @@ def config_set(
 def courses_main(
     ctx: typer.Context,
     config_dir: ConfigDir = None,
-    as_json: AsJson = False,
 ) -> None:
     if ctx.invoked_subcommand is None:
-        courses_list(config_dir=config_dir, as_json=as_json)
+        courses_list(config_dir=config_dir)
 
 
 @courses_app.command("list")
 def courses_list(
     config_dir: ConfigDir = None,
-    as_json: AsJson = False,
 ) -> None:
     """列出已抓取的课程。"""
     paths = CoursePaths.create(config_dir)
     entries = load_courses(paths)
-    if as_json:
-        _emit_json(
-            [
-                {"position": c.row, "name": c.name, "semester": c.semester_code}
-                for c in entries
-            ]
-        )
-        return
     if not entries:
         console.print("还没有抓取课程，请运行 `rucourse collect`。")
         return
@@ -324,20 +273,6 @@ def courses_remove(
     """从列表里删掉一门课。"""
     dropped = remove_course(CoursePaths.create(config_dir), position)
     console.print(f"已删除 {dropped.name}。")
-
-
-def _report(report: PreFlightReport, *, as_json: bool) -> None:
-    """A pre-flight, printed, with the exit code its verdict deserves."""
-    if as_json:
-        _emit_json(
-            {
-                "sound": report.sound,
-                "findings": [asdict(finding) for finding in report.findings],
-            }
-        )
-    else:
-        print_report(console, report)
-    raise typer.Exit(0 if report.sound else 1)
 
 
 def entry_point() -> None:
