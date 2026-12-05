@@ -253,8 +253,8 @@ class SimulatedSession:
         self.check_seconds = check_seconds
         self.expires_after = expires_after
         self.reauth_seconds = reauth_seconds
-        # Whether anyone is awake to finish the sign-in. False is the
-        # unattended case.
+        # Whether a sign-in can succeed at all. False stands for one that
+        # never can, such as a wrong password.
         self.recovers = recovers
         self.checks: list[tuple[float, float]] = []
         self.reauths: list[tuple[float, float]] = []

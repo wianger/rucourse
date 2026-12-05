@@ -361,10 +361,10 @@ async def test_a_session_nobody_can_restore_stops_the_run(
 ) -> None:
     """A run that cannot win must stop, not go quiet.
 
-    Measured before this was fixed: with the session dead halfway through a
-    two-hour night and nobody at the keyboard, eighteen of the eighteen
-    remaining rounds sent nothing at all, while the run went on retrying the
-    sign-in every ten seconds and looking perfectly healthy.
+    A session no sign-in can restore -- a wrong password, a locked account --
+    would otherwise leave every remaining round sending nothing while the run
+    looked perfectly healthy. (One that merely did not finish is tried again
+    at a later Interlude; see `SessionKeeper.renew`.)
     """
     died_at = scenario.for_seconds / 3
     scenario.session = SimulatedSession(

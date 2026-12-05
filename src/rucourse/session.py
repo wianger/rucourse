@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
-from datetime import datetime
+from collections.abc import Callable, Mapping
+from datetime import datetime, timedelta
 
 from ruclogin import (
+    AccountLockedError,
     LoginSession,
     MissingCredentialsError,
     SessionState,
+    WrongPasswordError,
     check_cookies_detailed,
 )
 
@@ -19,12 +21,17 @@ LOGGER = logging.getLogger("rucourse")
 DOMAIN = "jw"
 
 CHECK_TIMEOUT_SECONDS = 30.0
+# After a sign-in that did not finish, the next is left for a later Interlude:
+# the page or the captcha that failed it is unlikely to be different seconds on.
+RETRY_GAP = timedelta(minutes=5)
 
 
 class SessionLostError(RuntimeError):
-    """The session is gone and cannot be restored from where the run stands.
+    """The session is gone and no sign-in can bring it back without a person:
+    no saved password, a wrong one, or a locked account.
 
-    Raised rather than logged: every later request would be refused.
+    Raised rather than logged: every later request would be refused. A sign-in
+    that merely did not finish is not this; it is tried again later.
     """
 
 
@@ -40,9 +47,14 @@ class SessionKeeper:
         *,
         login_session: LoginSession,
         dashboard: RunDashboard,
+        notify: Callable[[str], None] | None = None,
     ) -> None:
         self.login_session = login_session
         self.dashboard = dashboard
+        self.notify = notify
+        """Where a failed or recovered sign-in is told to someone away."""
+        self.failed_at: datetime | None = None
+        """When the last sign-in failed, while the session is still lost."""
         # The dashboard's clock, not a fourth parameter: the time a check
         # happened is shown on the same screen, so it is read on that clock.
         self.clock = dashboard.clock
@@ -96,8 +108,14 @@ class SessionKeeper:
 
         *rejected* is the session found refused, the client's own by default.
         A different one saved meanwhile is another tool's sign-in and is used.
-        A sign-in that does not finish ends the run rather than silently retrying.
+        A sign-in that does not finish leaves the session lost until a later
+        Interlude tries again, for as long as the run lasts: seat releases
+        are only at fixed times, and stopping would miss all the rest.
         """
+        now = self.clock.now()
+        if self.failed_at is not None and now - self.failed_at < RETRY_GAP:
+            LOGGER.info("上次重新登录刚失败，下次空闲时再试。")
+            return
         LOGGER.warning("登录已失效，重新登录。")
         self.renewing = True
         try:
@@ -114,14 +132,32 @@ class SessionKeeper:
             # look (under --config-dir); `rucourse login` asks and saves here.
             msg = "登录已失效，没有保存学号和密码。请运行 `rucourse login` 后重新开始。"
             raise SessionLostError(msg) from exc
-        except (TimeoutError, RuntimeError, OSError) as exc:
+        except (WrongPasswordError, AccountLockedError) as exc:
+            # Trying again would only bring a lock closer, or prolong one.
             msg = (
-                f"登录已失效，重新登录没有成功（{exc}）。"
-                "请运行 `rucourse login` 登录后重新开始。"
+                f"登录已失效，重新登录被拒绝（{exc}）。"
+                "请运行 `rucourse login` 后重新开始。"
             )
             raise SessionLostError(msg) from exc
+        except (TimeoutError, RuntimeError, OSError) as exc:
+            first = self.failed_at is None
+            self.failed_at = self.clock.now()
+            msg = (
+                f"登录已失效，重新登录没有成功（{exc}）。"
+                "下次空闲时会再试，直到停止时间。"
+            )
+            LOGGER.warning(msg)
+            # Once per outage: a night of retries is not a night of email.
+            if first and self.notify is not None:
+                self.notify(msg)
+            return
         finally:
             self.renewing = False
+        if self.failed_at is not None:
+            self.failed_at = None
+            LOGGER.info("重新登录成功，继续运行。")
+            if self.notify is not None:
+                self.notify("重新登录成功，继续运行。")
         self.checked_at = self.clock.now()
         # The client must be handed the fresh cookies, or re-authenticating is
         # a no-op.

@@ -90,11 +90,18 @@ class CourseRunner:
         self.dashboard = dashboard or RunDashboard(
             Console(), enabled=False, clock=self.clock
         )
+        self.ledger = Ledger()
+        self.reporter = RunReporter(
+            ledger=self.ledger,
+            dashboard=self.dashboard,
+            notifier=Notifier.from_settings(settings),
+        )
         self.session = session or SessionKeeper(
             login_session=LoginSession(
                 paths=paths.login_paths, console=self.dashboard.console
             ),
             dashboard=self.dashboard,
+            notify=self.reporter.notifier.send,
         )
         self.window = RoundWindow(settings.round_interval_minutes, self.server_clock)
         self.interlude = Interlude(
@@ -105,12 +112,6 @@ class CourseRunner:
         )
         self.closure = Closure(window=self.window, clock=self.clock)
         self.limiter = RateLimiter(settings.requests_per_second, self.clock)
-        self.ledger = Ledger()
-        self.reporter = RunReporter(
-            ledger=self.ledger,
-            dashboard=self.dashboard,
-            notifier=Notifier.from_settings(settings),
-        )
         self.client_factory = client_factory
         self.stop_time = stop_time
         self.start_time = start_time

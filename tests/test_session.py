@@ -86,19 +86,63 @@ async def test_a_check_that_times_out_keeps_the_session(
     assert client.cookies == {"SESSION": "fresh", "token": "fresh"}
 
 
-async def test_a_failed_relogin_ends_the_run(
+async def test_a_failed_relogin_is_tried_again_later_not_the_end(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A run whose session is dead and cannot be renewed sends nothing for the
-    rest of the night while looking healthy. Ending it, and saying so, is
-    worth more.
-    """
+    """Seats are released only at fixed times; a run that stopped on one
+    failed sign-in would miss every one left in the night."""
+    from fake_clock import FakeClock
+
+    from rucourse.session import RETRY_GAP
+
+    monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
+    told: list[str] = []
+    tries: list[object] = []
+
+    class FlakySession(StubLoginSession):
+        async def interactive_login(self, *_args: Any, **_kwargs: Any) -> Any:
+            tries.append(None)
+            if len(tries) < 3:
+                msg = "登录页面打不开"
+                raise TimeoutError(msg)
+            return {"SESSION": "fresh", "token": "fresh"}
+
+    clock = FakeClock()
+    keeper = SessionKeeper(
+        login_session=cast(Any, FlakySession({"SESSION": "s"})),
+        dashboard=RunDashboard(Console(), enabled=False, clock=clock),
+        notify=told.append,
+    )
+    client = StubClient()
+
+    await keeper.check(cast(CourseClient, client))  # fails, says so
+    await keeper.check(cast(CourseClient, client))  # too soon: not tried
+    assert len(tries) == 1
+    clock.advance(RETRY_GAP.total_seconds())
+    await keeper.check(cast(CourseClient, client))  # fails again, quietly
+    clock.advance(RETRY_GAP.total_seconds())
+    await keeper.check(cast(CourseClient, client))  # works
+
+    assert len(tries) == 3
+    assert client.cookies == {"SESSION": "fresh", "token": "fresh"}
+    # One email for the outage and one for the recovery, not one per try.
+    assert len(told) == 2
+    assert "下次空闲时会再试" in told[0]
+    assert "重新登录成功" in told[1]
+
+
+@pytest.mark.parametrize("refusal", ["wrong", "locked"])
+async def test_a_refused_relogin_ends_the_run(
+    refusal: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Retrying a wrong password, or into a lock, only makes it worse."""
+    from ruclogin import AccountLockedError, WrongPasswordError
+
     monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
 
     class RefusingSession(StubLoginSession):
         async def interactive_login(self, *_args: Any, **_kwargs: Any) -> Any:
-            msg = "nobody signed in"
-            raise TimeoutError(msg)
+            raise WrongPasswordError if refusal == "wrong" else AccountLockedError
 
     with pytest.raises(SessionLostError, match="rucourse login"):
         await _keeper(RefusingSession({"SESSION": "s"})).check(
