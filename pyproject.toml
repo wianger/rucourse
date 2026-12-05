@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "rucourse"
-version = "1.0.0a2"
+version = "1.0.0a3"
 description = "A modern CLI tool for RUC course selection."
 readme = "README.md"
 requires-python = ">=3.12"

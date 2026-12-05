@@ -24,8 +24,8 @@ class Course:
     name: str
     semester_code: str
     position: int
-    """Preference rank, 0 being most wanted. 0-based because the weighting in
-    the runner is ``weight ** position`` and the top choice must weigh 1."""
+    """Place in the saved list, 0 first. It names the course in the ledger and
+    on screen; requests are shared evenly, whatever the place."""
     payload: dict[str, Any]
 
     @classmethod

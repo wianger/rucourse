@@ -23,7 +23,7 @@ class Closure:
     """The academic system has gone away for the night: all is "not found".
 
     A run in Closure sends one probe per mark instead of a Round, and resumes
-    Rounds once one is answered. See ADR-0005.
+    Rounds once one is answered. See Closure in CONTEXT.md.
     """
 
     def __init__(self, *, window: RoundWindow, clock: Clock) -> None:
