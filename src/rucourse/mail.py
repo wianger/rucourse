@@ -54,6 +54,8 @@ class Mail:
     sections: tuple[Section, ...] = ()
     table: tuple[tuple[str, str, str], ...] = ()
     """(course, requests, replies) rows."""
+    label: str = ""
+    """The tag above the headline; the tone's own word when empty."""
 
     def text(self) -> str:
         lines = [self.title]
@@ -71,7 +73,10 @@ class Mail:
         return "\n".join(lines) + "\n"
 
     def html(self, at: datetime) -> str:
-        blocks = [_pill(_TONES[self.tone][0], self.tone), _headline(self.title)]
+        blocks = [
+            _pill(self.label or _TONES[self.tone][0], self.tone),
+            _headline(self.title),
+        ]
         blocks += [_paragraph(line) for line in self.body]
         if self.facts:
             blocks.append(_facts(self.facts))
@@ -89,6 +94,7 @@ class Mail:
             dark_tints="".join(
                 f".pill-{tone.value}{{color:{d_fg}!important;"
                 f"background:{d_tint}!important}}"
+                f".tone-{tone.value}{{color:{d_fg}!important}}"
                 for tone, (_, _, _, d_fg, d_tint) in _TONES.items()
             ),
         )
@@ -118,19 +124,24 @@ def _paragraph(text: str) -> str:
 
 
 def _facts(facts: tuple[tuple[str, str], ...]) -> str:
+    """Equal tiles in a row, a small gap between them."""
+    width = f"{100 // len(facts)}%"
+    last = len(facts) - 1
     cells = "".join(
-        '<td class="tile" style="padding:12px 14px;background:#f6f7f9;'
-        'border-radius:10px;" valign="top">'
+        f'<td width="{width}" valign="top" style="padding:0 '
+        f'{0 if i == last else 4}px 0 {0 if i == 0 else 4}px;">'
+        '<div class="tile" style="padding:12px 14px;background:#f6f7f9;'
+        'border-radius:10px;">'
         '<div class="mute" style="font-size:12px;color:#6b7280;">'
         f"{escape(label)}</div>"
         '<div class="ink" style="margin-top:4px;font-size:17px;font-weight:600;'
-        f'color:#0b0f19;">{escape(value)}</div></td>'
-        + ('<td style="width:8px;"></td>' if i < len(facts) - 1 else "")
+        f'color:#0b0f19;">{escape(value)}</div></div></td>'
         for i, (label, value) in enumerate(facts)
     )
     return (
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
-        f'style="margin-top:20px;border-collapse:separate;"><tr>{cells}</tr></table>'
+        'style="margin-top:20px;table-layout:fixed;">'
+        f"<tr>{cells}</tr></table>"
     )
 
 
@@ -142,8 +153,9 @@ def _section(section: Section) -> str:
         for item in section.items
     )
     return (
-        '<div style="margin-top:22px;font-size:12px;font-weight:600;'
-        f'letter-spacing:.04em;color:{fg};">{escape(section.label)}</div>'
+        f'<div class="tone-{section.tone.value}" style="margin-top:22px;'
+        "font-size:12px;font-weight:600;letter-spacing:.04em;"
+        f'color:{fg};">{escape(section.label)}</div>'
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
         f'style="margin-top:6px;">{rows}</table>'
     )

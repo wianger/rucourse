@@ -137,4 +137,5 @@ def summary_mail(outcome: RunOutcome) -> Mail:
             (name, str(requests), breakdown)
             for name, requests, breakdown in outcome.per_course
         ),
+        label="结束汇总",
     )
