@@ -38,7 +38,7 @@ def test_from_reads_like_until_and_must_come_first() -> None:
     with pytest.raises(Exception, match=r"--from .* 已经过了"):
         parse_from("2020-01-01 06:00")
     check_order(datetime(2027, 1, 2, 8, 30), datetime(2027, 1, 2, 12, 0))
-    with pytest.raises(Exception, match="not before"):
+    with pytest.raises(Exception, match="不早于"):
         check_order(datetime(2027, 1, 2, 12, 0), datetime(2027, 1, 2, 8, 30))
 
 

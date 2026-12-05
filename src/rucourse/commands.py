@@ -91,8 +91,8 @@ def check_order(start_time: datetime | None, stop_time: datetime | None) -> None
     """`--from` after `--until` is a night of nothing; say so before it."""
     if start_time is not None and stop_time is not None and start_time >= stop_time:
         msg = (
-            f"--from {start_time:%Y-%m-%d %H:%M} is not before "
-            f"--until {stop_time:%Y-%m-%d %H:%M}"
+            f"--from {start_time:%Y-%m-%d %H:%M} 不早于 "
+            f"--until {stop_time:%Y-%m-%d %H:%M}，这样一个请求也不会发出"
         )
         raise typer.BadParameter(msg)
 

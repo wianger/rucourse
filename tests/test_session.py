@@ -104,6 +104,25 @@ async def test_a_failed_relogin_ends_the_run(
         )
 
 
+async def test_missing_credentials_point_at_this_tools_login(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Not `ruclogin credentials`, which under --config-dir saves elsewhere."""
+    from ruclogin import MissingCredentialsError
+
+    monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
+
+    class NoCredentials(StubLoginSession):
+        async def interactive_login(self, *_args: Any, **_kwargs: Any) -> Any:
+            raise MissingCredentialsError
+
+    with pytest.raises(SessionLostError, match="rucourse login") as caught:
+        await _keeper(NoCredentials({"SESSION": "s"})).check(
+            cast(CourseClient, StubClient())
+        )
+    assert "ruclogin credentials" not in str(caught.value)
+
+
 async def test_renewing_needs_no_check_first(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

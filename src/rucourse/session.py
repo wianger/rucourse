@@ -3,7 +3,12 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 
-from ruclogin import LoginSession, SessionState, check_cookies_detailed
+from ruclogin import (
+    LoginSession,
+    MissingCredentialsError,
+    SessionState,
+    check_cookies_detailed,
+)
 
 from .client import CourseClient
 from .ui import RunDashboard
@@ -97,6 +102,11 @@ class SessionKeeper:
                 cookies = await self.login_session.interactive_login(
                     domain=DOMAIN, wait_for_human=False
                 )
+        except MissingCredentialsError as exc:
+            # ruclogin's own advice would save them where this tool may not
+            # look (under --config-dir); `rucourse login` asks and saves here.
+            msg = "登录已失效，没有保存学号和密码。请运行 `rucourse login` 后重新开始。"
+            raise SessionLostError(msg) from exc
         except (TimeoutError, RuntimeError, OSError) as exc:
             msg = (
                 f"登录已失效，重新登录没有成功（{exc}）。"
