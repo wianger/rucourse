@@ -67,7 +67,7 @@ dev = [
     "pytest-asyncio>=1.1,<2",
     "pytest-httpx>=0.35,<1",
     "ruff>=0.12,<1",
-    "pyright>=1.1,<2",
+    "ty>=1.2,<2",
     "pip-audit>=2.9,<3",
     "pytest-cov>=7,<8",
     "hypothesis>=6,<7",
@@ -111,17 +111,13 @@ ignore = [
     "RUF003",
 ]
 
-[tool.pyright]
-pythonVersion = "3.12"
-venvPath = "."
-venv = ".venv"
-typeCheckingMode = "strict"
-include = [
-    "src",
-    "tests",
-]
+[tool.ty.environment]
+python-version = "3.12"
 # The test helpers (fake_clock, driving, ...) are imported as top-level modules.
-extraPaths = ["tests"]
+extra-paths = ["tests"]
+
+[tool.ty.src]
+include = ["src", "tests"]
 
 [tool.pytest.ini_options]
 pythonpath = ["tests"]

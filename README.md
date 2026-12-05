@@ -82,6 +82,6 @@ uv run rucourse notify                         # 发一封测试邮件
 uv sync
 uv run ruff check .
 uv run ruff format --check .
-uv run pyright
+uv run ty check
 uv run pytest
 ```

@@ -59,12 +59,16 @@ def test_handle_result_announces_a_course_once(tmp_path: Path) -> None:
     courses = _courses(1)
     course = courses[0]
     played: list[str] = []
-    runner.reporter.notifier.send = played.append  # pyright: ignore[reportAttributeAccessIssue]
+
+    def play(text: str) -> None:
+        played.append(text)
+
+    runner.reporter.notifier.send = play
     reply = read_reply(course.name, {"errorCode": "success"})
 
     # Concurrently, several requests for one course can all report success.
-    runner._handle_reply(reply, course, courses)  # pyright: ignore[reportPrivateUsage]
-    runner._handle_reply(reply, course, courses)  # pyright: ignore[reportPrivateUsage]
+    runner._handle_reply(reply, course, courses)
+    runner._handle_reply(reply, course, courses)
 
     assert courses == []
     assert played == [f"选上了 {course.name}"]
@@ -83,12 +87,16 @@ def test_a_win_is_announced_even_when_an_already_taken_reply_overtakes_it(
     courses = _courses(1)
     course = courses[0]
     played: list[str] = []
-    runner.reporter.notifier.send = played.append  # pyright: ignore[reportAttributeAccessIssue]
+
+    def play(text: str) -> None:
+        played.append(text)
+
+    runner.reporter.notifier.send = play
 
     overtaking = read_reply(course.name, {"errorCode": "eywxt.save.cantXkByCopy.error"})
-    runner._handle_reply(overtaking, course, courses)  # pyright: ignore[reportPrivateUsage]
+    runner._handle_reply(overtaking, course, courses)
     won = read_reply(course.name, {"errorCode": "success"})
-    runner._handle_reply(won, course, courses)  # pyright: ignore[reportPrivateUsage]
+    runner._handle_reply(won, course, courses)
 
     assert runner.ledger.selected == [course.name]
     assert played == [f"选上了 {course.name}"]
@@ -173,9 +181,9 @@ async def test_a_won_course_leaves_the_list_on_disk(tmp_path: Path) -> None:
     pending = list(courses)
 
     won = read_reply("course-0", {"errorCode": "success"})
-    runner._handle_reply(won, courses[0], pending)  # pyright: ignore[reportPrivateUsage]
+    runner._handle_reply(won, courses[0], pending)
     full = read_reply("course-1", {"errorCode": "eywxt.save.msLimit.error"})
-    runner._handle_reply(full, courses[1], pending)  # pyright: ignore[reportPrivateUsage]
+    runner._handle_reply(full, courses[1], pending)
 
     assert pending == []
     assert [c.name for c in load_courses(paths)] == ["course-1"]
@@ -218,8 +226,8 @@ async def test_a_win_whose_reply_was_lost_is_still_a_win(
     if timed_out:
         lost = read_reply("course-0", {"errorCode": "transport_error:ReadTimeout"})
         lost = replace(lost, unanswered=True)
-        runner._handle_reply(lost, courses[0], pending)  # pyright: ignore[reportPrivateUsage]
-    runner._handle_reply(taken, courses[0], pending)  # pyright: ignore[reportPrivateUsage]
+        runner._handle_reply(lost, courses[0], pending)
+    runner._handle_reply(taken, courses[0], pending)
 
     assert pending == []
     assert runner.ledger.selected == (["course-0"] if timed_out else [])
@@ -240,7 +248,7 @@ async def test_a_win_is_announced_even_if_the_list_cannot_be_saved(
 
     monkeypatch.setattr("rucourse.runner.save_courses", full_disk)
     won = read_reply("course-0", {"errorCode": "success"})
-    runner._handle_reply(won, courses[0], pending)  # pyright: ignore[reportPrivateUsage]
+    runner._handle_reply(won, courses[0], pending)
 
     assert sent == ["选上了 course-0"]
     assert pending == []

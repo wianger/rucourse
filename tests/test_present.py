@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from io import StringIO
 from pathlib import Path
 
@@ -24,9 +25,9 @@ def _plain(renderable: RenderableType, width: int = 80) -> str:
     return console.export_text()
 
 
-def _print(printer: object, *args: object) -> str:
+def _print(printer: Callable[..., None], *args: object) -> str:
     console = Console(file=StringIO(), force_terminal=True, width=80, record=True)
-    printer(console, *args)  # type: ignore[operator]
+    printer(console, *args)
     return console.export_text()
 
 

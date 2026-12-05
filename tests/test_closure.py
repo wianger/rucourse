@@ -145,9 +145,9 @@ async def test_a_session_lost_overnight_costs_one_sign_in_and_no_round(
     class Session(QuietSession):
         alive = True
 
-        async def check(self, client: object) -> None:
+        async def check(self, _client: object) -> None:
             if not self.alive:
-                await self.renew(client)
+                await self.renew(_client)
 
         async def renew(self, _client: object) -> None:
             sign_ins.append(clock.now())
