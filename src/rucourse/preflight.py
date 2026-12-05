@@ -282,13 +282,14 @@ class PreFlight:
 
     def _environment_findings(self) -> list[Finding]:
         writable = os.access(self.paths.log_dir, os.W_OK)
-        # Only signing in needs a browser, e.g. when a session expires mid-run.
+        # A session lasts under two hours, so a night always signs in again,
+        # and only Playwright's own Chromium is used for that.
         browser = _browser_state()
         return [
             Finding(
                 name="浏览器",
                 ok=browser is None,
-                severity=Severity.ADVISORY,
+                severity=Severity.FATAL,
                 detail=browser or "已安装 playwright 和 chromium",
                 remedy="uv run playwright install chromium",
             ),
