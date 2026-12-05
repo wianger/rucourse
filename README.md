@@ -50,7 +50,7 @@ uv run rucourse run --yes --from 09:00 --until 12:00   # 九点开放选课，08
 
 ## 设置
 
-设置保存在 `config.toml`（位置见 `rucourse paths`），每一项都可以用 `RUCOURSE_*` 环境变量覆盖。
+设置保存在 `config.toml`（位置见 `rucourse paths`）。
 
 | 键 | 默认 | 含义 |
 | --- | --- | --- |
