@@ -151,7 +151,12 @@ def run(
 @app.command()
 def collect(
     trace: Annotated[
-        bool, typer.Option("--trace", help="保存 Playwright 跟踪记录，用于排查问题。")
+        bool,
+        typer.Option(
+            "--trace",
+            help="保存 Playwright 跟踪记录，用于排查问题。"
+            "记录里有登录 cookie，ruclogin logout 会删除。",
+        ),
     ] = False,
     replace: Annotated[
         bool,

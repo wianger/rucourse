@@ -5,6 +5,7 @@ import json
 from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Protocol, cast
 
 import typer
@@ -182,6 +183,15 @@ async def _launch_browser(playwright: Playwright, paths: LoginPaths) -> Browser:
         raise RuntimeError(msg) from None
 
 
+def collect_trace_path(paths: CoursePaths) -> Path:
+    """A new file per capture, beside the sign-in's traces.
+
+    It has the session's cookies in it, so it goes where `ruclogin logout`
+    deletes traces, rather than somewhere nothing ever clears.
+    """
+    return paths.login_paths.trace_path("rucourse-collect-trace")
+
+
 POLL_SECONDS = 0.5
 
 
@@ -229,7 +239,7 @@ async def collect_courses_async(
     async with async_playwright() as playwright:
         browser = await _launch_browser(playwright, paths.login_paths)
         context = await browser.new_context(storage_state=str(state_path))
-        trace_path = paths.log_dir / "rucourse-collect-trace.zip"
+        trace_path = collect_trace_path(paths)
         if trace:
             await context.tracing.start(screenshots=True, snapshots=True, sources=True)
         context.on("request", on_request)

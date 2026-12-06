@@ -374,3 +374,19 @@ async def test_a_browser_never_downloaded_says_how_to_get_it(tmp_path: Any) -> N
 
     with pytest.raises(RuntimeError, match="playwright install firefox"):
         await _launch_browser(cast(Any, FakePlaywright()), paths)
+
+
+def test_a_capture_trace_is_deleted_by_logout(tmp_path: Any) -> None:
+    """It holds the session's cookies: nothing may keep it after a logout."""
+    from ruclogin import LoginSession
+
+    from rucourse.collector import collect_trace_path
+
+    paths = CoursePaths.create(tmp_path)
+    paths.ensure()
+    trace = collect_trace_path(paths)
+    trace.write_bytes(b"trace")
+
+    LoginSession(paths=paths.login_paths).logout()
+
+    assert not trace.exists()
