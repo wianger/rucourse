@@ -1,7 +1,5 @@
 """What the commands print, read back as plain text."""
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from io import StringIO
 from pathlib import Path

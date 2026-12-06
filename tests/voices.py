@@ -1,7 +1,5 @@
 """Voices for tests: silent, or remembering what was said."""
 
-from __future__ import annotations
-
 from collections.abc import Generator
 from contextlib import contextmanager
 

@@ -1,7 +1,5 @@
 """Telling the user by email what happened."""
 
-from __future__ import annotations
-
 import ssl
 from typing import Any, ClassVar
 

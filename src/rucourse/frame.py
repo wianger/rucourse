@@ -1,7 +1,5 @@
 """The run's frame and closing panel: pure renderers of a RunView or RunOutcome."""
 
-from __future__ import annotations
-
 from datetime import datetime
 from typing import TYPE_CHECKING
 

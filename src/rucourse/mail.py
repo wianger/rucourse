@@ -5,8 +5,6 @@ tables with inline styles. The `<style>` block only adds the dark scheme,
 for the clients that read it; the rest fall back to the light one.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum

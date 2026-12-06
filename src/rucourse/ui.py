@@ -1,7 +1,5 @@
 """The run's screen in a terminal: a Rich `Live` around the frame."""
 
-from __future__ import annotations
-
 from collections.abc import Generator
 from contextlib import contextmanager
 from types import TracebackType

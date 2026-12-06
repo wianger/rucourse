@@ -4,8 +4,6 @@ Theme colours only -- the terminal's sixteen -- so the screen reads on light and
 dark backgrounds alike, and over SSH.
 """
 
-from __future__ import annotations
-
 from collections.abc import Iterable
 
 from rich.console import RenderableType

@@ -1,7 +1,5 @@
 """What the commands do, apart from parsing their arguments (that is `cli.py`)."""
 
-from __future__ import annotations
-
 import asyncio
 from collections.abc import Coroutine
 from datetime import datetime, timedelta

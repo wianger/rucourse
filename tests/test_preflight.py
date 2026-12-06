@@ -6,8 +6,6 @@ fault it discovers at dawn -- which is why the stale-semester case, which used
 to be a warning in one command and absent from the other, is fatal here.
 """
 
-from __future__ import annotations
-
 import json
 from pathlib import Path
 from typing import Any, cast

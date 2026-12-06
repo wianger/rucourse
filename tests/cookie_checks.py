@@ -1,7 +1,5 @@
 """Canned `check_cookies_detailed` replies, shared by the tests that patch it."""
 
-from __future__ import annotations
-
 from ruclogin import CookieCheck, SessionState
 
 

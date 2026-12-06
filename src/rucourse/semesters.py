@@ -1,7 +1,5 @@
 """Semester codes as the academic system writes them, such as 2026-2027-1."""
 
-from __future__ import annotations
-
 from datetime import date
 
 # The last digit of a code.

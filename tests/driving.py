@@ -4,8 +4,6 @@ Writes the course list where a run reads it and hands the run its stub
 client and session at construction, so no test reaches past the seam.
 """
 
-from __future__ import annotations
-
 import json
 from collections.abc import Mapping
 from datetime import datetime

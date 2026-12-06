@@ -4,8 +4,6 @@ Each request takes the first queued answer whose method matches; an answer
 is used once unless it is reusable.
 """
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any

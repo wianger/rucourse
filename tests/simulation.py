@@ -1,7 +1,5 @@
 """A stand-in for the academic system, and whole nights run against it."""
 
-from __future__ import annotations
-
 import random
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass

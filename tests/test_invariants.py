@@ -11,8 +11,6 @@ than asking `RoundWindow`, so a change to the geometry cannot quietly redefine
 the property that is meant to police it.
 """
 
-from __future__ import annotations
-
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta

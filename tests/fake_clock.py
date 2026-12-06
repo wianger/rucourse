@@ -1,7 +1,5 @@
 """A clock in which waiting costs nothing."""
 
-from __future__ import annotations
-
 import asyncio
 import heapq
 from collections.abc import AsyncGenerator, Coroutine

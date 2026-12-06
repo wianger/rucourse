@@ -4,8 +4,6 @@ Nothing from a Payload, a cookie or a token ever goes in a message: course
 names, times and counts only.
 """
 
-from __future__ import annotations
-
 import logging
 import smtplib
 import socket
