@@ -16,7 +16,6 @@ from ruclogin import (
     check_cookies_detailed,
     get_username_and_password,
 )
-from ruclogin.settings import load_settings
 
 from .course import SEMESTER_FIELD, Course
 from .courses import load_courses
@@ -283,7 +282,10 @@ class PreFlight:
         writable = os.access(self.paths.log_dir, os.W_OK)
         # A session lasts under two hours, so a night always signs in again,
         # with the browser chosen for ruclogin.
-        name = load_settings(self.paths.login_paths).browser
+        # The login session has read ruclogin's settings already.
+        login_settings = self.login_session.settings
+        assert login_settings is not None
+        name = login_settings.browser
         browser = _browser_state(name)
         return [
             Finding(

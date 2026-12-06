@@ -15,6 +15,7 @@ from typing import Any, cast
 import pytest
 from cookie_checks import always_invalid, always_valid, unreachable
 from ruclogin import update_username_and_password
+from ruclogin.settings import load_settings as load_login_settings
 
 from rucourse import preflight as preflight_module
 from rucourse.paths import CoursePaths
@@ -26,8 +27,9 @@ CURRENT_SEMESTER = selectable_code()
 
 
 class StubLoginSession:
-    def __init__(self, cookies: dict[str, str]) -> None:
+    def __init__(self, cookies: dict[str, str], settings: Any = None) -> None:
         self.cookies = cookies
+        self.settings = settings
         self.interactive_calls = 0
 
     async def saved_session(self, domain: str = "v") -> dict[str, str] | None:
@@ -60,7 +62,11 @@ def _preflight(
         paths=paths,
         settings=CourseSettings(**overrides),
         login_session=cast(
-            Any, StubLoginSession(cookies if cookies is not None else {})
+            Any,
+            StubLoginSession(
+                cookies if cookies is not None else {},
+                load_login_settings(paths.login_paths),
+            ),
         ),
     )
 
