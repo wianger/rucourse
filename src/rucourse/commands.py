@@ -102,12 +102,6 @@ def check_order(start_time: datetime | None, stop_time: datetime | None) -> None
         raise typer.BadParameter(msg)
 
 
-def settings_overrides(requests_per_second: float | None) -> dict[str, Any]:
-    if requests_per_second is None:
-        return {}
-    return {"requests_per_second": requests_per_second}
-
-
 async def run_night(
     paths: CoursePaths,
     settings: CourseSettings,

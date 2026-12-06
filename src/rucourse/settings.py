@@ -1,4 +1,4 @@
-from typing import Any, ClassVar
+from typing import ClassVar
 
 import tomli_w
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -63,14 +63,11 @@ class CourseSettings(BaseModel):
         return value
 
 
-def load_settings(
-    paths: CoursePaths | None = None,
-    overrides: dict[str, Any] | None = None,
-) -> CourseSettings:
+def load_settings(paths: CoursePaths | None = None) -> CourseSettings:
     paths = paths or CoursePaths.create()
     paths.ensure()
     data = read_table(paths.config_file, "course")
-    return build(CourseSettings, data, overrides, paths.config_file)
+    return build(CourseSettings, data, None, paths.config_file)
 
 
 def set_setting(paths: CoursePaths, key: str, value: str) -> object:

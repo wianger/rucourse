@@ -16,7 +16,6 @@ from .commands import (
     print_error,
     run_async,
     run_night,
-    settings_overrides,
 )
 from .courses import load_courses, remove_course
 from .logging_utils import configure_logging
@@ -94,10 +93,6 @@ def run(
         bool, typer.Option("--debug", help="在终端显示调试日志和完整报错。")
     ] = False,
     config_dir: ConfigDir = None,
-    requests_per_second: Annotated[
-        float | None,
-        typer.Option("--rps", help="本次运行临时改用的每秒请求数。"),
-    ] = None,
     until: Annotated[
         str | None,
         typer.Option(
@@ -126,7 +121,7 @@ def run(
     `--force` 可以强行启动。
     """
     paths = CoursePaths.create(config_dir)
-    settings = load_settings(paths, settings_overrides(requests_per_second))
+    settings = load_settings(paths)
     configure_logging(paths.log_file, verbose=verbose, debug=debug, console=console)
     stop_time, start_time = parse_until(until), parse_from(start)
     check_order(start_time, stop_time)
