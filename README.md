@@ -8,7 +8,7 @@
 
 ## 安装
 
-需要 [uv](https://docs.astral.sh/uv/)，不用自己装 Python（要求 3.12 以上，`uv sync` 会自动下载）。
+需要 [uv](https://docs.astral.sh/uv/)，不用自己装 Python（要求 3.14 以上，`uv sync` 会自动下载）。
 
 ```bash
 git clone https://github.com/wianger/rucourse.git

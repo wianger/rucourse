@@ -70,7 +70,7 @@ class ServerClock:
             return
         try:
             server = parsedate_to_datetime(date_header)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return
         if server.tzinfo is None:
             server = server.replace(tzinfo=UTC)

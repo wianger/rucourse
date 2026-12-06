@@ -42,7 +42,7 @@ class Course:
         """The semester as a person reads it, tolerating a malformed course file."""
         try:
             return code2semester(self.semester_code)
-        except (IndexError, KeyError):
+        except IndexError, KeyError:
             LOGGER.warning("选课请求里没有可用的学期代码（jczy013id）。")
             return self.semester_code or "<unknown>"
 

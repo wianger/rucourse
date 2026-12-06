@@ -91,7 +91,7 @@ def _browser_state(browser: str) -> str | None:
             list[dict[str, str]], json.loads(manifest.read_text())["browsers"]
         )
         revision = next(b["revision"] for b in listed if b["name"] == browser)
-    except (OSError, KeyError, StopIteration, ValueError):
+    except OSError, KeyError, StopIteration, ValueError:
         return None  # a Playwright laid out differently; not this check's call
     cache = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or _default_browsers_dir()
     if not (Path(cache).expanduser() / f"{browser}-{revision}").exists():
