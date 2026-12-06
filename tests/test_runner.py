@@ -55,7 +55,7 @@ async def test_a_run_ends_when_every_course_is_selected(
     assert "选上了 course-0" in caplog.text
 
 
-def test_handle_result_announces_a_course_once(tmp_path: Path) -> None:
+def test_handle_reply_announces_a_course_once(tmp_path: Path) -> None:
     runner = _runner(tmp_path)
     courses = _courses(1)
     course = courses[0]

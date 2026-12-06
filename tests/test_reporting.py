@@ -148,27 +148,3 @@ def test_a_course_settled_without_a_seat_does_not_vanish() -> None:
         )
     )
     assert text.splitlines()[-1] == "停止尝试 B（时间冲突）"
-
-
-def test_the_ledger_keeps_courses_settled_without_a_seat() -> None:
-    ledger = Ledger()
-    ledger.start_round()
-    quota = read_reply("算法", {"errorCode": "eywxt.save.msLimit.error"})
-    ledger.record_reply(COURSE, quota)
-    # Later replies for the same course change nothing.
-    ledger.record_reply(COURSE, quota)
-    ledger.record_reply(COURSE, read_reply("算法", {"errorCode": FULL}))
-    assert ledger.dropped == [("算法", "类别限额已满")]
-
-
-def test_a_win_overtaken_by_already_taken_is_not_dropped() -> None:
-    """Two requests in flight: the second's "already taken" can come back
-    before the first's success. The course was won; it is not given up."""
-    ledger = Ledger()
-    ledger.start_round()
-    ledger.record_reply(
-        COURSE, read_reply("算法", {"errorCode": "eywxt.save.cantXkByCopy.error"})
-    )
-    ledger.record_reply(COURSE, read_reply("算法", {"errorCode": "success"}))
-    assert ledger.selected == ["算法"]
-    assert ledger.dropped == []

@@ -68,13 +68,13 @@ def test_headers_are_filtered_on_the_way_in(tmp_path: Path) -> None:
     assert load_headers(paths) == {"User-Agent": "ua"}
 
 
-def test_reordering_renumbers_so_no_position_goes_stale() -> None:
+def test_removing_a_course_renumbers_the_rest() -> None:
     """A stale position would mis-weight the course for the rest of the run."""
     courses = [_course("算法", position=0), _course("编译", position=1)]
-    courses.insert(0, courses.pop(1))
-    reordered = renumber(courses)
-    assert [course.name for course in reordered] == ["编译", "算法"]
-    assert [course.position for course in reordered] == [0, 1]
+    del courses[0]
+    renumbered = renumber(courses)
+    assert [course.name for course in renumbered] == ["编译"]
+    assert [course.position for course in renumbered] == [0]
 
 
 def test_a_corrupt_course_file_names_itself_and_the_remedy(tmp_path: Path) -> None:

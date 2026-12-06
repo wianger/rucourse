@@ -57,5 +57,6 @@ def test_set_setting_refuses_a_bad_value_naming_the_key(
     with pytest.raises(ValueError, match=reason) as caught:
         set_setting(paths, key, value)
     assert key in str(caught.value)
-    # Nothing was written: the value the run reads is the one from before.
-    assert load_settings(paths) == load_settings(CoursePaths.create(tmp_path))
+    # Nothing was written: the run still reads the defaults.
+    assert not paths.config_file.exists()
+    assert load_settings(paths) == load_settings(CoursePaths.create(tmp_path / "x"))
