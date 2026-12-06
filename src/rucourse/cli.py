@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from ruclogin import Browser
 from ruclogin.cli import sign_in
 
 from .collector import collect_courses_async
@@ -173,9 +174,11 @@ def collect(
 @app.command()
 def login(
     browser: Annotated[
-        str | None,
+        Browser | None,
         typer.Option(
-            "--browser", help="Playwright 下载的 chromium（默认）、firefox 或 webkit。"
+            "--browser",
+            case_sensitive=False,
+            help="用 Playwright 下载的哪个浏览器登录，默认 chromium。会保存下来。",
         ),
     ] = None,
     trace: Annotated[

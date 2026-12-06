@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from ruclogin import Browser
 from typer.testing import CliRunner
 
 from rucourse import cli as cli_module
@@ -106,15 +107,23 @@ def test_login_signs_in_to_this_tools_own_login_directory(
     monkeypatch.setattr(cli_module, "sign_in", fake_sign_in)
 
     result = CliRunner().invoke(
-        app, ["login", "--config-dir", str(tmp_path), "--browser", "chrome"]
+        app, ["login", "--config-dir", str(tmp_path), "--browser", "Firefox"]
     )
 
     assert result.exit_code == 0, result.output
     assert seen[0] == CoursePaths.create(tmp_path).login_paths
     assert seen[1] == {
-        "browser": "chrome",
+        "browser": Browser.FIREFOX,
         "trace": False,
     }
+
+
+def test_login_refuses_a_browser_outside_the_three(tmp_path: Path) -> None:
+    result = CliRunner().invoke(
+        app, ["login", "--config-dir", str(tmp_path), "--browser", "chrome"]
+    )
+    assert result.exit_code == 2
+    assert "webkit" in result.output
 
 
 def test_the_mail_password_is_never_printed(tmp_path: Path) -> None:
