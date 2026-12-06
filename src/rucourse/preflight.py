@@ -99,7 +99,7 @@ def _browser_state(browser: str) -> str | None:
 
 def _default_browsers_dir() -> str:
     if sys.platform == "win32":
-        return os.path.join(os.environ.get("LOCALAPPDATA", ""), "ms-playwright")
+        return str(Path(os.environ.get("LOCALAPPDATA", "")) / "ms-playwright")
     if sys.platform == "darwin":
         return "~/Library/Caches/ms-playwright"
     return "~/.cache/ms-playwright"

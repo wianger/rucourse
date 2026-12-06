@@ -135,9 +135,9 @@ class CourseCollector:
     """
 
     voice: CaptureVoice = field(default_factory=ConsoleCaptureVoice)
-    known: list[dict[str, Any]] = field(default_factory=lambda: [])
-    payloads: list[dict[str, Any]] = field(default_factory=lambda: [])
-    headers: dict[str, str] = field(default_factory=lambda: {})
+    known: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    payloads: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    headers: dict[str, str] = field(default_factory=dict[str, str])
 
     def offer(
         self,
