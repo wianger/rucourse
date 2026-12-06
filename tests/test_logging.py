@@ -39,3 +39,20 @@ def test_transport_logging_is_quiet_unless_debugging(tmp_path: Path) -> None:
         logging.getLogger().handlers.clear()
         logging.getLogger("httpx2").setLevel(logging.NOTSET)
         logging.getLogger("httpcore2").setLevel(logging.NOTSET)
+
+
+def test_brackets_in_a_log_line_are_printed_as_they_are(tmp_path: Path) -> None:
+    """Course names and raw replies are outside text, not Rich markup."""
+    from io import StringIO
+
+    from rich.console import Console
+
+    out = StringIO()
+    try:
+        configure_logging(
+            tmp_path / "rucourse.log", console=Console(file=out, width=200)
+        )
+        logging.getLogger("rucourse").warning("数学[b]分析 回复 [/x]")
+        assert "数学[b]分析 回复 [/x]" in out.getvalue()
+    finally:
+        logging.getLogger().handlers.clear()

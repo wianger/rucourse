@@ -30,7 +30,9 @@ def configure_logging(
     root.handlers.clear()
     # Sharing the Console with the live dashboard lets Rich redraw around
     # log lines instead of tearing the table.
-    handler = RichHandler(console=console, rich_tracebacks=debug, markup=True)
+    # No markup: log lines carry outside text -- course names, errors, raw
+    # replies -- and a stray "[/x]" in one would raise instead of printing.
+    handler = RichHandler(console=console, rich_tracebacks=debug, markup=False)
     handler.setLevel(console_level)
     # Rotate: a selection week at a few req/s writes tens of MB, and the file
     # otherwise survives across semesters.
