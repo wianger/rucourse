@@ -74,7 +74,7 @@ class Ledger:
                 reply,
                 outcome=Outcome.SELECTED,
                 message=f"选上了 {course.name}（第一次的回复丢失了）",
-                status="selected",
+                status="选上",
             )
         return reply
 

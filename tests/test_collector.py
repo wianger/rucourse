@@ -388,3 +388,15 @@ def test_a_capture_trace_is_deleted_by_logout(tmp_path: Any) -> None:
     LoginSession(paths=paths.login_paths).logout()
 
     assert not trace.exists()
+
+
+def test_each_capture_is_announced_in_chinese() -> None:
+    from io import StringIO
+
+    from rich.console import Console
+
+    out = StringIO()
+    voice = collector_module.ConsoleCaptureVoice(Console(file=out, width=200))
+    voice.captured("数学分析", again=False)
+    voice.captured("数学分析", again=True)
+    assert out.getvalue().splitlines() == ["  已抓取 数学分析", "  已经抓取过 数学分析"]

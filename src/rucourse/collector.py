@@ -125,7 +125,7 @@ class ConsoleCaptureVoice(ConsoleVoice):
         if again:
             self.say(f"  已经抓取过 {escape(name)}")
         else:
-            self.say(f"  [green]captured[/green] {escape(name)}")
+            self.say(f"  [green]已抓取[/green] {escape(name)}")
 
 
 @dataclass(slots=True)

@@ -48,6 +48,8 @@ def test_a_lost_winning_reply_is_still_a_win() -> None:
     assert verdict.won
     assert ledger.selected == ["算法"]
     assert ledger.dropped == []
+    # The screen shows it as any other win.
+    assert ledger.courses[COURSE.position].last_reply == "选上"
 
 
 def test_a_closed_system_takes_a_whole_round_of_not_found() -> None:
