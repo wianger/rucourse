@@ -1,6 +1,6 @@
 [build-system]
-requires = ["hatchling>=1.27"]
-build-backend = "hatchling.build"
+requires = ["uv_build>=0.13.13,<0.14"]
+build-backend = "uv_build"
 
 [project]
 name = "rucourse"
@@ -42,21 +42,6 @@ ruclogin = { git = "https://github.com/wianger/ruclogin" }
 
 [tool.deptry]
 known_first_party = ["rucourse"]
-
-[tool.hatch.build.targets.wheel]
-packages = ["src/rucourse"]
-
-[tool.hatch.build.targets.sdist]
-include = [
-    "LICENSE",
-    "README.md",
-    "pyproject.toml",
-    "src/rucourse",
-]
-exclude = [
-    "**/__pycache__",
-    "**/*.py[cod]",
-]
 
 [dependency-groups]
 dev = [
