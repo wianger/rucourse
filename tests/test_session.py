@@ -37,6 +37,7 @@ def _keeper(login_session: StubLoginSession) -> SessionKeeper:
     return SessionKeeper(
         login_session=cast(Any, login_session),
         dashboard=RunDashboard(Console(), enabled=False),
+        rounds=lambda: 0,
     )
 
 
@@ -92,10 +93,6 @@ async def test_a_failed_relogin_is_tried_again_later_not_the_end(
 ) -> None:
     """Seats are released only at fixed times; a run that stopped on one
     failed sign-in would miss every one left in the night."""
-    from fake_clock import FakeClock
-
-    from rucourse.session import RETRY_GAP
-
     monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
     told: list[Mail] = []
     tries: list[object] = []
@@ -108,20 +105,23 @@ async def test_a_failed_relogin_is_tried_again_later_not_the_end(
                 raise TimeoutError(msg)
             return {"SESSION": "fresh", "token": "fresh"}
 
-    clock = FakeClock()
+    rounds = 1
     keeper = SessionKeeper(
         login_session=cast(Any, FlakySession({"SESSION": "s"})),
-        dashboard=RunDashboard(Console(), enabled=False, clock=clock),
+        dashboard=RunDashboard(Console(), enabled=False),
+        rounds=lambda: rounds,
         notify=told.append,
     )
     client = StubClient()
 
     await keeper.check(cast(CourseClient, client))  # fails, says so
-    await keeper.check(cast(CourseClient, client))  # too soon: not tried
+    # The same Interlude: after the Round, then its check. Tried once.
+    await keeper.renew(cast(CourseClient, client))
+    await keeper.check(cast(CourseClient, client))
     assert len(tries) == 1
-    clock.advance(RETRY_GAP.total_seconds())
+    rounds = 2  # the next Interlude, however many minutes on
     await keeper.check(cast(CourseClient, client))  # fails again, quietly
-    clock.advance(RETRY_GAP.total_seconds())
+    rounds = 3
     await keeper.check(cast(CourseClient, client))  # works
 
     assert len(tries) == 3

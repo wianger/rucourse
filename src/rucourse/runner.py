@@ -103,6 +103,7 @@ class CourseRunner:
                 paths=paths.login_paths, voice=ConsoleVoice(self.dashboard.console)
             ),
             dashboard=self.dashboard,
+            rounds=lambda: self.ledger.rounds,
             notify=self.reporter.notifier.send,
         )
         self.window = RoundWindow(settings.round_interval_minutes, self.server_clock)

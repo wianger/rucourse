@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from ruclogin import (
     AccountLockedError,
@@ -22,9 +22,6 @@ LOGGER = logging.getLogger("rucourse")
 DOMAIN = "jw"
 
 CHECK_TIMEOUT_SECONDS = 30.0
-# After a sign-in that did not finish, the next is left for a later Interlude:
-# the page or the captcha that failed it is unlikely to be different seconds on.
-RETRY_GAP = timedelta(minutes=5)
 
 
 class SessionLostError(RuntimeError):
@@ -48,14 +45,22 @@ class SessionKeeper:
         *,
         login_session: LoginSession,
         dashboard: RunDashboard,
+        rounds: Callable[[], int],
         notify: Callable[[Mail], None] | None = None,
     ) -> None:
         self.login_session = login_session
         self.dashboard = dashboard
         self.notify = notify
         """Where a failed or recovered sign-in is told to someone away."""
-        self.failed_at: datetime | None = None
-        """When the last sign-in failed, while the session is still lost."""
+        self.rounds = rounds
+        """How many Rounds the run has started."""
+        self.failed_after: int | None = None
+        """The Round the last sign-in failed after, while the session is lost.
+
+        A sign-in that did not finish is left for the next Interlude: the page
+        or captcha that failed it is unlikely to be different seconds on. One
+        try per Interlude, counted in Rounds rather than minutes, so a few
+        seconds either way never skip one."""
         # The dashboard's clock, not a fourth parameter: the time a check
         # happened is shown on the same screen, so it is read on that clock.
         self.clock = dashboard.clock
@@ -113,9 +118,8 @@ class SessionKeeper:
         Interlude tries again, for as long as the run lasts: seat releases
         are only at fixed times, and stopping would miss all the rest.
         """
-        now = self.clock.now()
-        if self.failed_at is not None and now - self.failed_at < RETRY_GAP:
-            LOGGER.info("上次重新登录刚失败，下次空闲时再试。")
+        if self.failed_after == self.rounds():
+            LOGGER.info("这次空闲里重新登录已经失败过，下一轮之后再试。")
             return
         LOGGER.warning("登录已失效，重新登录。")
         self.renewing = True
@@ -141,8 +145,8 @@ class SessionKeeper:
             )
             raise SessionLostError(msg) from exc
         except (TimeoutError, RuntimeError, OSError) as exc:
-            first = self.failed_at is None
-            self.failed_at = self.clock.now()
+            first = self.failed_after is None
+            self.failed_after = self.rounds()
             msg = (
                 f"登录已失效，重新登录没有成功（{exc}）。"
                 "下次空闲时会再试，直到停止时间。"
@@ -154,8 +158,8 @@ class SessionKeeper:
             return
         finally:
             self.renewing = False
-        if self.failed_at is not None:
-            self.failed_at = None
+        if self.failed_after is not None:
+            self.failed_after = None
             LOGGER.info("重新登录成功，继续运行。")
             if self.notify is not None:
                 self.notify(Mail("重新登录成功", Tone.GOOD, body=("继续运行。",)))
