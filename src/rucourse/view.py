@@ -12,8 +12,8 @@ class RunView:
     now: datetime
     """Local clock. Every time on screen is on this clock; see ADR-0002."""
     phase: Phase
-    release_at: datetime | None
-    """The Seat release the open or next Window is aimed at. None once finished."""
+    next_round_at: datetime
+    """The Mark the open or next Window is aimed at, on the Local clock."""
     closed: bool
     """In Closure: probing once a mark instead of sending Rounds."""
     holding_for: datetime | None

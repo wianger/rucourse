@@ -112,8 +112,8 @@ class SessionKeeper:
         *rejected* is the session found refused, the client's own by default.
         A different one saved meanwhile is another tool's sign-in and is used.
         A sign-in that does not finish leaves the session lost until a later
-        Interlude tries again, for as long as the run lasts: seat releases
-        are only at fixed times, and stopping would miss all the rest.
+        Interlude tries again, for as long as the run lasts: Rounds are only
+        at the Marks, and stopping would miss all the rest.
         """
         if self.failed_after == self.rounds():
             LOGGER.info("这次空闲里重新登录已经失败过，下一轮之后再试。")

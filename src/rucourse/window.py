@@ -21,9 +21,9 @@ class Phase(Enum):
 
 
 class RoundWindow:
-    """When requests may be sent: the few seconds around each Seat release.
+    """When requests may be sent: the few seconds around each Mark.
 
-    Aimed on the *server's* clock, because that is where seats are released.
+    Aimed on the *server's* clock, the one the academic system runs on.
     See ADR-0002.
     """
 
@@ -58,7 +58,7 @@ class RoundWindow:
         return self.interval_minutes * 60 - self._past_mark()
 
     def mark(self) -> datetime:
-        """The Seat release the open or next window is aimed at, on server time."""
+        """The Mark the open or next window is aimed at, on server time."""
         position = self._position()
         if position >= LASTS:
             position -= self.interval_minutes * 60

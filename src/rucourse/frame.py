@@ -62,15 +62,11 @@ def _status(view: RunView, tick: int) -> Text:
             f"{theme.SENDING} 正在发送，第 {view.rounds} 轮", theme.STYLE_SENDING
         )
     if view.closed:
-        text = "今晚已关闭，每次放名额时探测一次"
-        if view.release_at is not None:
-            text += f"，下次 {until(view.release_at)}"
+        text = f"今晚已关闭，每轮只发一个请求探测，下一轮 {until(view.next_round_at)}"
     elif view.holding_for is not None:
         text = f"等待到 {until(view.holding_for)}"
-    elif view.release_at is not None:
-        text = f"下次放名额 {until(view.release_at)}"
     else:
-        text = "等待中"
+        text = f"下一轮 {until(view.next_round_at)}"
     spinner = theme.SPINNER_FRAMES[tick % len(theme.SPINNER_FRAMES)]
     return Text(f"{spinner} {text}", theme.STYLE_WAITING)
 

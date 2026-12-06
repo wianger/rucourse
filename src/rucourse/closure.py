@@ -40,7 +40,7 @@ class Closure:
         """Probe at each mark until the system answers, or the stop time."""
         LOGGER.warning(
             "教务系统对所有请求都回复「not found」，今晚已关闭。"
-            "之后每次放名额时只发一个请求探测，恢复后继续。"
+            "之后每轮只发一个请求探测，恢复后继续。"
         )
         self.closed = True
         try:

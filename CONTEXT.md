@@ -1,7 +1,7 @@
 # RUC Course Selection
 
 Winning seats in Renmin University's academic system by replaying a captured
-selection request during the moments when seats are released. `ruclogin`, a
+selection request in short volleys, a few minutes apart. `ruclogin`, a
 repository of its own, acquires the session; this one spends it.
 
 ## Language
@@ -26,8 +26,8 @@ _Avoid_: priority, index, order
 ### Timing
 
 **Round**:
-One volley of selection requests, aimed at a single moment when seats are
-released. Rounds repeat on a fixed interval.
+One volley of selection requests, aimed at a single Mark. Rounds repeat on
+the Round interval.
 _Avoid_: attempt, cycle, pass
 
 **Round interval**:
@@ -35,13 +35,13 @@ How often a Round comes round, in minutes. Must divide 60, because Rounds are
 placed by minute-of-hour.
 _Avoid_: gap, period, frequency
 
-**Seat release**:
-The moment on the Server clock when seats appear in a Course: every five-minute
-mark as far as is known, and only then. The Round interval follows it, and is a
-setting so that it can follow a change too. A seat given up between marks is held until the next one,
-so nothing is gained by asking between Rounds. What a Round is aimed at, and the
-only thing that makes winning one possible.
-_Avoid_: drop, opening, release time
+**Mark**:
+A minute on the Server clock that the Round interval divides: what each Round
+is aimed at. The default of five minutes is the original project's
+experience that seats appear on five-minute marks. The academic system has
+never said when it releases seats, so nothing here calls a Mark a release
+or shows one as such.
+_Avoid_: seat release, drop, opening, release time
 
 **Phase**:
 Where a run stands with respect to sending. Exactly one of: Interlude, Sending,
@@ -49,7 +49,7 @@ Finished.
 _Avoid_: state, mode, stage, idle, closed (that word belongs to Closure)
 
 **Window**:
-The ten seconds around a Seat release when requests may be sent, opening three
+The ten seconds around a Mark when requests may be sent, opening three
 seconds before the mark.
 _Avoid_: slot, opening
 
@@ -60,8 +60,8 @@ before the Window opens.
 _Avoid_: idle, gap, downtime, between rounds
 
 **Server clock**:
-The academic system's clock, estimated from response `Date` headers. Seats are
-released on it, not on this machine's, so every Round is aimed by it.
+The academic system's clock, estimated from response `Date` headers. Marks are
+placed on it, not on this machine's, so every Round is aimed by it.
 _Avoid_: time offset, drift, skew
 
 **Local clock**:
@@ -76,7 +76,7 @@ because it is the user's evening that is ending, not the academic system's.
 _Avoid_: deadline, until, end time
 
 **Start time**:
-The earliest Seat release a run may aim at: the first Round is aimed at the
+The earliest Mark a run may aim at: the first Round is aimed at the
 first mark at or after it, and its Window opens the usual lead before that
 mark. Until then the run holds — one long Interlude, on the Local clock like
 the Stop time, because it is the user's morning. Not a Stop time in reverse:

@@ -235,7 +235,8 @@ class CourseRunner:
             now=self.clock.now(),
             phase=self.phase(),
             # The mark is on the Server clock; the screen is on ours.
-            release_at=self.window.mark() - timedelta(seconds=self.server_clock.offset),
+            next_round_at=self.window.mark()
+            - timedelta(seconds=self.server_clock.offset),
             closed=self.closure.closed,
             holding_for=self.interlude.holding_for,
             session_checked_at=self.session.checked_at,

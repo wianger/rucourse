@@ -19,7 +19,7 @@ NOW = datetime(2026, 9, 12, 1, 2, 3)
 VIEW = RunView(
     now=NOW,
     phase=Phase.INTERLUDE,
-    release_at=NOW + timedelta(minutes=2, seconds=19),
+    next_round_at=NOW + timedelta(minutes=2, seconds=19),
     closed=False,
     holding_for=None,
     session_checked_at=NOW,
@@ -46,7 +46,7 @@ def _plain(renderable: RenderableType) -> str:
 @pytest.mark.parametrize(
     ("changes", "text"),
     [
-        ({}, "下次放名额 01:04:22（还有 2 分 19 秒）"),
+        ({}, "下一轮 01:04:22（还有 2 分 19 秒）"),
         ({"phase": Phase.SENDING}, "正在发送，第 7 轮"),
         ({"phase": Phase.FINISHED}, "已结束"),
         ({"holding_for": NOW + timedelta(hours=1)}, "等待到 02:02:03"),
@@ -55,7 +55,7 @@ def _plain(renderable: RenderableType) -> str:
         ({"stop_time": datetime(2026, 9, 13, 8, 0)}, "09-13 08:00 停止"),
         (
             {"phase": Phase.SENDING, "closed": True},
-            "今晚已关闭，每次放名额时探测一次",
+            "今晚已关闭，每轮只发一个请求探测，下一轮 01:04:22",
         ),
         ({"session_renewing": True}, "正在登录…"),
         ({"session_lost": True}, "登录失效"),
