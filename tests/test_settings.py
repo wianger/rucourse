@@ -60,3 +60,21 @@ def test_set_setting_refuses_a_bad_value_naming_the_key(
     # Nothing was written: the run still reads the defaults.
     assert not paths.config_file.exists()
     assert load_settings(paths) == load_settings(CoursePaths.create(tmp_path / "x"))
+
+
+def test_only_what_differs_from_the_defaults_is_saved(tmp_path: Path) -> None:
+    """A default written down outlives a change to it, and a removed setting
+    left in the file is an error."""
+    from rucourse.settings import set_setting
+
+    paths = CoursePaths.create(tmp_path)
+    set_setting(paths, "smtp_port", "587")
+    assert paths.config_file.read_text(encoding="utf-8").split() == [
+        "[course]",
+        "smtp_port",
+        "=",
+        "587",
+    ]
+    # Set back to the default, it leaves the file again.
+    set_setting(paths, "smtp_port", "465")
+    assert "smtp_port" not in paths.config_file.read_text(encoding="utf-8")

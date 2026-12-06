@@ -111,6 +111,7 @@ def _reason(message: str) -> str:
 def write_settings(settings: CourseSettings, paths: CoursePaths | None = None) -> None:
     paths = paths or CoursePaths.create()
     paths.ensure()
-    write_atomically(
-        paths.config_file, tomli_w.dumps({"course": settings.model_dump()})
-    )
+    # Only what differs from the defaults: a default written down would
+    # outlive a change to it, and a removed setting would be left behind.
+    data = settings.model_dump(exclude_defaults=True)
+    write_atomically(paths.config_file, tomli_w.dumps({"course": data}))
