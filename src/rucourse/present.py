@@ -36,7 +36,8 @@ def checklist(report: PreFlightReport) -> RenderableType:
         grid.add_row(
             _glyph(finding),
             Text(finding.name, style=theme.STYLE_TITLE),
-            finding.detail,
+            # Text, not a string: details carry paths and the server's words.
+            Text(finding.detail),
         )
         if not finding.ok and finding.remedy:
             grid.add_row("", "", Text(f"→ {finding.remedy}", style=theme.STYLE_DIM))
@@ -68,12 +69,15 @@ def paths_table(paths: CoursePaths) -> RenderableType:
     table = theme.table("项目", "路径")
     # Fold rather than crop: a path with an ellipsis cannot be copied.
     table.columns[1].overflow = "fold"
-    table.add_row("config", str(paths.config_file))
-    table.add_row("courses", str(paths.courses_file))
-    table.add_row("headers", str(paths.headers_file))
-    table.add_row("log", str(paths.log_file))
-    table.add_row("登录配置", str(paths.login_paths.config_file))
-    table.add_row("登录状态", str(paths.login_paths.state_dir))
+    for name, path in [
+        ("config", paths.config_file),
+        ("courses", paths.courses_file),
+        ("headers", paths.headers_file),
+        ("log", paths.log_file),
+        ("登录配置", paths.login_paths.config_file),
+        ("登录状态", paths.login_paths.state_dir),
+    ]:
+        table.add_row(name, Text(str(path)))
     return theme.frame(table, "路径")
 
 

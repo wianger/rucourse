@@ -16,6 +16,7 @@ from playwright.async_api import (
     async_playwright,
 )
 from playwright.async_api import Error as PlaywrightError
+from rich.markup import escape
 from ruclogin import ConsoleVoice, LoginSession, Voice
 from ruclogin.auth import missing_browser_hint
 from ruclogin.paths import LoginPaths
@@ -122,9 +123,9 @@ class CaptureVoice(Voice, Protocol):
 class ConsoleCaptureVoice(ConsoleVoice):
     def captured(self, name: str, *, again: bool) -> None:
         if again:
-            self.say(f"  已经抓取过 {name}")
+            self.say(f"  已经抓取过 {escape(name)}")
         else:
-            self.say(f"  [green]captured[/green] {name}")
+            self.say(f"  [green]captured[/green] {escape(name)}")
 
 
 @dataclass(slots=True)
@@ -247,7 +248,7 @@ async def collect_courses_async(
         with suppress(PlaywrightError):
             if trace:
                 await context.tracing.stop(path=str(trace_path))
-                voice.say(f"Playwright 跟踪记录已保存到 {trace_path}")
+                voice.say(f"Playwright 跟踪记录已保存到 {escape(str(trace_path))}")
             await browser.close()
     # Validate before writing: otherwise a run that captured nothing would
     # truncate an existing courses.json to [].
@@ -286,7 +287,7 @@ def merged_list(
     voice: Voice,
 ) -> list[dict[str, Any]]:
     """The list to save, and a sentence about what happened to it."""
-    names = ", ".join(_name(payload) for payload in captured)
+    names = escape(", ".join(_name(payload) for payload in captured))
     if not previous or replace:
         voice.say(f"抓取了 {len(captured)} 门课：{names}")
         return captured

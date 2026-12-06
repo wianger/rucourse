@@ -91,3 +91,13 @@ def test_a_password_is_shown_to_be_set_and_never_shown() -> None:
     assert "AUTHCODE" not in out
     assert "••••" in out
     assert "me" in out
+
+
+def test_details_and_paths_are_printed_as_they_are(tmp_path: Path) -> None:
+    """They carry file paths and the server's words, not markup."""
+    report = PreFlightReport(
+        [Finding("登录", True, Severity.FATAL, "已登录：[b]某人[/x]")]
+    )
+    assert "已登录：[b]某人[/x]" in _print(print_report, report)
+    paths = CoursePaths.create(tmp_path / "[/x]")
+    assert "[/x]" in _plain(paths_table(paths), width=300)

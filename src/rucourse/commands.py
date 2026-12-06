@@ -7,6 +7,8 @@ from typing import Any
 
 import typer
 from rich.console import Console
+from rich.markup import escape
+from rich.text import Text
 
 from .clock import Clock, SystemClock
 from .paths import CoursePaths
@@ -39,8 +41,13 @@ def run_async[T](coro: Coroutine[Any, Any, T]) -> T:
         console.print("\n已中断。")
         raise typer.Exit(130) from None
     except EXPECTED_FAILURES as exc:
-        console.print(f"[red]{exc}[/red]")
+        print_error(exc)
         raise typer.Exit(1) from None
+
+
+def print_error(error: BaseException | str) -> None:
+    """An error as it is: its text may hold brackets that are not markup."""
+    console.print(Text(str(error), style="red"))
 
 
 def parse_until(value: str | None, clock: Clock | None = None) -> datetime | None:
@@ -123,7 +130,7 @@ async def run_night(
         console.print("[yellow]加了 --force，仍然启动。[/yellow]")
     elif report.advisories:
         for finding in report.advisories:
-            console.print(f"[yellow]{finding.name}:[/yellow] {finding.detail}")
+            console.print(f"[yellow]{finding.name}:[/yellow] {escape(finding.detail)}")
     confirm_the_risk(console, assume_yes=assume_yes)
     console.print("随时按 Ctrl+C 停止，退出时会显示汇总。")
     runner = CourseRunner(

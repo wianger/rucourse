@@ -171,3 +171,43 @@ def test_notify_explains_a_wrong_authorisation_code(
     assert result.exit_code == 1
     assert "授权码" in result.output
     assert "WRONG" not in result.output
+
+
+def test_a_config_error_is_printed_as_it_is(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Pydantic's "[type=..., input_value=...]" is not markup: it was swallowed."""
+    paths = CoursePaths.create(tmp_path)
+    paths.ensure()
+    paths.config_file.write_text(
+        "[course]\nrequests_per_second = 0\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(cli_module.console, "width", 300)
+    monkeypatch.setattr(
+        sys, "argv", ["rucourse", "config", "--config-dir", str(tmp_path)]
+    )
+
+    with pytest.raises(SystemExit):
+        cli_module.entry_point()
+
+    assert "[type=greater_than, input_value=0" in capsys.readouterr().out
+
+
+def test_brackets_in_an_error_do_not_crash_printing_it(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(cli_module.console, "width", 300)
+
+    def broken() -> None:
+        msg = "课程列表格式有误（[/x]）"
+        raise ValueError(msg)
+
+    monkeypatch.setattr(cli_module, "app", broken)
+
+    with pytest.raises(SystemExit):
+        cli_module.entry_point()
+
+    assert "课程列表格式有误（[/x]）" in capsys.readouterr().out

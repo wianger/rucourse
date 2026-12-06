@@ -13,6 +13,7 @@ from .commands import (
     console,
     parse_from,
     parse_until,
+    print_error,
     run_async,
     run_night,
     settings_overrides,
@@ -233,9 +234,11 @@ def notify(
             )
         )
     except (OSError, smtplib.SMTPException) as exc:
-        console.print(f"[red]发往 {route.to} 失败：{why_it_failed(exc)}[/red]")
+        print_error(f"发往 {route.to} 失败：{why_it_failed(exc)}")
         raise typer.Exit(1) from None
-    console.print(f"已发到 {route.to}，请查看收件箱，没看到也查一下垃圾邮件。")
+    console.print(
+        f"已发到 {route.to}，请查看收件箱，没看到也查一下垃圾邮件。", markup=False
+    )
 
 
 @app.command()
@@ -272,7 +275,7 @@ def config_set(
 ) -> None:
     """修改一项设置并保存。"""
     stored = set_setting(CoursePaths.create(config_dir), key, value)
-    console.print(f"{key} = {shown(key, stored)}")
+    console.print(f"{key} = {shown(key, stored)}", markup=False)
 
 
 @courses_app.callback()
@@ -308,7 +311,7 @@ def courses_remove(
 ) -> None:
     """从列表里删掉一门课。"""
     dropped = remove_course(CoursePaths.create(config_dir), position)
-    console.print(f"已删除 {dropped.name}。")
+    console.print(f"已删除 {dropped.name}。", markup=False)
 
 
 def entry_point() -> None:
@@ -319,7 +322,7 @@ def entry_point() -> None:
     try:
         app()
     except EXPECTED_FAILURES as exc:
-        console.print(f"[red]{exc}[/red]")
+        print_error(exc)
         # SystemExit, not typer.Exit: outside Click's runtime a typer.Exit
         # would escape with a traceback.
         raise SystemExit(1) from None
