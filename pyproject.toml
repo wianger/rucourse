@@ -15,7 +15,6 @@ license-files = ["LICENSE"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.14",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
 ]
 dependencies = [
@@ -40,6 +39,10 @@ rucourse = "rucourse.cli:entry_point"
 [tool.uv.sources]
 ruclogin = { git = "https://github.com/wianger/ruclogin" }
 
+[tool.uv]
+# CI runs `uv audit`, which needs a recent uv; 0.13.13 is the one tested.
+required-version = ">=0.13.13"
+
 [tool.deptry]
 known_first_party = ["rucourse"]
 
@@ -50,7 +53,6 @@ dev = [
     "pytest-asyncio>=1.1,<2",
     "ruff>=0.12,<1",
     "ty>=1.2,<2",
-    "pip-audit>=2.9,<3",
     "pytest-cov>=7,<8",
     "hypothesis>=6,<7",
 ]
