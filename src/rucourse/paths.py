@@ -1,7 +1,5 @@
-import os
 from dataclasses import dataclass
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 from platformdirs import user_config_path, user_data_path, user_log_path
 from ruclogin.paths import LoginPaths, restrict_to_owner
@@ -57,24 +55,3 @@ class CoursePaths:
             path.mkdir(parents=True, exist_ok=True)
             restrict_to_owner(path)
         self.login_paths.ensure()
-
-
-def write_atomically(path: Path, content: str | bytes) -> None:
-    """Replace *path* with *content* in one step, or leave it as it was.
-
-    A crash mid-write must not leave an empty course list, so write a sibling
-    file and rename it over the original.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    data = content.encode("utf-8") if isinstance(content, str) else content
-    with NamedTemporaryFile(
-        "wb", dir=path.parent, prefix=f".{path.name}.", delete=False
-    ) as file:
-        try:
-            file.write(data)
-            file.flush()
-            os.fsync(file.fileno())
-        except BaseException:
-            Path(file.name).unlink()
-            raise
-    Path(file.name).replace(path)

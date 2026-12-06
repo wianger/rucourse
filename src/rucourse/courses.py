@@ -3,9 +3,11 @@ import logging
 from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
+from ruclogin.paths import write_atomically
+
 from .client import DEFAULT_USER_AGENT, filter_headers
 from .course import Course, renumber
-from .paths import CoursePaths, write_atomically
+from .paths import CoursePaths
 
 LOGGER = logging.getLogger("rucourse")
 

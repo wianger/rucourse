@@ -2,9 +2,10 @@ from typing import Any, ClassVar
 
 import tomli_w
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from ruclogin.paths import write_atomically
 from ruclogin.toml_settings import build, read_table
 
-from .paths import CoursePaths, write_atomically
+from .paths import CoursePaths
 
 
 class CourseSettings(BaseModel):

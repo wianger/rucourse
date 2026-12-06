@@ -19,13 +19,13 @@ from playwright.async_api import Error as PlaywrightError
 from rich.markup import escape
 from ruclogin import ConsoleVoice, LoginSession, Voice
 from ruclogin.auth import missing_browser_hint
-from ruclogin.paths import LoginPaths
+from ruclogin.paths import LoginPaths, write_atomically
 from ruclogin.settings import load_settings as load_login_settings
 
 from .client import filter_headers
 from .course import SEMESTER_FIELD, Course
 from .courses import load_courses, save_headers
-from .paths import CoursePaths, write_atomically
+from .paths import CoursePaths
 
 
 def _name(payload: Mapping[str, Any]) -> str:
