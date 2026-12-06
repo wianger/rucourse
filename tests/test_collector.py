@@ -351,3 +351,26 @@ def test_a_capture_is_saved_owner_only_and_keeps_headers_it_did_not_get(
     if sys.platform != "win32":
         for path in (paths.courses_file, paths.headers_file):
             assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+async def test_a_browser_never_downloaded_says_how_to_get_it(tmp_path: Any) -> None:
+    """Not Playwright's traceback: the same hint ruclogin gives at sign-in."""
+    from playwright.async_api import Error as PlaywrightError
+    from ruclogin.paths import LoginPaths
+    from ruclogin.settings import LoginSettings, write_settings
+
+    from rucourse.collector import _launch_browser
+
+    paths = LoginPaths.create(tmp_path)
+    write_settings(LoginSettings(browser="firefox"), paths)
+
+    class Engine:
+        async def launch(self, **_options: object) -> None:
+            msg = "BrowserType.launch: Executable doesn't exist at /x/firefox"
+            raise PlaywrightError(msg)
+
+    class FakePlaywright:
+        firefox = Engine()
+
+    with pytest.raises(RuntimeError, match="playwright install firefox"):
+        await _launch_browser(cast(Any, FakePlaywright()), paths)
