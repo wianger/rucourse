@@ -137,11 +137,21 @@ class SessionKeeper:
             # look (under --config-dir); `rucourse login` asks and saves here.
             msg = "登录已失效，没有保存学号和密码。请运行 `rucourse login` 后重新开始。"
             raise SessionLostError(msg) from exc
-        except (WrongPasswordError, AccountLockedError) as exc:
-            # Trying again would only bring a lock closer, or prolong one.
+        except WrongPasswordError as exc:
+            # Trying again would only bring a lock closer. In our own words:
+            # ruclogin's advice names its own command, which under
+            # --config-dir saves somewhere this tool does not look.
+            cleared = "，保存的密码已清除" if exc.forgotten else ""
             msg = (
-                f"登录已失效，重新登录被拒绝（{exc}）。"
-                "请运行 `rucourse login` 后重新开始。"
+                f"登录已失效，重新登录时学号或密码错误{cleared}。"
+                "请运行 `rucourse login` 输入新密码后重新开始。"
+            )
+            raise SessionLostError(msg) from exc
+        except AccountLockedError as exc:
+            # Any submission now only prolongs the lock.
+            msg = (
+                "登录已失效，账号已被锁定或冻结，期间再登录只会延长锁定。"
+                "请等解锁后运行 `rucourse login`，再重新开始。"
             )
             raise SessionLostError(msg) from exc
         except (TimeoutError, RuntimeError, OSError) as exc:

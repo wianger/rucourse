@@ -146,8 +146,27 @@ async def test_a_refused_relogin_ends_the_run(
         async def interactive_login(self, *_args: Any, **_kwargs: Any) -> Any:
             raise WrongPasswordError if refusal == "wrong" else AccountLockedError
 
-    with pytest.raises(SessionLostError, match="rucourse login"):
+    with pytest.raises(SessionLostError, match="rucourse login") as caught:
         await _keeper(RefusingSession({"SESSION": "s"})).check(
+            cast(CourseClient, StubClient())
+        )
+    # One piece of advice, for this tool's own login directory.
+    assert "ruclogin" not in str(caught.value)
+
+
+async def test_a_forgotten_password_is_said_to_be_cleared(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ruclogin import WrongPasswordError
+
+    monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
+
+    class Forgetting(StubLoginSession):
+        async def interactive_login(self, *_args: Any, **_kwargs: Any) -> Any:
+            raise WrongPasswordError(forgotten=True)
+
+    with pytest.raises(SessionLostError, match="保存的密码已清除"):
+        await _keeper(Forgetting({"SESSION": "s"})).check(
             cast(CourseClient, StubClient())
         )
 

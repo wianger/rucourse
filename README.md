@@ -33,7 +33,7 @@ uv run rucourse paths      # 显示各文件位置
 uv run rucourse config     # 查看设置；config set 键 值 修改
 ```
 
-学号和密码保存在只有你能读写（`0600`）的配置文件里，用 `uv run ruclogin credentials` 修改。
+学号和密码保存在只有你能读写（`0600`）的配置文件里，用 `uv run ruclogin credentials` 修改（用了 `--config-dir 目录` 时要加 `--config-dir 目录/login`）。密码被教务系统拒绝时会自动清除，之后运行 `uv run rucourse login` 就会重新询问。
 
 ## 运行方式
 
