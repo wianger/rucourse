@@ -25,6 +25,7 @@ class QuietSession:
 
     checked_at: datetime | None = None
     renewing = False
+    failed_after: int | None = None
 
     async def cookies(self, **_kw: object) -> dict[str, str]:
         return {"SESSION": "s"}

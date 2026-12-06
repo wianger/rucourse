@@ -80,6 +80,8 @@ def _status(view: RunView, tick: int) -> Text:
 def _second_line(view: RunView) -> Text:
     if view.session_renewing:
         text = Text("正在登录…", theme.STYLE_WARNING)
+    elif view.session_retrying:
+        text = Text("登录失效，下轮后重试", theme.STYLE_BLOCKED)
     elif view.session_lost:
         text = Text("登录失效", theme.STYLE_BLOCKED)
     elif view.session_checked_at is not None:

@@ -23,6 +23,9 @@ class RunView:
     session_checked_at: datetime | None
     session_renewing: bool
     session_lost: bool
+    session_retrying: bool
+    """A sign-in failed; the next is after the next Round. Until then every
+    request is refused, whatever the last good check said."""
     elapsed: float
     stop_time: datetime | None
     total_requests: int

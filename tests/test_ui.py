@@ -27,6 +27,7 @@ VIEW = RunView(
     session_checked_at=NOW,
     session_renewing=False,
     session_lost=False,
+    session_retrying=False,
     elapsed=3725.0,
     stop_time=datetime(2026, 9, 12, 6, 0),
     total_requests=539,
@@ -60,6 +61,11 @@ def _plain(renderable: RenderableType) -> str:
         ),
         ({"session_renewing": True}, "正在登录…"),
         ({"session_lost": True}, "登录失效"),
+        # Not the last good check's "登录有效": that check is out of date.
+        (
+            {"session_retrying": True, "session_checked_at": NOW},
+            "登录失效，下轮后重试",
+        ),
         ({"wins": ("线性代数",)}, "选上了 线性代数"),
     ],
 )

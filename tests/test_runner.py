@@ -129,6 +129,7 @@ class _DyingClient:
 class _RenewingSession:
     checked_at = None
     renewing = False
+    failed_after = None
 
     def __init__(self) -> None:
         self.renewals = 0

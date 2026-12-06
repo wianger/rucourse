@@ -226,6 +226,7 @@ class CourseRunner:
             session_checked_at=self.session.checked_at,
             session_renewing=self.session.renewing,
             session_lost=self.ledger.session_lost,
+            session_retrying=self.session.failed_after is not None,
             elapsed=self.clock.monotonic() - started_at,
             stop_time=self.stop_time,
             total_requests=self.ledger.total_requests,
