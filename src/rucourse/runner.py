@@ -63,6 +63,8 @@ class RunOutcome:
     """Why the run stopped, in one phrase."""
     dropped: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
     """(course, why) for courses settled without a seat, so none just vanish."""
+    error: str = ""
+    """What stopped the run, when something went wrong; empty otherwise."""
 
 
 class CourseRunner:
@@ -122,6 +124,7 @@ class CourseRunner:
         self.pending: list[Course] = []
         self._finished = False
         self._stop_reason = "被中断"
+        self._error = ""
 
     async def run(self) -> RunOutcome:
         self.pending = load_courses(self.paths)
@@ -150,12 +153,14 @@ class CourseRunner:
                 self.dashboard.update(self.view(started_at))
         except Exception as exc:
             # Nobody is watching, so a run that ends on its own says so.
+            # The summary below carries the error: one email, not two.
             if isinstance(exc, SessionLostError):
                 self._stop_reason = "登录失效，且没能重新登录"
-                self.reporter.alarm(str(exc))
+                self._error = str(exc)
             else:
                 self._stop_reason = "意外错误"
-                self.reporter.alarm(f"运行因错误停止：{exc!r}")
+                self._error = f"运行因错误停止：{exc!r}"
+            LOGGER.error(self._error)
             raise
         finally:
             screen.cancel()
@@ -207,6 +212,7 @@ class CourseRunner:
             elapsed=elapsed,
             reason=self._stop_reason,
             dropped=list(self.ledger.dropped),
+            error=self._error,
         )
 
     def phase(self) -> Phase:

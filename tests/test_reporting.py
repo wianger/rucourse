@@ -62,7 +62,7 @@ class _Recording:
         del timeout
 
 
-def test_the_reporter_sends_the_three_messages_a_night_is_about() -> None:
+def test_the_reporter_sends_the_messages_a_night_is_about() -> None:
     notifier = _Recording()
     reporter = RunReporter(
         ledger=Ledger(),
@@ -77,7 +77,6 @@ def test_the_reporter_sends_the_three_messages_a_night_is_about() -> None:
         removed=True,
         won=False,
     )
-    reporter.alarm("The session expired and could not be renewed.")
     reporter.summary(
         RunOutcome(
             selected=["算法"],
@@ -88,10 +87,8 @@ def test_the_reporter_sends_the_three_messages_a_night_is_about() -> None:
             reason="到了停止时间",
         )
     )
-    won, alarm, summary = notifier.sent
+    won, summary = notifier.sent
     assert (won.title, won.tone) == ("选上了 算法", Tone.GOOD)
-    assert alarm.tone is Tone.BAD
-    assert alarm.body == ("The session expired and could not be renewed.",)
     assert summary.title == "已停止：到了停止时间"
     assert ("用时", "1 小时 02 分") in summary.facts
     assert ("请求", "120 个") in summary.facts
@@ -99,6 +96,31 @@ def test_the_reporter_sends_the_three_messages_a_night_is_about() -> None:
         ("选上了", ("算法",)),
         ("还没选上", ("编译原理",)),
     ]
+
+
+def test_a_run_stopped_by_an_error_sends_one_red_summary() -> None:
+    """The error and what was won, together: not an alarm and then a summary."""
+    notifier = _Recording()
+    reporter = RunReporter(
+        ledger=Ledger(),
+        dashboard=RunDashboard(Console(), enabled=False),
+        notifier=cast(Any, notifier),
+    )
+    reporter.summary(
+        RunOutcome(
+            selected=["算法"],
+            pending=["编译原理"],
+            per_course=[],
+            requests=120,
+            elapsed=60.0,
+            reason="登录失效，且没能重新登录",
+            error="登录已失效，重新登录被拒绝。",
+        )
+    )
+    [mail] = notifier.sent
+    assert (mail.title, mail.tone) == ("运行已停止", Tone.BAD)
+    assert mail.body == ("登录已失效，重新登录被拒绝。",)
+    assert [s.label for s in mail.sections] == ["选上了", "还没选上"]
 
 
 def test_summary_text_leaves_out_what_there_is_none_of() -> None:

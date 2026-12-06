@@ -200,7 +200,9 @@ async def test_a_run_that_breaks_says_so(
     runner = runner_for(
         tmp_path, _courses(1), StubClient(), settings=SETTINGS, clock=clock
     )
-    monkeypatch.setattr(runner.reporter, "alarm", said.append)
+    monkeypatch.setattr(
+        runner.reporter.notifier, "send", lambda mail: said.append(mail.text())
+    )
 
     async def broken(*_args: object, **_kwargs: object) -> None:
         raise LookupError("boom")

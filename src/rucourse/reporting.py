@@ -74,11 +74,6 @@ class RunReporter:
                 )
             )
 
-    def alarm(self, message: str) -> None:
-        """Something has gone wrong that needs a person, and nobody is watching."""
-        LOGGER.error(message)
-        self.notifier.send(Mail("运行已停止", Tone.BAD, body=(message,)))
-
     def summary(self, outcome: RunOutcome) -> None:
         text = summary_text(outcome)
         LOGGER.info(text)
@@ -96,6 +91,8 @@ def summary_text(outcome: RunOutcome) -> str:
         f"已停止：{outcome.reason} · {format_duration(outcome.elapsed)} 内发出 "
         f"{outcome.requests} 个请求"
     ]
+    if outcome.error:
+        parts.append(outcome.error)
     if outcome.selected:
         parts.append("选上了 " + "、".join(outcome.selected))
     if outcome.pending:
@@ -110,7 +107,11 @@ def _dropped(dropped: list[tuple[str, str]]) -> str:
 
 
 def summary_mail(outcome: RunOutcome) -> Mail:
-    """The night in one email: what was won, what was not, and what each got."""
+    """The night in one email: what was won, what was not, and what each got.
+
+    A run stopped by an error says so here, in red and first: nobody is
+    watching, and a separate alarm would be a second email about one stop.
+    """
     sections = []
     if outcome.selected:
         sections.append(Section("选上了", tuple(outcome.selected), Tone.GOOD))
@@ -124,9 +125,16 @@ def summary_mail(outcome: RunOutcome) -> Mail:
                 Tone.INFO,
             )
         )
+    if outcome.error:
+        title, tone, body = "运行已停止", Tone.BAD, (outcome.error,)
+    else:
+        title = f"已停止：{outcome.reason}"
+        tone = Tone.GOOD if outcome.selected else Tone.INFO
+        body = ()
     return Mail(
-        f"已停止：{outcome.reason}",
-        Tone.GOOD if outcome.selected else Tone.INFO,
+        title,
+        tone,
+        body=body,
         facts=(
             ("选上", f"{len(outcome.selected)} 门"),
             ("用时", format_duration(outcome.elapsed)),
