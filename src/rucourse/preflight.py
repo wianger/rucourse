@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import cast
 
 from ruclogin import (
+    CHECK_TIMEOUT_SECONDS,
     LoginSession,
     SessionState,
     check_cookies_detailed,
@@ -20,7 +21,6 @@ from .courses import load_courses
 from .notify import Notifier, email_route
 from .paths import CoursePaths
 from .semesters import selectable_code
-from .session import CHECK_TIMEOUT_SECONDS
 from .settings import CourseSettings
 
 LOGGER = logging.getLogger("rucourse")

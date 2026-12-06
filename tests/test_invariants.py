@@ -28,6 +28,7 @@ from hypothesis import (
 from hypothesis import (
     strategies as st,
 )
+from ruclogin import CHECK_TIMEOUT_SECONDS
 from simulation import (
     AcademicSystem,
     Latency,
@@ -41,7 +42,7 @@ from simulation import (
 
 from rucourse.outcome import Outcome
 from rucourse.paths import CoursePaths
-from rucourse.session import CHECK_TIMEOUT_SECONDS, SessionLostError
+from rucourse.session import SessionLostError
 from rucourse.settings import CourseSettings
 from rucourse.window import LASTS, OPENS_BEFORE_MARK
 

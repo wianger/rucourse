@@ -3,6 +3,7 @@ from collections.abc import Callable, Mapping
 from datetime import datetime
 
 from ruclogin import (
+    CHECK_TIMEOUT_SECONDS,
     AccountLockedError,
     LoginSession,
     MissingCredentialsError,
@@ -18,8 +19,6 @@ from .ui import RunDashboard
 LOGGER = logging.getLogger("rucourse")
 
 DOMAIN = "jw"
-
-CHECK_TIMEOUT_SECONDS = 30.0
 
 
 class SessionLostError(RuntimeError):

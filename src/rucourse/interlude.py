@@ -1,11 +1,11 @@
 import logging
 from datetime import datetime, timedelta
 
-from ruclogin import AUTOMATIC_SIGN_IN_SECONDS
+from ruclogin import AUTOMATIC_SIGN_IN_SECONDS, CHECK_TIMEOUT_SECONDS
 
 from .client import CourseClient
 from .clock import Clock, ServerClock
-from .session import CHECK_TIMEOUT_SECONDS, SessionKeeper
+from .session import SessionKeeper
 from .window import OPENS_BEFORE_MARK, RoundWindow
 
 LOGGER = logging.getLogger("rucourse")
