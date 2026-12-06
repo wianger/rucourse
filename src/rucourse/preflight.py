@@ -18,7 +18,7 @@ from ruclogin import (
 )
 from ruclogin.settings import load_settings
 
-from .course import NAME_FIELD, SEMESTER_FIELD, Course
+from .course import SEMESTER_FIELD, Course
 from .courses import load_courses
 from .notify import Notifier, email_route
 from .paths import CoursePaths
@@ -177,18 +177,16 @@ class PreFlight:
                 detail=f"已抓取 {len(courses)} 门",
             )
         ]
-        incomplete = [
-            course.row
-            for course in courses
-            if not course.name or not course.semester_code
-        ]
+        # A missing name reads as "<unknown>" and costs the request nothing:
+        # the server goes by the payload's ids. The semester it cannot do without.
+        incomplete = [course.row for course in courses if not course.semester_code]
         findings.append(
             Finding(
                 name="选课请求",
                 ok=not incomplete,
                 severity=Severity.FATAL,
                 detail=(
-                    f"第 {incomplete} 条缺少 {NAME_FIELD} 或 {SEMESTER_FIELD}"
+                    f"第 {incomplete} 条缺少学期字段 {SEMESTER_FIELD}"
                     if incomplete
                     else "每门课都有请求需要的字段"
                 ),
