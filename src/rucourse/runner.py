@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from typing import Protocol
 
 from rich.console import Console
-from ruclogin import LoginSession
+from ruclogin import ConsoleVoice, LoginSession
 
 from .client import CourseClient
 from .clock import Clock, ServerClock, SystemClock
@@ -100,7 +100,7 @@ class CourseRunner:
         )
         self.session = session or SessionKeeper(
             login_session=LoginSession(
-                paths=paths.login_paths, console=self.dashboard.console
+                paths=paths.login_paths, voice=ConsoleVoice(self.dashboard.console)
             ),
             dashboard=self.dashboard,
             notify=self.reporter.notifier.send,
