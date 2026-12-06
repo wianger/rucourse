@@ -17,7 +17,7 @@ from fake_clock import FakeClock
 from rucourse.course import Course
 from rucourse.courses import load_courses, save_courses
 from rucourse.mail import Mail
-from rucourse.outcome import read_reply
+from rucourse.outcome import SELECTION_OVER_CODE, read_reply
 from rucourse.paths import CoursePaths
 from rucourse.runner import CourseRunner
 from rucourse.settings import CourseSettings
@@ -53,6 +53,34 @@ async def test_a_run_ends_when_every_course_is_selected(
     assert outcome.reason == "每门课都有了结果"
     assert sorted(outcome.selected) == ["course-0", "course-1", "course-2"]
     assert "选上了 course-0" in caplog.text
+
+
+class _OverClient(StubClient):
+    """Says the selection period is over, to every request."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.sent = 0
+
+    async def select(self, name: str, _payload: dict[str, Any]) -> Any:
+        self.sent += 1
+        return read_reply(name, {"errorCode": SELECTION_OVER_CODE})
+
+
+async def test_a_run_stops_once_the_system_says_selection_is_over(
+    tmp_path: Path,
+) -> None:
+    client = _OverClient()
+    clock = FakeClock()
+
+    outcome = await clock.run(
+        drive(tmp_path, _courses(2), client, settings=SETTINGS, clock=clock)
+    )
+
+    assert outcome.reason == "教务系统说选课已结束"
+    assert outcome.pending == ["course-0", "course-1"]
+    # One Round at most, and cut short: the first answer stops the sending.
+    assert client.sent <= 2
 
 
 def test_handle_reply_announces_a_course_once(tmp_path: Path) -> None:

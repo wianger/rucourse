@@ -46,6 +46,8 @@ class Ledger:
         """Course names won, in the order the news arrived."""
         self.session_lost = False
         """A reply has proved the session gone since the last renewal."""
+        self.selection_over = False
+        """A reply has said the selection period is over; the run stops."""
         self.rounds = 0
         self._round: Counter[Outcome] = Counter()
         self._round_not_found = 0
@@ -82,6 +84,7 @@ class Ledger:
         self._round[reply.outcome] += 1
         self._round_not_found += is_not_found(reply)
         self.session_lost = self.session_lost or reply.session_lost
+        self.selection_over = self.selection_over or reply.selection_over
         tally = self.courses.setdefault(
             course.position, CourseTally(course.position, course.name)
         )

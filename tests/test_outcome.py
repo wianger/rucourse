@@ -1,4 +1,4 @@
-from rucourse.outcome import REFUSAL_LABELS, Outcome, read_reply
+from rucourse.outcome import REFUSAL_LABELS, SELECTION_OVER_CODE, Outcome, read_reply
 
 
 def _classify(code: str):
@@ -69,6 +69,14 @@ def test_a_busy_server_is_refused_not_undelivered() -> None:
 def test_every_refusal_the_system_speaks_is_recognised() -> None:
     for code in REFUSAL_LABELS:
         assert _classify(code).outcome is Outcome.REFUSED
+
+
+def test_the_end_of_selection_is_its_own_outcome() -> None:
+    """Not a refusal to wait out: nothing can be won after it."""
+    reply = _classify(SELECTION_OVER_CODE)
+    assert reply.outcome is Outcome.SELECTION_OVER
+    assert reply.selection_over
+    assert not reply.resolved
 
 
 def test_an_unauthorised_code_is_a_lost_session() -> None:

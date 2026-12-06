@@ -11,8 +11,9 @@ from typing import Any
 REFUSAL_LABELS = {
     "服务器繁忙，请稍后再试！": "服务器繁忙",
     "正在准备数据，请稍后重试...": "正在准备数据",
-    "选课已结束！": "选课已结束",
 }
+# The selection period is over: no request can win anything until the next one.
+SELECTION_OVER_CODE = "选课已结束！"
 FULL_ERROR_CODE = "eywxt.save.stuLimit.error"
 TRANSPORT_ERROR_PREFIX = "transport_error:"
 SERVER_ERROR_PREFIX = "server_error:"
@@ -47,6 +48,8 @@ class Outcome(Enum):
     SESSION_LOST = "登录失效"
     """The Session is gone; every request until a fresh sign-in says the same.
     Not a refusal. See ADR-0005."""
+    SELECTION_OVER = "选课已结束"
+    """The selection period is over. The run stops: nothing more can be won."""
     UNRECOGNISED = "无法识别"
     """A reply we have no rule for, warned about once."""
 
@@ -82,6 +85,10 @@ class Reply:
     @property
     def session_lost(self) -> bool:
         return self.outcome is Outcome.SESSION_LOST
+
+    @property
+    def selection_over(self) -> bool:
+        return self.outcome is Outcome.SELECTION_OVER
 
 
 def _session_lost(name: str, error_code: str, response: dict[str, Any]) -> Reply:
@@ -176,6 +183,11 @@ _KNOWN_CODES: dict[str, tuple[Outcome, str, str]] = {
         Outcome.NO_SEATS,
         "{name} 现在没有余量",
         "无余量",
+    ),
+    SELECTION_OVER_CODE: (
+        Outcome.SELECTION_OVER,
+        "{name}：教务系统说选课已结束",
+        "选课已结束",
     ),
 }
 

@@ -180,7 +180,7 @@ class CourseRunner:
         )
         if self.start_time is not None:
             await self.interlude.hold(client, self.start_time, stop_time=self.stop_time)
-        while courses:
+        while courses and not self.ledger.selection_over:
             await self.interlude.wait(client, stop_time=self.stop_time)
             if self._past_stop_time():
                 self._stop_reason = "到了停止时间"
@@ -197,11 +197,17 @@ class CourseRunner:
                     ),
                     stop_time=self.stop_time,
                 )
+            if self.ledger.selection_over:
+                # Nothing can be won until the next selection period opens.
+                LOGGER.warning("教务系统回复选课已结束，停止运行。")
+                break
             if self.ledger.session_lost:
                 # From the round or a Closure probe. See ADR-0005.
                 self.ledger.session_lost = False
                 await self.session.renew(client)
-        self._stop_reason = "每门课都有了结果"
+        self._stop_reason = (
+            "教务系统说选课已结束" if self.ledger.selection_over else "每门课都有了结果"
+        )
 
     def outcome(self, elapsed: float) -> RunOutcome:
         return RunOutcome(
@@ -216,7 +222,12 @@ class CourseRunner:
         )
 
     def phase(self) -> Phase:
-        if self._finished or self.ledger.session_lost or self._past_stop_time():
+        if (
+            self._finished
+            or self.ledger.session_lost
+            or self.ledger.selection_over
+            or self._past_stop_time()
+        ):
             return Phase.FINISHED
         return Phase.INTERLUDE if self.interlude.holding_for else self.window.phase()
 

@@ -97,7 +97,8 @@ _Avoid_: result, response (that is the raw JSON inside a Reply), selection resul
 
 **Outcome**:
 What a Reply says became of the request. Exactly one of: selected, no seats,
-already taken, quota full, refused, undelivered, unrecognised, session lost.
+already taken, quota full, refused, undelivered, selection over, unrecognised,
+session lost.
 _Avoid_: result status, error code, classification
 
 **Selected**:
@@ -117,9 +118,14 @@ _Avoid_: transport error, failed, rejected
 
 **Refused**:
 The academic system received the request and declined it — server busy, HTTP
-error, selection closed. Not a lost Session, which the system signals
+error. Not a lost Session, which the system signals
 differently and which is a different Outcome.
 _Avoid_: rejected, denied, error
+
+**Selection over**:
+The academic system says the selection period has ended (选课已结束). Nothing can
+be won until the next one, so the run stops at once rather than waiting.
+_Avoid_: closed (that word belongs to Closure), finished
 
 **Closure**:
 The academic system has gone away for the night: a whole Round answered with
