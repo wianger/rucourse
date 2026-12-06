@@ -37,7 +37,8 @@ _Avoid_: gap, period, frequency
 
 **Seat release**:
 The moment on the Server clock when seats appear in a Course: every five-minute
-mark, and only then. A seat given up between marks is held until the next one,
+mark as far as is known, and only then. The Round interval follows it, and is a
+setting so that it can follow a change too. A seat given up between marks is held until the next one,
 so nothing is gained by asking between Rounds. What a Round is aimed at, and the
 only thing that makes winning one possible.
 _Avoid_: drop, opening, release time
@@ -91,8 +92,8 @@ _Avoid_: rate limit (that is the pacing), ceiling, max rate
 
 **Reply**:
 What the academic system answered to one selection request — or, when nothing
-came back, what stands in for an answer. Carries exactly one Outcome, the
-system's own error code, and how long it took. A Round is made of Replies.
+came back, what stands in for an answer. Carries exactly one Outcome
+and the system's own error code. A Round is made of Replies.
 _Avoid_: result, response (that is the raw JSON inside a Reply), selection result
 
 **Outcome**:
@@ -153,8 +154,10 @@ _Avoid_: login, credentials, auth
 A Session that has expired. Known for certain from a selection request the
 system answers with "unauthorised" or by sending it back to the sign-on page;
 suspected from a check between Rounds. Answered by signing in again at once,
-without a person, because every request until then is wasted; a run that
-cannot sign itself back in ends rather than going quiet.
+without a person, because every request until then is wasted. A sign-in that
+merely did not finish is tried again after the next Round, until the Stop time;
+the run ends only when no sign-in can succeed without a person: no saved
+password, a wrong one, or a locked account.
 _Avoid_: logout, timeout, auth failure
 
 **Semester code**:
