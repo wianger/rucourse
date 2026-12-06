@@ -107,7 +107,10 @@ extra-paths = ["tests"]
 [tool.ty.src]
 include = ["src", "tests"]
 
-[tool.pytest.ini_options]
+[tool.pytest]
+# Every strictness check pytest has: a misspelt option, an unregistered mark
+# or an xfail that passes is an error, not something silently ignored.
+strict = true
 pythonpath = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
