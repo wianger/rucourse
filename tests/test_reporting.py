@@ -137,3 +137,16 @@ def test_the_ledger_keeps_courses_settled_without_a_seat() -> None:
     ledger.record_reply(COURSE, quota)
     ledger.record_reply(COURSE, read_reply("算法", {"errorCode": FULL}))
     assert ledger.dropped == [("算法", "类别限额已满")]
+
+
+def test_a_win_overtaken_by_already_taken_is_not_dropped() -> None:
+    """Two requests in flight: the second's "already taken" can come back
+    before the first's success. The course was won; it is not given up."""
+    ledger = Ledger()
+    ledger.start_round()
+    ledger.record_reply(
+        COURSE, read_reply("算法", {"errorCode": "eywxt.save.cantXkByCopy.error"})
+    )
+    ledger.record_reply(COURSE, read_reply("算法", {"errorCode": "success"}))
+    assert ledger.selected == ["算法"]
+    assert ledger.dropped == []

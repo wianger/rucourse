@@ -31,6 +31,9 @@ class CourseTally:
     outcomes: Counter[Outcome] = field(default_factory=Counter[Outcome])
     last_reply: str = ""
     resolved: bool = False
+    won: bool = False
+    settled_by: str = ""
+    """What the reply that settled it said, in the system's terms."""
 
 
 class Ledger:
@@ -41,8 +44,6 @@ class Ledger:
         """By preference position: two sections of a course can share a name."""
         self.selected: list[str] = []
         """Course names won, in the order the news arrived."""
-        self.dropped: list[tuple[str, str]] = []
-        """(course, why) for courses settled without a seat."""
         self.session_lost = False
         """A reply has proved the session gone since the last renewal."""
         self.rounds = 0
@@ -91,11 +92,12 @@ class Ledger:
         if not tally.resolved:
             tally.last_reply = reply.status
             tally.resolved = reply.resolved
+            if resolved:
+                tally.settled_by = reply.status
         # A win is announced whoever got here first: "already taken" can
         # overtake the success that caused it.
         won = reply.selected and course.name not in self.selected
-        if resolved and not reply.selected:
-            self.dropped.append((course.name, reply.status))
+        tally.won = tally.won or reply.selected
         if won:
             self.selected.append(course.name)
             tally.last_reply = reply.status
@@ -105,6 +107,20 @@ class Ledger:
         """A whole Round of "not found" -- enough of one to be sure."""
         replies = self._round.total()
         return replies >= ENOUGH_TO_JUDGE and self._round_not_found == replies
+
+    @property
+    def dropped(self) -> list[tuple[str, str]]:
+        """(course, why) for courses settled and never won.
+
+        Worked out from the final tallies, not as replies arrive: "already
+        taken" can overtake the success that caused it, and the course was
+        won all the same.
+        """
+        return [
+            (tally.name, tally.settled_by)
+            for tally in self.courses.values()
+            if tally.resolved and not tally.won
+        ]
 
     @property
     def total_requests(self) -> int:
