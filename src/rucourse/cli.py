@@ -86,9 +86,6 @@ app.add_typer(courses_app, name="courses")
 
 @app.command()
 def run(
-    verbose: Annotated[
-        bool, typer.Option("--verbose", help="在终端显示运行日志。")
-    ] = False,
     debug: Annotated[
         bool, typer.Option("--debug", help="在终端显示调试日志和完整报错。")
     ] = False,
@@ -122,13 +119,11 @@ def run(
     """
     paths = CoursePaths.create(config_dir)
     settings = load_settings(paths)
-    configure_logging(paths.log_file, verbose=verbose, debug=debug, console=console)
+    configure_logging(paths.log_file, debug=debug, console=console)
     stop_time, start_time = parse_until(until), parse_from(start)
     check_order(start_time, stop_time)
-    # --verbose/--debug mean the user wants the raw log stream, not a table.
-    dashboard = RunDashboard(
-        console, enabled=console.is_terminal and not (verbose or debug)
-    )
+    # --debug means the user wants the raw log stream, not a table.
+    dashboard = RunDashboard(console, enabled=console.is_terminal and not debug)
     run_async(
         run_night(
             paths,

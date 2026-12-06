@@ -17,7 +17,7 @@ class RunDashboard:
 
     Shares its ``Console`` with the logging handler, so warnings scroll above
     the frame instead of tearing it. Disabled (and reduced to a no-op) when the
-    output is not a terminal, or for --verbose/--debug.
+    output is not a terminal, or for --debug.
     """
 
     def __init__(
