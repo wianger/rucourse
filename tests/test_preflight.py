@@ -83,13 +83,16 @@ def test_an_empty_course_list_blocks_a_run(tmp_path: Path) -> None:
 
 
 def test_a_course_missing_its_semester_blocks_a_run(tmp_path: Path) -> None:
-    paths = _paths(tmp_path, [{"ktmc_name": "c"}])
+    paths = _paths(
+        tmp_path,
+        [{"ktmc_name": "a"}, {"ktmc_name": "b", "jczy013id": "x"}, {"ktmc_name": "c"}],
+    )
 
     report = _preflight(paths).offline()
 
     finding = _finding(report, "选课请求")
     assert finding.blocks_a_run is True
-    assert "学期" in finding.detail
+    assert finding.detail == "第 1、3 条缺少学期字段 jczy013id"
 
 
 def test_a_mixed_semester_list_blocks_a_run(tmp_path: Path) -> None:

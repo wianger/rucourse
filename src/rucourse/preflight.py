@@ -178,7 +178,9 @@ class PreFlight:
         ]
         # A missing name reads as "<unknown>" and costs the request nothing:
         # the server goes by the payload's ids. The semester it cannot do without.
-        incomplete = [course.row for course in courses if not course.semester_code]
+        incomplete = "、".join(
+            str(course.row) for course in courses if not course.semester_code
+        )
         findings.append(
             Finding(
                 name="选课请求",
