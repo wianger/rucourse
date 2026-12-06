@@ -6,6 +6,7 @@ from dataclasses import replace
 from typing import Any, cast
 
 import httpx2
+from ruclogin.auth import USER_AGENT
 
 from .clock import Clock, ServerClock, SystemClock
 from .outcome import (
@@ -49,10 +50,8 @@ HEADER_ALLOWLIST = {
 # so the allowlist is matched by lower-cased name and written back as listed.
 _CANONICAL_NAMES = {name.lower(): name for name in HEADER_ALLOWLIST}
 
-DEFAULT_USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
-)
+# The one ruclogin checks the session with, for when no capture supplied one.
+DEFAULT_USER_AGENT = USER_AGENT
 
 
 def filter_headers(headers: Mapping[str, str]) -> dict[str, str]:

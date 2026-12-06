@@ -19,6 +19,7 @@ from playwright.async_api import (
 )
 from playwright.async_api import Error as PlaywrightError
 from ruclogin import ConsoleVoice, LoginSession, Voice
+from ruclogin.auth import missing_browser_hint
 from ruclogin.paths import LoginPaths
 from ruclogin.settings import load_settings as load_login_settings
 
@@ -160,11 +161,6 @@ class CourseCollector:
         return True
 
 
-# Playwright's words when the browser it was installed for has not been
-# downloaded yet; ruclogin's sign-in watches for the same.
-_BROWSER_MISSING = "Executable doesn't exist"
-
-
 async def _launch_browser(playwright: Playwright, paths: LoginPaths) -> Browser:
     """The Playwright browser chosen for `ruclogin login`."""
     name = load_login_settings(paths).browser
@@ -172,14 +168,11 @@ async def _launch_browser(playwright: Playwright, paths: LoginPaths) -> Browser:
     try:
         return await engine.launch(headless=False)
     except PlaywrightError as exc:
-        if _BROWSER_MISSING in exc.message:
-            msg = (
-                f"没有找到 Playwright 的 {name} 浏览器。请先运行 "
-                f"`playwright install {name}`"
-                f"（在项目里用 `uv run playwright install {name}`）。"
-            )
-        else:
-            msg = f"浏览器启动失败（{exc.message.splitlines()[0]}）"
+        # The same hint ruclogin gives when it is the one launching.
+        msg = (
+            missing_browser_hint(exc, name)
+            or f"浏览器启动失败（{exc.message.splitlines()[0]}）"
+        )
         raise RuntimeError(msg) from None
 
 

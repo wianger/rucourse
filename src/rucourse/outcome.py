@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
+from ruclogin.auth import JW_UNAUTHORISED
+
 # Verbatim errorCode strings returned by the academic system, each with the
 # short label the dashboard shows. Do not translate the keys: they are compared
 # against the raw response.
@@ -19,7 +21,7 @@ TRANSPORT_ERROR_PREFIX = "transport_error:"
 SERVER_ERROR_PREFIX = "server_error:"
 SESSION_LOST_PREFIX = "session_lost:"
 # How the academic system says "not signed in" in a reply it answers with HTTP 200.
-UNAUTHORISED_PREFIX = "security.httpstatu.401"
+UNAUTHORISED_PREFIX = JW_UNAUTHORISED
 
 
 def describe_replies(outcomes: Mapping[Outcome, int]) -> str:

@@ -33,15 +33,18 @@ class RoundWindow:
         self.interval_minutes = interval_minutes
         self.server_clock = server_clock
 
-    def _position(self) -> float:
-        """Seconds since the window last opened."""
+    def _past_mark(self) -> float:
+        """Seconds since the last mark, on the server's clock."""
         now = self.server_clock.now()
-        past_mark = (
+        return (
             (now.minute % self.interval_minutes) * 60
             + now.second
             + now.microsecond / 1_000_000
         )
-        return (past_mark + OPENS_BEFORE_MARK) % (self.interval_minutes * 60)
+
+    def _position(self) -> float:
+        """Seconds since the window last opened."""
+        return (self._past_mark() + OPENS_BEFORE_MARK) % (self.interval_minutes * 60)
 
     def wait_seconds(self) -> float:
         """Seconds until the window opens; 0 while it is open."""
@@ -54,13 +57,7 @@ class RoundWindow:
 
     def seconds_to_next_mark(self) -> float:
         """Seconds until the next mark that is still ahead."""
-        now = self.server_clock.now()
-        past_mark = (
-            (now.minute % self.interval_minutes) * 60
-            + now.second
-            + now.microsecond / 1_000_000
-        )
-        return self.interval_minutes * 60 - past_mark
+        return self.interval_minutes * 60 - self._past_mark()
 
     def mark(self) -> datetime:
         """The Seat release the open or next window is aimed at, on server time."""
