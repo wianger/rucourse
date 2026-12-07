@@ -93,11 +93,11 @@ async def run_night(
     paths: CoursePaths,
     settings: CourseSettings,
     *,
-    assume_yes: bool = False,
-    force: bool = False,
-    dash: RunDashboard | None = None,
-    stop_time: datetime | None = None,
-    start_time: datetime | None = None,
+    assume_yes: bool,
+    force: bool,
+    dash: RunDashboard | None,
+    stop_time: datetime | None,
+    start_time: datetime | None,
 ) -> None:
     # Before the confirmation: no point accepting a risk on a run that cannot win.
     report = await PreFlight(paths=paths, settings=settings).online()

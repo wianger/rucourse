@@ -51,9 +51,9 @@ def test_courses_round_trip(tmp_path: Path) -> None:
     assert [course.name for course in load_courses(paths)] == ["算法", "编译"]
 
 
-def test_headers_fall_back_to_a_user_agent(tmp_path: Path) -> None:
-    headers = load_headers(_paths(tmp_path))
-    assert "User-Agent" in headers
+def test_no_headers_file_is_no_headers(tmp_path: Path) -> None:
+    """The client puts in its own User-Agent when none was captured."""
+    assert load_headers(_paths(tmp_path)) == {}
 
 
 def test_headers_are_filtered_on_the_way_in(tmp_path: Path) -> None:

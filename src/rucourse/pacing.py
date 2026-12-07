@@ -10,7 +10,7 @@ class RateLimiter:
     """
 
     def __init__(self, rate: float, clock: Clock | None = None) -> None:
-        self.rate = max(rate, 0.001)
+        self.rate = rate
         self.clock: Clock = clock or SystemClock()
         self._next_at = self.clock.monotonic()
         # One waiter at a time: several sleeping until the same moment would

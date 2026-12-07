@@ -42,7 +42,7 @@ class SessionKeeper:
         login_session: LoginSession,
         dashboard: RunDashboard,
         rounds: Callable[[], int],
-        notify: Callable[[Mail], None] | None = None,
+        notify: Callable[[Mail], None],
     ) -> None:
         self.login_session = login_session
         self.dashboard = dashboard
@@ -157,7 +157,7 @@ class SessionKeeper:
             )
             LOGGER.warning(msg)
             # Once per outage: a night of retries is not a night of email.
-            if first and self.notify is not None:
+            if first:
                 self.notify(Mail("重新登录没有成功", Tone.WARN, body=(msg,)))
             return
         finally:
@@ -174,5 +174,4 @@ class SessionKeeper:
             return
         self.failed_after = None
         LOGGER.info("%s，继续运行。", title)
-        if self.notify is not None:
-            self.notify(Mail(title, Tone.GOOD, body=("继续运行。",)))
+        self.notify(Mail(title, Tone.GOOD, body=("继续运行。",)))

@@ -152,7 +152,7 @@ class PreFlight:
             return [], str(exc)
 
     def _course_findings(
-        self, courses: list[Course], unreadable: str | None = None
+        self, courses: list[Course], unreadable: str | None
     ) -> list[Finding]:
         if not courses:
             return [

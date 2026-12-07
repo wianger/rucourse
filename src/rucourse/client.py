@@ -86,7 +86,7 @@ class CourseClient:
         server_clock: ServerClock | None = None,
     ) -> None:
         self.cookies = dict(cookies)
-        self.headers = filter_headers(headers)
+        self.headers = dict(headers)
         self.server_clock = server_clock or ServerClock()
         self._client: httpx2.AsyncClient | None = None
 
@@ -208,7 +208,7 @@ def _session_lost_reason(response: httpx2.Response) -> str | None:
     return None
 
 
-def _failure_code(error: Exception | None) -> str:
+def _failure_code(error: Exception) -> str:
     """Name the failure without claiming more than we know.
 
     Only a transport error means the request never reached the server.

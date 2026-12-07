@@ -1,9 +1,8 @@
 import asyncio
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Protocol
 
 from rich.console import Console
 from ruclogin import ConsoleVoice, LoginSession
@@ -32,16 +31,8 @@ LOGGER = logging.getLogger("rucourse")
 REDRAW_SECONDS = 0.5
 
 
-class ClientFactory(Protocol):
-    """How a run gets the client it sends through."""
-
-    def __call__(
-        self,
-        *,
-        cookies: Mapping[str, str],
-        headers: Mapping[str, str],
-        server_clock: ServerClock,
-    ) -> CourseClient: ...
+# How a run gets the client it sends through; tests hand in their own.
+type ClientFactory = Callable[..., CourseClient]
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,7 +76,6 @@ class CourseRunner:
         start_time: datetime | None = None,
         session_checked: bool = False,
     ) -> None:
-        paths.ensure()
         self.session_checked = session_checked
         """The pre-flight has just had the saved session accepted."""
         self.paths = paths

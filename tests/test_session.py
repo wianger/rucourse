@@ -36,6 +36,7 @@ def _keeper(login_session: StubLoginSession) -> SessionKeeper:
         login_session=cast(Any, login_session),
         dashboard=RunDashboard(Console(), enabled=False),
         rounds=lambda: 0,
+        notify=lambda _mail: None,
     )
 
 

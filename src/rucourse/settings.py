@@ -108,7 +108,6 @@ def _reason(message: str) -> str:
 
 
 def write_settings(settings: CourseSettings, paths: CoursePaths) -> None:
-    paths.ensure()
     # Only what differs from the defaults: a default written down would
     # outlive a change to it, and a removed setting would be left behind.
     data = settings.model_dump(exclude_defaults=True)

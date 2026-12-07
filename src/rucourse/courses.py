@@ -5,7 +5,7 @@ from typing import Any, cast
 
 from ruclogin.paths import write_atomically
 
-from .client import USER_AGENT, filter_headers
+from .client import filter_headers
 from .course import Course, renumber
 from .paths import CoursePaths
 
@@ -71,7 +71,7 @@ def save_headers(paths: CoursePaths, headers: Mapping[str, str]) -> None:
 def load_headers(paths: CoursePaths) -> dict[str, str]:
     if not paths.headers_file.exists():
         LOGGER.warning("没有 headers.json，使用默认 User-Agent。")
-        return {"User-Agent": USER_AGENT}
+        return {}
     try:
         data = cast(object, json.loads(paths.headers_file.read_text(encoding="utf-8")))
     except ValueError as exc:

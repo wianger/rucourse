@@ -269,7 +269,6 @@ def save_capture(
     No headers this time keeps the last ones: an empty file would send every
     request with none of them.
     """
-    paths.ensure()
     write_atomically(
         paths.courses_file, json.dumps(payloads, ensure_ascii=False, indent=2)
     )

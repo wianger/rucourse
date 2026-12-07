@@ -323,6 +323,7 @@ async def test_a_sign_in_that_fails_at_once_waits_for_the_next_window(
         login_session=cast(Any, sign_on),
         dashboard=RunDashboard(Console(), enabled=False, clock=clock),
         rounds=lambda: runners[0].ledger.rounds,
+        notify=lambda _mail: None,
     )
     runner = runner_for(
         tmp_path,
