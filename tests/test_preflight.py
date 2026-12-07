@@ -93,29 +93,29 @@ def test_a_course_missing_its_semester_blocks_a_run(tmp_path: Path) -> None:
     assert finding.detail == "第 1、3 条缺少学期字段 jczy013id"
 
 
-def test_a_mixed_semester_list_blocks_a_run(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "semesters",
+    [["2019-2020-1"], [CURRENT_SEMESTER, "2019-2020-1"]],
+    ids=["stale", "mixed"],
+)
+def test_a_stale_semester_blocks_a_run_rather_than_warning(
+    semesters: list[str], tmp_path: Path
+) -> None:
+    """It passes every other check and is then refused every request all night.
+    A mixed list always holds one, so it is caught the same way."""
     paths = _paths(
         tmp_path,
         [
-            {"ktmc_name": "a", "jczy013id": CURRENT_SEMESTER},
-            {"ktmc_name": "b", "jczy013id": "2019-2020-1"},
+            {"ktmc_name": str(row), "jczy013id": code}
+            for row, code in enumerate(semesters)
         ],
     )
 
     finding = _finding(_preflight(paths).offline(), "当前学期")
 
     assert finding.blocks_a_run is True
-    assert finding.detail == "2019-2020-1 现在不在选课期"
-
-
-def test_a_stale_semester_blocks_a_run_rather_than_warning(tmp_path: Path) -> None:
-    """It passes every other check and is then refused every request all night."""
-    paths = _paths(tmp_path, [{"ktmc_name": "a", "jczy013id": "2019-2020-1"}])
-
-    finding = _finding(_preflight(paths).offline(), "当前学期")
-
-    assert finding.blocks_a_run is True
     assert finding.severity is Severity.FATAL
+    assert finding.detail == "2019-2020-1 现在不在选课期"
 
 
 def test_a_current_semester_passes(tmp_path: Path) -> None:

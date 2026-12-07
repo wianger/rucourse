@@ -36,20 +36,6 @@ async def test_a_capture_without_a_user_agent_sends_the_default(
     assert request.headers["User-Agent"] == USER_AGENT
 
 
-async def test_a_timed_out_request_is_not_sent_again(httpx_mock: HTTPMock) -> None:
-    """A retry could leave after the Window has closed; the next Round asks."""
-    httpx_mock.add_exception(httpx2.ReadTimeout("boom"))
-    async with CourseClient(
-        cookies={"SESSION": "s", "token": "t"},
-        headers={"User-Agent": "ua"},
-    ) as client:
-        result = await client.select("Test Course", {"ktmc_name": "Test Course"})
-    assert result.selected is False
-    assert result.unanswered is True
-    assert result.error_code.startswith("transport_error:")
-    assert len(httpx_mock.get_requests()) == 1
-
-
 async def test_the_clock_is_read_on_an_open_connection(httpx_mock: HTTPMock) -> None:
     """The first request pays for the handshake, which would bias the estimate."""
     httpx_mock.add_response(headers={"Date": "Mon, 27 Jul 2026 08:00:00 GMT"})
@@ -78,20 +64,6 @@ async def test_responses_feed_the_server_clock(httpx_mock: HTTPMock) -> None:
         await client.select("Test Course", {"ktmc_name": "Test Course"})
 
     assert server_clock.samples == 1
-
-
-async def test_a_connect_timeout_is_not_retried(httpx_mock: HTTPMock) -> None:
-    """Retrying from inside the slot only lengthens the queue that caused it."""
-    httpx_mock.add_exception(httpx2.ConnectTimeout("slow"), is_reusable=True)
-    async with CourseClient(
-        cookies={"SESSION": "s", "token": "t"},
-        headers={"User-Agent": "ua"},
-    ) as client:
-        result = await client.select("Test Course", {"ktmc_name": "Test Course"})
-
-    assert len(httpx_mock.get_requests()) == 1
-    assert result.outcome is Outcome.UNDELIVERED
-    assert result.status == "网络：ConnectTimeout"
 
 
 async def test_an_http_error_is_reported_as_the_server_refusing(
@@ -204,16 +176,25 @@ async def test_a_redirect_to_the_sign_on_is_a_lost_session(
 
 @pytest.mark.parametrize(
     ("error", "unanswered"),
-    [(httpx2.ReadTimeout("slow"), True), (httpx2.ConnectError("down"), False)],
+    [
+        (httpx2.ReadTimeout("slow"), True),
+        (httpx2.ConnectTimeout("slow"), False),
+        (httpx2.ConnectError("down"), False),
+    ],
 )
-async def test_a_reply_says_whether_the_request_may_have_arrived(
+async def test_a_network_failure_is_sent_once_and_says_if_it_may_have_arrived(
     error: httpx2.TransportError, unanswered: bool, httpx_mock: HTTPMock
 ) -> None:
-    httpx_mock.add_exception(error)
+    """Not retried: a retry could leave after the Window has closed, and the
+    next Round asks anyway. One that may have arrived could have won the seat."""
+    httpx_mock.add_exception(error, is_reusable=True)
     async with CourseClient(
         cookies={"SESSION": "s", "token": "t"},
         headers={"User-Agent": "ua"},
     ) as client:
         reply = await client.select("x", {})
 
+    assert len(httpx_mock.get_requests()) == 1
+    assert reply.outcome is Outcome.UNDELIVERED
+    assert reply.status == f"网络：{type(error).__name__}"
     assert reply.unanswered is unanswered
