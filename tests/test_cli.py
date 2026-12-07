@@ -32,7 +32,7 @@ def test_config_roundtrip(tmp_path: Path) -> None:
         ).exit_code
         == 0
     )
-    result = runner.invoke(app, ["config", "list", *args])
+    result = runner.invoke(app, ["config", *args])
     assert result.exit_code == 0
     assert "10" in result.output
 
@@ -57,7 +57,7 @@ def test_bare_courses_and_config_list_as_they_do_in_the_app(tmp_path: Path) -> N
 
 
 def test_courses_list_says_what_to_do_when_empty(tmp_path: Path) -> None:
-    result = CliRunner().invoke(app, ["courses", "list", "--config-dir", str(tmp_path)])
+    result = CliRunner().invoke(app, ["courses", "--config-dir", str(tmp_path)])
     assert result.exit_code == 0
     assert "rucourse collect" in result.output
 
@@ -66,7 +66,7 @@ def test_courses_remove_drops_one_entry(tmp_path: Path) -> None:
     args = _with_courses(tmp_path)
     runner = CliRunner()
     assert runner.invoke(app, ["courses", "remove", "1", *args]).exit_code == 0
-    result = runner.invoke(app, ["courses", "list", *args])
+    result = runner.invoke(app, ["courses", *args])
     assert "算法" not in result.output
     assert "编译" in result.output
 
@@ -113,7 +113,7 @@ def test_the_mail_password_is_never_printed(tmp_path: Path) -> None:
     args = ["--config-dir", str(tmp_path)]
     for command in (
         ["config", "set", "smtp_password", "AUTHCODE", *args],
-        ["config", "list", *args],
+        ["config", *args],
     ):
         result = CliRunner().invoke(app, command)
         assert result.exit_code == 0
@@ -208,7 +208,7 @@ def test_a_config_dir_before_the_subcommand_is_the_subcommands(tmp_path: Path) -
         == 0
     )
 
-    listed = runner.invoke(app, ["courses", "list", *args]).output
+    listed = runner.invoke(app, ["courses", *args]).output
     assert "算法" not in listed
     assert "编译" in listed
     assert "round_interval_minutes = 10" in CoursePaths.create(

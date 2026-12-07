@@ -247,17 +247,8 @@ def config_main(
     # Before the subcommand, it is the subcommand's: `config --config-dir D …`.
     ctx.obj = config_dir
     if ctx.invoked_subcommand is None:
-        config_list(ctx, config_dir=config_dir)
-
-
-@config_app.command("list")
-def config_list(
-    ctx: typer.Context,
-    config_dir: ConfigDir = None,
-) -> None:
-    """列出全部设置和当前值。"""
-    settings = load_settings(CoursePaths.create(config_dir or ctx.obj))
-    console.print(settings_table(settings.model_dump()))
+        settings = load_settings(CoursePaths.create(config_dir))
+        console.print(settings_table(settings.model_dump()))
 
 
 @config_app.command("set")
@@ -279,18 +270,9 @@ def courses_main(
 ) -> None:
     # Before the subcommand, it is the subcommand's: `courses --config-dir D …`.
     ctx.obj = config_dir
-    if ctx.invoked_subcommand is None:
-        courses_list(ctx, config_dir=config_dir)
-
-
-@courses_app.command("list")
-def courses_list(
-    ctx: typer.Context,
-    config_dir: ConfigDir = None,
-) -> None:
-    """列出已抓取的课程。"""
-    paths = CoursePaths.create(config_dir or ctx.obj)
-    entries = load_courses(paths)
+    if ctx.invoked_subcommand is not None:
+        return
+    entries = load_courses(CoursePaths.create(config_dir))
     if not entries:
         console.print("还没有抓取课程，请运行 `rucourse collect`。")
         return
@@ -304,7 +286,7 @@ def courses_list(
 @courses_app.command("remove")
 def courses_remove(
     ctx: typer.Context,
-    position: Annotated[int, typer.Argument(help="`courses list` 里的序号。")],
+    position: Annotated[int, typer.Argument(help="`courses` 里的序号。")],
     config_dir: ConfigDir = None,
 ) -> None:
     """从列表里删掉一门课。"""
