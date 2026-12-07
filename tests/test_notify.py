@@ -115,7 +115,7 @@ def test_a_half_configured_email_route_sends_nothing_and_says_what_is_missing() 
     assert route is not None
     assert route.complete is False
     assert route.missing == ["smtp_user", "smtp_password"]
-    assert Notifier.from_settings(settings).email is None
+    assert Notifier(route).email is None
 
 
 def test_no_address_is_off_and_a_failure_is_one_warning(

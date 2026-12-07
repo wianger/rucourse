@@ -14,7 +14,7 @@ from .course import Course, renumber
 from .courses import load_courses, load_headers, save_courses
 from .interlude import Interlude
 from .ledger import Ledger
-from .notify import Notifier
+from .notify import Notifier, email_route
 from .outcome import Reply
 from .pacing import RateLimiter
 from .paths import CoursePaths
@@ -90,7 +90,7 @@ class CourseRunner:
         self.reporter = RunReporter(
             ledger=self.ledger,
             dashboard=self.dashboard,
-            notifier=Notifier.from_settings(settings),
+            notifier=Notifier(email_route(settings)),
         )
         self.session = session or SessionKeeper(
             login_session=LoginSession(
@@ -265,10 +265,9 @@ class CourseRunner:
         verdict = self.ledger.record_reply(course, reply)
         self.reporter.note(reply)
         if verdict.resolved or verdict.won:
-            removed = course in courses
-            if removed:
+            if course in courses:
                 courses.remove(course)
-            self.reporter.announce(reply, removed=removed, won=verdict.won)
+            self.reporter.announce(reply, won=verdict.won)
         if verdict.won:
             # Last, and never fatal: a full disk must not cost the news.
             try:

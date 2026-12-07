@@ -56,10 +56,9 @@ class RunReporter:
                 reply.response,
             )
 
-    def announce(self, reply: Reply, *, removed: bool, won: bool) -> None:
+    def announce(self, reply: Reply, *, won: bool) -> None:
         """Say what became of a course, once, when it is finished with."""
-        if removed or won:
-            LOGGER.info(reply.message)
+        LOGGER.info(reply.message)
         if won:
             self.dashboard.say(
                 Text(f"{theme.OK} 选上了 {reply.course_name}", theme.STYLE_OK)

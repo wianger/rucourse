@@ -2,13 +2,16 @@
 
 import asyncio
 import heapq
-from collections.abc import AsyncGenerator, Coroutine
-from contextlib import asynccontextmanager
+from collections.abc import Coroutine
 from datetime import datetime, timedelta
 from itertools import count
 from typing import Any
 
 DEFAULT_START = datetime(2026, 9, 10, 12, 0, 0)
+
+
+# Yields before time may move: enough for every runnable task to park.
+SETTLE_TURNS = 3
 
 
 class FakeClock:
@@ -79,7 +82,7 @@ class FakeClock:
             if not future.done():
                 future.set_result(None)
 
-    async def _pump(self, settle_turns: int) -> None:
+    async def _pump(self) -> None:
         """Advance the clock whenever the run has nothing left to do now.
 
         There is no way to ask asyncio "is any task runnable?", so we approximate
@@ -87,27 +90,16 @@ class FakeClock:
         waiting on this clock, time may safely move.
         """
         while True:
-            for _ in range(settle_turns):
+            for _ in range(SETTLE_TURNS):
                 await asyncio.sleep(0)
             if not self.advance_to_next_deadline():
                 await asyncio.sleep(0)
 
-    @asynccontextmanager
-    async def running(self, settle_turns: int = 3) -> AsyncGenerator[FakeClock]:
-        """Drive the clock for as long as the block runs."""
-        pump = asyncio.create_task(self._pump(settle_turns))
+    async def run[T](self, coro: Coroutine[Any, Any, T]) -> T:
+        """Run one coroutine to completion in simulated time."""
+        pump = asyncio.create_task(self._pump())
         try:
-            yield self
+            return await coro
         finally:
             pump.cancel()
             await asyncio.gather(pump, return_exceptions=True)
-
-    async def run[T](
-        self,
-        coro: Coroutine[Any, Any, T],
-        *,
-        settle_turns: int = 3,
-    ) -> T:
-        """Run one coroutine to completion in simulated time."""
-        async with self.running(settle_turns):
-            return await coro

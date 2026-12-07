@@ -50,7 +50,6 @@ def test_an_http_status_is_refused_not_undelivered() -> None:
     """It reached the server; saying otherwise sends the user to check the wifi."""
     reply = _classify("server_error:503")
     assert reply.outcome is Outcome.REFUSED
-    assert reply.outcome is not Outcome.UNDELIVERED
     assert reply.status == "HTTP 503"
 
 
@@ -60,7 +59,6 @@ def test_a_busy_server_is_refused_not_undelivered() -> None:
     failed to understand."""
     reply = _classify("服务器繁忙，请稍后再试！")
     assert reply.outcome is Outcome.REFUSED
-    assert reply.outcome is not Outcome.UNDELIVERED
     assert reply.status == "服务器繁忙"
 
 

@@ -67,12 +67,9 @@ def test_the_reporter_sends_the_messages_a_night_is_about() -> None:
         dashboard=RunDashboard(Console(), enabled=False),
         notifier=cast(Any, notifier),
     )
-    reporter.announce(
-        read_reply("算法", {"errorCode": "success"}), removed=True, won=True
-    )
+    reporter.announce(read_reply("算法", {"errorCode": "success"}), won=True)
     reporter.announce(
         read_reply("算法", {"errorCode": "eywxt.save.stuLimit.error"}),
-        removed=True,
         won=False,
     )
     reporter.summary(

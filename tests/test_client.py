@@ -7,7 +7,6 @@ from rucourse.clock import ServerClock
 from rucourse.outcome import Outcome
 
 
-@pytest.mark.asyncio
 async def test_course_client_maps_success(httpx_mock: HTTPMock) -> None:
     httpx_mock.add_response(
         method="POST",

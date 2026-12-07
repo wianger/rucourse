@@ -29,10 +29,6 @@ from rucourse.session import SessionLostError
 from rucourse.settings import CourseSettings
 
 
-# An arbitrary but fixed wall-clock origin. Simulated runs must not drift with
-# the calendar: a round is placed by minute-of-hour, and a start time that
-# changed with the day would make a failure reproduce only on the day it was
-# found.
 @dataclass(frozen=True, slots=True)
 class SeatRelease:
     """A seat appearing in a course at a moment on the *server's* clock.
@@ -44,7 +40,6 @@ class SeatRelease:
 
     course_name: str
     at: datetime
-    seats: int = 1
 
 
 @dataclass(slots=True)
@@ -93,7 +88,6 @@ class AcademicSystem:
         latency: Latency = TYPICAL_LATENCY,
         busy_ratio: float = 0.0,
         undelivered_ratio: float = 0.0,
-        quota: int | None = None,
         seed: int = 0,
         is_signed_in: Callable[[], bool] | None = None,
     ) -> None:
@@ -105,10 +99,8 @@ class AcademicSystem:
         self.latency = latency
         self.busy_ratio = busy_ratio
         self.undelivered_ratio = undelivered_ratio
-        self.quota = quota
         self._rng = random.Random(seed)
         self.releases = {release.course_name: release for release in releases}
-        self._taken: dict[str, int] = {}
         self._selected: set[str] = set()
         self.requests: list[RequestRecord] = []
 
@@ -166,15 +158,9 @@ class AcademicSystem:
             return {"errorCode": self._rng.choice(sorted(REFUSAL_LABELS))}
         if name in self._selected:
             return {"errorCode": "eywxt.save.cantXkByCopy.error"}
-        if self.quota is not None and len(self._selected) >= self.quota:
-            # Seats may well exist; the shared category quota is what is spent.
-            return {"errorCode": "eywxt.save.msLimit.error"}
         release = self.releases.get(name)
         if release is None or arrived_at < release.at:
             return {"errorCode": FULL_ERROR_CODE}
-        if self._taken.get(name, 0) >= release.seats:
-            return {"errorCode": FULL_ERROR_CODE}
-        self._taken[name] = self._taken.get(name, 0) + 1
         self._selected.add(name)
         return {"errorCode": "success"}
 
@@ -191,11 +177,9 @@ class SimulatedClient:
         self,
         *,
         system: AcademicSystem,
-        clock: Clock,
         server_clock: ServerClock,
     ) -> None:
         self.system = system
-        self.clock = clock
         self.server_clock = server_clock
         self.cookies: dict[str, str] = {}
 
@@ -317,18 +301,6 @@ class SimulationReport:
     elapsed: float
     offset_seconds: float
 
-    @property
-    def selected(self) -> list[str]:
-        return self.outcome.selected
-
-    @property
-    def pending(self) -> list[str]:
-        return self.outcome.pending
-
-    @property
-    def per_course(self) -> list[tuple[str, int, str]]:
-        return self.outcome.per_course
-
 
 def simulated_courses(names: Sequence[str]) -> list[Course]:
     """Courses in preference order, in a semester the run will not warn about."""
@@ -378,7 +350,6 @@ async def run_simulation(
         # headers this run actually received.
         return SimulatedClient(
             system=system,
-            clock=clock,
             server_clock=server_clock,
         )
 

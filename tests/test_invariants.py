@@ -333,7 +333,7 @@ async def test_a_seat_released_mid_round_is_won_in_that_round(
     release = scenario.system.releases["wanted"]
     report = await _run(scenario, tmp_path)
 
-    assert report.selected == ["wanted"], (
+    assert report.outcome.selected == ["wanted"], (
         f"seat released at {release.at} was not taken; run started "
         f"{report.started_at} (offset {report.offset_seconds:.2f}s), ran for "
         f"{report.elapsed:.1f}s of {scenario.for_seconds:.1f}s, sent "

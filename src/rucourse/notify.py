@@ -97,10 +97,6 @@ class Notifier:
         self.email = email if email is not None and email.complete else None
         self._threads: list[threading.Thread] = []
 
-    @classmethod
-    def from_settings(cls, settings: CourseSettings) -> Notifier:
-        return cls(email_route(settings))
-
     def send(self, mail: Mail) -> None:
         if self.email is None:
             return
