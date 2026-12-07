@@ -68,8 +68,9 @@ class Reply:
     status: str
     """Short label for the dashboard, without the course name in it."""
     unanswered: bool = False
-    """An attempt before this answer may have reached the academic system
-    without its own answer coming back."""
+    """This attempt may have reached the academic system, though its answer
+    never came back -- after a read timeout, say, unlike a connection that
+    never opened."""
 
     @property
     def resolved(self) -> bool:

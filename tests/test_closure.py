@@ -134,7 +134,7 @@ async def test_a_session_lost_overnight_costs_one_sign_in_and_no_round(
     tmp_path: Path,
 ) -> None:
     """The probe that ends a Closure finds the Session dead. The sign-in used
-    to happen twice, the second time across the first Peak of the morning."""
+    to happen twice, the second time across the first Window of the morning."""
     clock = FakeClock(LATE)
     reopened = datetime(2026, 9, 12, 5, 10)
     sign_ins: list[datetime] = []

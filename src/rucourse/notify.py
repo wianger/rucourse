@@ -79,11 +79,13 @@ class EmailRoute:
                 smtp.send_message(message)
 
 
-# Each SMTP step; the run waits for this much at the end, and no longer.
+# The longest any one SMTP step (connect, sign in, send) may take.
 SMTP_TIMEOUT = 15
 
 
-# As long as the slowest delivery may take: an email's SMTP timeout.
+# How long the end of a run waits, in all, for emails still being sent.
+# A slow server is not waited out step by step: the summary is not worth
+# holding the terminal for.
 DELIVERY_SECONDS = 20.0
 
 

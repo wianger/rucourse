@@ -43,8 +43,6 @@ def test_a_request_that_never_arrived_is_undelivered() -> None:
     """It was not refused: nobody at the university ever saw it."""
     reply = _classify("transport_error:ConnectTimeout")
     assert reply.outcome is Outcome.UNDELIVERED
-    assert reply.outcome is Outcome.UNDELIVERED
-    # Still not an accepted request, so the rates must count it as a loss.
     assert reply.status == "网络：ConnectTimeout"
 
 

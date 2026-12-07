@@ -46,8 +46,6 @@ HEADER_ALLOWLIST = {
 # so the allowlist is matched by lower-cased name and written back as listed.
 _CANONICAL_NAMES = {name.lower(): name for name in HEADER_ALLOWLIST}
 
-# The one ruclogin checks the session with, for when no capture supplied one.
-
 
 def filter_headers(headers: Mapping[str, str]) -> dict[str, str]:
     """Keep only allowlisted headers, so no credential is ever persisted."""
