@@ -58,15 +58,11 @@ class RequestRecord:
 class Latency:
     """A round trip, in seconds, drawn uniformly between two bounds."""
 
-    low: float = 0.05
-    high: float = 0.25
+    low: float
+    high: float
 
     def draw(self, rng: random.Random) -> float:
         return rng.uniform(self.low, self.high)
-
-
-# What a healthy round trip to the academic system looks like.
-TYPICAL_LATENCY = Latency()
 
 
 class AcademicSystem:
@@ -85,16 +81,15 @@ class AcademicSystem:
         *,
         releases: Sequence[SeatRelease] = (),
         offset_seconds: float = 0.0,
-        latency: Latency = TYPICAL_LATENCY,
+        latency: Latency,
         busy_ratio: float = 0.0,
         undelivered_ratio: float = 0.0,
         seed: int = 0,
-        is_signed_in: Callable[[], bool] | None = None,
     ) -> None:
         self.clock = clock
-        # Who is asking, as far as the academic system knows. None means a
-        # session that never expires; a run wires its session's own answer.
-        self.is_signed_in = is_signed_in
+        # Who is asking, as far as the academic system knows; a run wires its
+        # session's own answer.
+        self.is_signed_in: Callable[[], bool] = lambda: True
         self.offset_seconds = offset_seconds
         self.latency = latency
         self.busy_ratio = busy_ratio
@@ -123,7 +118,7 @@ class AcademicSystem:
             # nothing for the server clock to learn from.
             return {"errorCode": f"{TRANSPORT_ERROR_PREFIX}ConnectTimeout"}, None
         arrived_at = self.server_now()
-        if self.is_signed_in is not None and not self.is_signed_in():
+        if not self.is_signed_in():
             # Whatever the request asked, the answer is "who are you": the
             # real system says it with an HTTP 401.
             body: dict[str, Any] = {"errorCode": f"{SESSION_LOST_PREFIX}HTTP 401"}
@@ -322,8 +317,7 @@ async def run_simulation(
     clock: FakeClock,
     system: AcademicSystem,
     for_seconds: float,
-    session: SimulatedSession | None = None,
-    start_time: datetime | None = None,
+    session: SimulatedSession,
 ) -> SimulationReport:
     """Run the real runner, for real rounds, against a fake university.
 
@@ -334,9 +328,7 @@ async def run_simulation(
     """
     save_courses(paths, courses)
     save_headers(paths, {"User-Agent": USER_AGENT})
-    session = session or SimulatedSession(clock)
-    if system.is_signed_in is None:
-        system.is_signed_in = session.alive
+    system.is_signed_in = session.alive
 
     def client_factory(
         *,
@@ -361,7 +353,6 @@ async def run_simulation(
         session=cast(Any, session),
         client_factory=client_factory,
         stop_time=started_at + timedelta(seconds=for_seconds),
-        start_time=start_time,
     )
     outcome = await clock.run(runner.run())
     return SimulationReport(
