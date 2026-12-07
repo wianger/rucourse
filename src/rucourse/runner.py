@@ -203,6 +203,11 @@ class CourseRunner:
                 # From the round or a Closure probe. See ADR-0005.
                 self.ledger.session_lost = False
                 await self.session.renew(client)
+                if self.session.failed_after is not None:
+                    # Still lost: another Round in this Window would only be
+                    # refused, and count as one, letting a second sign-in in.
+                    while (left := self.window.seconds_left()) > 0:
+                        await self.clock.sleep(left)
         self._stop_reason = (
             "教务系统说选课已结束" if self.ledger.selection_over else "每门课都有了结果"
         )

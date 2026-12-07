@@ -49,6 +49,10 @@ class RoundWindow:
         position = self._position()
         return 0.0 if position < LASTS else self.interval_minutes * 60 - position
 
+    def seconds_left(self) -> float:
+        """Seconds until the open window closes; 0 outside one."""
+        return max(0.0, LASTS - self._position())
+
     def phase(self) -> Phase:
         """Never finished -- that is the run's to say."""
         return Phase.INTERLUDE if self.wait_seconds() else Phase.SENDING

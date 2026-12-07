@@ -1,24 +1,30 @@
 import asyncio
 from collections.abc import Mapping
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
+from cookie_checks import always_invalid
 from driving import (
     StubClient,
     drive,
     runner_for,
 )
 from fake_clock import FakeClock
+from rich.console import Console
 
+from rucourse import session as session_module
 from rucourse.course import Course
 from rucourse.courses import load_courses, save_courses
 from rucourse.mail import Mail
 from rucourse.outcome import SELECTION_OVER_CODE, read_reply
 from rucourse.paths import CoursePaths
 from rucourse.runner import CourseRunner
+from rucourse.session import SessionKeeper
 from rucourse.settings import CourseSettings
+from rucourse.ui import RunDashboard
 
 SETTINGS = CourseSettings()
 
@@ -284,3 +290,53 @@ async def test_a_win_is_announced_even_if_the_list_cannot_be_saved(
 
     assert sent == ["选上了 course-0"]
     assert pending == []
+
+
+class _UnreachableSignOn:
+    """A saved session the system refuses, and a sign-in that fails at once."""
+
+    def __init__(self) -> None:
+        self.tries = 0
+
+    async def ensure_session(self, _domain: str) -> dict[str, str]:
+        return {"SESSION": "old"}
+
+    async def saved_session(self, _domain: str) -> dict[str, str]:
+        return {"SESSION": "old"}
+
+    async def interactive_login(self, **_kwargs: object) -> dict[str, str]:
+        self.tries += 1
+        msg = "统一身份认证连不上"
+        raise RuntimeError(msg)
+
+
+async def test_a_sign_in_that_fails_at_once_waits_for_the_next_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The Window it failed in is still open, but a Round there would only be
+    refused again, and count as one, so a second sign-in went in seconds on."""
+    monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
+    clock = FakeClock()
+    sign_on = _UnreachableSignOn()
+    runners: list[CourseRunner] = []
+    keeper = SessionKeeper(
+        login_session=cast(Any, sign_on),
+        dashboard=RunDashboard(Console(), enabled=False, clock=clock),
+        rounds=lambda: runners[0].ledger.rounds,
+    )
+    runner = runner_for(
+        tmp_path,
+        _courses(1),
+        _DyingClient(),
+        settings=SETTINGS,
+        clock=clock,
+        session=keeper,
+        stop_time=clock.now() + timedelta(minutes=11),
+    )
+    runners.append(runner)
+
+    await clock.run(runner.run())
+
+    # Eleven minutes hold two or three Marks: one Round and one try at each.
+    assert runner.ledger.rounds in {2, 3}
+    assert sign_on.tries == runner.ledger.rounds
