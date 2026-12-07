@@ -194,3 +194,23 @@ def test_brackets_in_an_error_do_not_crash_printing_it(
         cli_module.entry_point()
 
     assert "课程列表格式有误（[/x]）" in capsys.readouterr().out
+
+
+def test_a_config_dir_before_the_subcommand_is_the_subcommands(tmp_path: Path) -> None:
+    """`courses --config-dir D remove 1` used to remove from the default list."""
+    args = _with_courses(tmp_path)
+    runner = CliRunner()
+    assert runner.invoke(app, ["courses", *args, "remove", "1"]).exit_code == 0
+    assert (
+        runner.invoke(
+            app, ["config", *args, "set", "round_interval_minutes", "10"]
+        ).exit_code
+        == 0
+    )
+
+    listed = runner.invoke(app, ["courses", "list", *args]).output
+    assert "算法" not in listed
+    assert "编译" in listed
+    assert "round_interval_minutes = 10" in CoursePaths.create(
+        tmp_path
+    ).config_file.read_text(encoding="utf-8")

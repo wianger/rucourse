@@ -244,27 +244,31 @@ def config_main(
     ctx: typer.Context,
     config_dir: ConfigDir = None,
 ) -> None:
+    # Before the subcommand, it is the subcommand's: `config --config-dir D …`.
+    ctx.obj = config_dir
     if ctx.invoked_subcommand is None:
-        config_list(config_dir=config_dir)
+        config_list(ctx, config_dir=config_dir)
 
 
 @config_app.command("list")
 def config_list(
+    ctx: typer.Context,
     config_dir: ConfigDir = None,
 ) -> None:
     """列出全部设置和当前值。"""
-    settings = load_settings(CoursePaths.create(config_dir))
+    settings = load_settings(CoursePaths.create(config_dir or ctx.obj))
     console.print(settings_table(settings.model_dump()))
 
 
 @config_app.command("set")
 def config_set(
+    ctx: typer.Context,
     key: str,
     value: str,
     config_dir: ConfigDir = None,
 ) -> None:
     """修改一项设置并保存。"""
-    stored = set_setting(CoursePaths.create(config_dir), key, value)
+    stored = set_setting(CoursePaths.create(config_dir or ctx.obj), key, value)
     console.print(f"{key} = {shown(key, stored)}", markup=False)
 
 
@@ -273,16 +277,19 @@ def courses_main(
     ctx: typer.Context,
     config_dir: ConfigDir = None,
 ) -> None:
+    # Before the subcommand, it is the subcommand's: `courses --config-dir D …`.
+    ctx.obj = config_dir
     if ctx.invoked_subcommand is None:
-        courses_list(config_dir=config_dir)
+        courses_list(ctx, config_dir=config_dir)
 
 
 @courses_app.command("list")
 def courses_list(
+    ctx: typer.Context,
     config_dir: ConfigDir = None,
 ) -> None:
     """列出已抓取的课程。"""
-    paths = CoursePaths.create(config_dir)
+    paths = CoursePaths.create(config_dir or ctx.obj)
     entries = load_courses(paths)
     if not entries:
         console.print("还没有抓取课程，请运行 `rucourse collect`。")
@@ -296,11 +303,12 @@ def courses_list(
 
 @courses_app.command("remove")
 def courses_remove(
+    ctx: typer.Context,
     position: Annotated[int, typer.Argument(help="`courses list` 里的序号。")],
     config_dir: ConfigDir = None,
 ) -> None:
     """从列表里删掉一门课。"""
-    dropped = remove_course(CoursePaths.create(config_dir), position)
+    dropped = remove_course(CoursePaths.create(config_dir or ctx.obj), position)
     console.print(f"已删除 {dropped.name}。", markup=False)
 
 
