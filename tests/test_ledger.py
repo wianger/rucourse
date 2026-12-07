@@ -64,3 +64,15 @@ def test_a_closed_system_takes_a_whole_round_of_not_found() -> None:
     assert ledger.closed_for_the_night()
     ledger.record_reply(COURSE, read_reply("算法", {"errorCode": FULL}))
     assert not ledger.closed_for_the_night()
+
+
+def test_two_sections_of_one_course_are_each_won() -> None:
+    """Listed as alternatives, they share a name; a win is per Course."""
+    second = Course.from_payload({"ktmc_name": "算法", "jczy013id": "2026-2027-1"}, 1)
+    ledger = Ledger()
+    ledger.start_round()
+    success = read_reply("算法", {"errorCode": "success"})
+
+    assert ledger.record_reply(COURSE, success).won
+    assert not ledger.record_reply(COURSE, success).won
+    assert ledger.record_reply(second, success).won

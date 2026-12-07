@@ -97,7 +97,8 @@ class Ledger:
                 tally.settled_by = reply.status
         # A win is announced whoever got here first: "already taken" can
         # overtake the success that caused it.
-        won = reply.selected and course.name not in self.selected
+        # Per Course, not per name: two sections of one course can both be listed.
+        won = reply.selected and not tally.won
         tally.won = tally.won or reply.selected
         if won:
             self.selected.append(course.name)
