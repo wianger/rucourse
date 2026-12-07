@@ -107,7 +107,7 @@ def test_only_re_clicks_leaves_the_list_unchanged() -> None:
 
 def test_a_capture_for_another_semester_replaces_the_list() -> None:
     """The saved list is for a term that is over; keeping it would only trip
-    the pre-flight's mixed-semester check."""
+    the pre-flight's current-semester check."""
     voice = RecordingVoice()
     saved = merged_list([PAYLOAD], [NEXT_TERM], replace=False, voice=voice)
     assert saved == [NEXT_TERM]

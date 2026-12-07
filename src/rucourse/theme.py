@@ -29,7 +29,7 @@ STYLE_FRAME = "bright_black"
 STYLE_SENDING = "bold cyan"
 STYLE_WAITING = "yellow"
 STYLE_NUMBER = "bold"
-"""A command, a key, a Round: the things one can type or point at."""
+"""A setting's value."""
 STYLE_COURSE = "bold bright_blue"
 """A course's name, wherever it appears."""
 
