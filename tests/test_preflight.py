@@ -102,9 +102,10 @@ def test_a_mixed_semester_list_blocks_a_run(tmp_path: Path) -> None:
         ],
     )
 
-    report = _preflight(paths).offline()
+    finding = _finding(_preflight(paths).offline(), "当前学期")
 
-    assert _finding(report, "学期一致").blocks_a_run is True
+    assert finding.blocks_a_run is True
+    assert finding.detail == "2019-2020-1 现在不在选课期"
 
 
 def test_a_stale_semester_blocks_a_run_rather_than_warning(tmp_path: Path) -> None:

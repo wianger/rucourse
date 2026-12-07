@@ -195,19 +195,6 @@ class PreFlight:
         codes = sorted(
             {course.semester_code for course in courses if course.semester_code}
         )
-        findings.append(
-            Finding(
-                name="学期一致",
-                ok=len(codes) <= 1,
-                severity=Severity.FATAL,
-                detail=(
-                    f"列表里混有多个学期（{'、'.join(codes)}）"
-                    if len(codes) > 1
-                    else (codes[0] if codes else "无")
-                ),
-                remedy="rucourse collect",
-            )
-        )
         # Fatal: a list for another semester passes every other check and is
         # then refused all night. `--force` covers a wrong calendar guess.
         current = selectable_code()
