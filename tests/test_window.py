@@ -30,7 +30,7 @@ def test_the_window_is_the_seconds_around_the_mark(
 @pytest.mark.parametrize(
     ("second_past_mark", "minute"), [(-3, 0), (6, 0), (7, 5), (290, 5)]
 )
-def test_the_mark_is_the_release_the_window_is_aimed_at(
+def test_the_mark_is_what_the_window_is_aimed_at(
     second_past_mark: float, minute: int
 ) -> None:
     window, _clock, _server = _window(second_past_mark)

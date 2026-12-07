@@ -125,7 +125,7 @@ branch = true
 # that cover the round timing. The browser-driven paths are not counted -- they
 # need a real Playwright session to mean anything.
 #
-# Raised from 70 once the seams pulled out of the runner -- Round, RunTally,
+# Raised from 70 once the seams pulled out of the runner -- Round, Ledger,
 # RunReporter, SessionKeeper -- were tested directly and the whole-run path
 # became reachable, and from 80 to 88 as the tests grew,
 # which put the real figure near 91% on Linux, the one platform the suite

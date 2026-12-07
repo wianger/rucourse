@@ -114,7 +114,7 @@ def run(
 
     只在每个轮间隔（默认 5 分钟，见 round_interval_minutes）的整点前后发请求，
     每门课分到的请求一样多。
-    每次启动前都会先检查：课程列表过期、登录失效等问题会拒绝启动，
+    每次启动前都会先检查：课程列表过期、没有保存学号密码等问题会拒绝启动，
     `--force` 可以强行启动。
     """
     paths = CoursePaths.create(config_dir)
