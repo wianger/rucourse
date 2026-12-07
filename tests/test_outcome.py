@@ -12,8 +12,7 @@ def test_success_is_selected_and_resolved() -> None:
 
 
 def test_no_seats_is_a_real_answer_not_a_loss() -> None:
-    """The course is simply full; the request did its job and must not count
-    against the accepted rate, or every quiet round looks like a failure."""
+    """The course is simply full: a real answer, not a failed request."""
     reply = _classify("eywxt.save.stuLimit.error")
     assert reply.outcome is Outcome.NO_SEATS
     assert reply.resolved is False

@@ -110,7 +110,7 @@ async def test_a_round_of_not_found_puts_the_run_into_closure(
 
     assert outcome.pending == ["wanted"]
     # One round, then one probe a mark until six -- not seventy-eight more
-    # rounds of sixty requests aimed at nothing.
+    # rounds of twenty requests aimed at nothing.
     overnight = [sent for sent in client.sent_at if 60 < sent < 6.5 * 3600 - 60]
     assert len(overnight) <= 78
     resumed = [sent for sent in client.sent_at if sent >= 6.5 * 3600 - 60]
