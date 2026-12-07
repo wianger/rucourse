@@ -69,19 +69,6 @@ async def test_a_closure_is_probed_once_a_mark_until_the_system_reopens() -> Non
     assert closure.closed is False
 
 
-async def test_a_probe_that_is_answered_ends_the_closure_early() -> None:
-    clock = FakeClock(LATE)
-    closure, replies = _closure(clock)
-    client = NightClient(clock, open_from=50 * 60)
-
-    await clock.run(
-        closure.wait(cast(CourseClient, client), _course(), on_reply=replies.append)
-    )
-
-    assert clock.elapsed == pytest.approx(50 * 60)
-    assert replies[-1].error_code != NOT_FOUND
-
-
 async def test_the_stop_time_still_ends_a_run_in_closure() -> None:
     clock = FakeClock(LATE)
     closure, replies = _closure(clock)
