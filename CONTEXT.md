@@ -84,8 +84,8 @@ a Stop time cuts a Window short, a Start time never moves one.
 _Avoid_: delay, schedule, wait until, begin
 
 **Hard limit**:
-The request rate nothing may exceed: ten a second, retries included.
-Not a setting, because a cap that a config file can raise is not a cap.
+The most `requests_per_second` may be set to: ten a second.
+A config asking for more is refused rather than lowered.
 _Avoid_: rate limit (that is the pacing), ceiling, max rate
 
 ### Outcomes

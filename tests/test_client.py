@@ -1,15 +1,10 @@
-import asyncio
-from itertools import pairwise
-
 import httpx2
 import pytest
-from fake_clock import FakeClock
 from http_mock import HTTPMock
 
 from rucourse.client import DEFAULT_USER_AGENT, CourseClient, filter_headers
 from rucourse.clock import ServerClock
 from rucourse.outcome import Outcome
-from rucourse.settings import CourseSettings
 
 
 @pytest.mark.asyncio
@@ -112,6 +107,7 @@ async def test_an_http_error_is_reported_as_the_server_refusing(
 
     assert result.outcome is not Outcome.UNDELIVERED
     assert result.status == "HTTP 503"
+    assert len(httpx_mock.get_requests()) == 1  # sent once, never retried
 
 
 async def test_an_unreadable_body_is_not_a_transport_failure(
@@ -204,45 +200,6 @@ async def test_a_redirect_to_the_sign_on_is_a_lost_session(
 
     assert result.session_lost is True
     assert "登录页" in result.message
-
-
-@pytest.mark.parametrize("failure", ["status", "timeout"])
-async def test_nothing_exceeds_the_hard_limit(
-    failure: str, httpx_mock: HTTPMock, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Retries are requests too: a server answering 503 was asked 22 times a second."""
-    monkeypatch.setattr(CourseSettings, "HARD_LIMIT", 10.0)
-    clock = FakeClock()
-    sent: list[float] = []
-
-    def answer(request: httpx2.Request) -> httpx2.Response:
-        sent.append(clock.elapsed)
-        if failure == "timeout" and request.method == "POST":
-            raise httpx2.ReadTimeout("slow")
-        return httpx2.Response(503)
-
-    httpx_mock.add_callback(answer, is_reusable=True)
-
-    async def peak() -> None:
-        async with CourseClient(
-            cookies={"SESSION": "s", "token": "t"},
-            headers={"User-Agent": "ua"},
-            clock=clock,
-        ) as client:
-            await client.read_clock()
-            requests: list[asyncio.Task[object]] = []
-            for _ in range(60):
-                requests.append(asyncio.create_task(client.select("x", {})))
-                await clock.sleep(0.1)
-            await asyncio.gather(*requests)
-
-    await clock.run(peak())
-
-    gaps = [after - before for before, after in pairwise(sent)]
-    assert min(gaps) > 0.099
-    if failure == "status":
-        # Two to read the clock, 60 asked once each.
-        assert len(sent) == 62
 
 
 @pytest.mark.parametrize(

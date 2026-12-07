@@ -14,8 +14,6 @@ from .outcome import (
     Reply,
     read_reply,
 )
-from .pacing import RateLimiter
-from .settings import CourseSettings
 
 # The only headers ever copied from a capture or persisted to headers.json.
 # An allowlist, not a denylist: a new header the academic system starts
@@ -96,9 +94,6 @@ class CourseClient:
         self.clock: Clock = clock or SystemClock()
         self.server_clock = server_clock or ServerClock(self.clock)
         self._client: httpx2.AsyncClient | None = None
-        # The Hard limit is on what reaches the academic system, so it sits
-        # where every request leaves: probes included.
-        self._hard_limit = RateLimiter(CourseSettings.HARD_LIMIT, self.clock)
 
     async def __aenter__(self) -> CourseClient:
         self._client = httpx2.AsyncClient(
@@ -133,7 +128,6 @@ class CourseClient:
     ) -> httpx2.Response:
         """Send one request, timing it against the server's clock unless told not to."""
         assert self._client is not None
-        await self._hard_limit.wait()
         sent_at = self.server_clock.local_time()
         response = await self._client.request(
             method,
