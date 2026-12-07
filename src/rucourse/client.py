@@ -6,7 +6,7 @@ from typing import Any, cast
 import httpx2
 from ruclogin.auth import USER_AGENT
 
-from .clock import Clock, ServerClock, SystemClock
+from .clock import ServerClock
 from .outcome import (
     SERVER_ERROR_PREFIX,
     SESSION_LOST_PREFIX,
@@ -47,7 +47,6 @@ HEADER_ALLOWLIST = {
 _CANONICAL_NAMES = {name.lower(): name for name in HEADER_ALLOWLIST}
 
 # The one ruclogin checks the session with, for when no capture supplied one.
-DEFAULT_USER_AGENT = USER_AGENT
 
 
 def filter_headers(headers: Mapping[str, str]) -> dict[str, str]:
@@ -87,21 +86,17 @@ class CourseClient:
         cookies: Mapping[str, str],
         headers: Mapping[str, str],
         server_clock: ServerClock | None = None,
-        clock: Clock | None = None,
     ) -> None:
         self.cookies = dict(cookies)
         self.headers = filter_headers(headers)
-        self.clock: Clock = clock or SystemClock()
-        self.server_clock = server_clock or ServerClock(self.clock)
+        self.server_clock = server_clock or ServerClock()
         self._client: httpx2.AsyncClient | None = None
 
     async def __aenter__(self) -> CourseClient:
         self._client = httpx2.AsyncClient(
             timeout=TIMEOUT,
             cookies={"SESSION": self.cookies.get("SESSION", "")},
-            headers={
-                "User-Agent": self.headers.get("User-Agent") or DEFAULT_USER_AGENT
-            },
+            headers={"User-Agent": self.headers.get("User-Agent") or USER_AGENT},
             limits=httpx2.Limits(
                 max_connections=100, keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS
             ),
@@ -156,9 +151,6 @@ class CourseClient:
             await self._client.aclose()
 
     async def select(self, name: str, payload: dict[str, Any]) -> Reply:
-        if self._client is None:
-            msg = "CourseClient must be used as an async context manager."
-            raise RuntimeError(msg)
         headers = dict(self.headers)
         headers.update(
             {

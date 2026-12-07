@@ -9,7 +9,7 @@ from typing import Any, cast
 
 from fake_clock import FakeClock
 
-from rucourse.client import DEFAULT_USER_AGENT
+from rucourse.client import USER_AGENT
 from rucourse.clock import Clock, ServerClock
 from rucourse.course import NAME_FIELD, SEMESTER_FIELD, Course
 from rucourse.courses import save_courses, save_headers
@@ -361,7 +361,7 @@ async def run_simulation(
     this code has had lived in how those three interact over hours.
     """
     save_courses(paths, courses)
-    save_headers(paths, {"User-Agent": DEFAULT_USER_AGENT})
+    save_headers(paths, {"User-Agent": USER_AGENT})
     session = session or SimulatedSession(clock)
     if system.is_signed_in is None:
         system.is_signed_in = session.alive
@@ -371,7 +371,6 @@ async def run_simulation(
         cookies: Mapping[str, str],
         headers: Mapping[str, str],
         server_clock: ServerClock,
-        clock: Clock,
     ) -> Any:
         del cookies, headers
         # Built here, like the real client, around the runner's own server

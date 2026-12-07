@@ -17,14 +17,13 @@ from ruclogin.settings import load_settings as load_login_settings
 
 from .course import SEMESTER_FIELD, Course
 from .courses import load_courses
-from .notify import Notifier, email_route
+from .notify import email_route
 from .paths import CoursePaths
 from .semesters import selectable_code
+from .session import DOMAIN
 from .settings import CourseSettings
 
 LOGGER = logging.getLogger("rucourse")
-
-DOMAIN = "jw"
 
 
 class Severity(Enum):
@@ -239,7 +238,6 @@ class PreFlight:
         ]
 
     def _settings_findings(self) -> list[Finding]:
-        notifier = Notifier.from_settings(self.settings)
         email = email_route(self.settings)
         half_done = email is not None and not email.complete
         return [
@@ -252,8 +250,8 @@ class PreFlight:
                     f"设置了 notify_email，但没有设置 {'、'.join(email.missing)}，"
                     "不会发邮件"
                     if half_done and email is not None
-                    else f"选上课、登录失效和结束汇总会发到 {notifier.email.to}"
-                    if notifier.email is not None
+                    else f"选上课、登录失效和结束汇总会发到 {email.to}"
+                    if email is not None
                     else "没有设置，选上课时只在终端里显示（config set notify_email …）"
                 ),
                 remedy=(

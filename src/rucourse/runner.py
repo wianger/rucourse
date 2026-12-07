@@ -41,7 +41,6 @@ class ClientFactory(Protocol):
         cookies: Mapping[str, str],
         headers: Mapping[str, str],
         server_clock: ServerClock,
-        clock: Clock,
     ) -> CourseClient: ...
 
 
@@ -63,6 +62,11 @@ class RunOutcome:
     """(course, why) for courses settled without a seat, so none just vanish."""
     error: str = ""
     """What stopped the run, when something went wrong; empty otherwise."""
+
+    @property
+    def dropped_with_reasons(self) -> list[str]:
+        """Each dropped course as it is shown: the name, then why."""
+        return [f"{name}（{why}）" for name, why in self.dropped]
 
 
 class CourseRunner:
@@ -110,7 +114,6 @@ class CourseRunner:
         self.interlude = Interlude(
             window=self.window,
             clock=self.clock,
-            server_clock=self.server_clock,
             session=self.session,
         )
         self.closure = Closure(window=self.window, clock=self.clock)
@@ -141,7 +144,6 @@ class CourseRunner:
                     cookies=cookies,
                     headers=headers,
                     server_clock=self.server_clock,
-                    clock=self.clock,
                 ) as client:
                     # Until one reply has been read the server's clock is a
                     # guess, and the first wait would be aimed by it.

@@ -10,7 +10,6 @@ from rich.console import Console
 from rich.markup import escape
 from rich.text import Text
 
-from .clock import Clock, SystemClock
 from .paths import CoursePaths
 from .preflight import PreFlight
 from .present import confirm_the_risk, print_report
@@ -50,27 +49,15 @@ def print_error(error: BaseException | str) -> None:
     console.print(Text(str(error), style="red"))
 
 
-def parse_until(value: str | None, clock: Clock | None = None) -> datetime | None:
-    """Read --until as a clock time today, or a full date and time.
+def parse_clock_time(value: str | None, flag: str) -> datetime | None:
+    """Read --until or --from as a clock time today, or a full date and time.
 
-    A stop time is local: `--until 08:00` means eight o'clock here, not on the
-    academic system's clock. See ADR-0002.
+    Local: `--until 08:00` means eight o'clock here, not on the academic
+    system's clock. See ADR-0002.
     """
-    return parse_clock_time(value, "--until", clock)
-
-
-def parse_from(value: str | None, clock: Clock | None = None) -> datetime | None:
-    """Read --from the same way, on the same Local clock as a Stop time."""
-    return parse_clock_time(value, "--from", clock)
-
-
-def parse_clock_time(
-    value: str | None, flag: str, clock: Clock | None = None
-) -> datetime | None:
     if value is None:
         return None
-    clock = clock or SystemClock()
-    now = clock.now()
+    now = datetime.now()
     for pattern in ["%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M", "%H:%M"]:
         try:
             parsed = datetime.strptime(value, pattern)

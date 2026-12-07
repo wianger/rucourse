@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from ruclogin import AUTOMATIC_SIGN_IN_SECONDS, CHECK_TIMEOUT_SECONDS
 
 from .client import CourseClient
-from .clock import Clock, ServerClock
+from .clock import Clock
 from .session import SessionKeeper
 from .window import OPENS_BEFORE_MARK, RoundWindow
 
@@ -29,12 +29,10 @@ class Interlude:
         *,
         window: RoundWindow,
         clock: Clock,
-        server_clock: ServerClock,
         session: SessionKeeper,
     ) -> None:
         self.window = window
         self.clock = clock
-        self.server_clock = server_clock
         self.session = session
         self.holding_for: datetime | None = None
         """The Start time, while the run is holding for it."""
@@ -82,8 +80,8 @@ class Interlude:
         LOGGER.info("空闲 %.0f 秒", seconds)
         # A deadline, not a sum of sleeps, because the check spends time too;
         # and on the *server's* clock, which is where the Window is.
-        deadline = self.server_clock.now() + timedelta(seconds=seconds)
+        deadline = self.window.server_clock.now() + timedelta(seconds=seconds)
         if seconds > CHECK_BUDGET:
             await self.session.check(client)
-        while (left := (deadline - self.server_clock.now()).total_seconds()) > 0:
+        while (left := (deadline - self.window.server_clock.now()).total_seconds()) > 0:
             await self.clock.sleep(left)

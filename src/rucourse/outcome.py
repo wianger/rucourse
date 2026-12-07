@@ -18,8 +18,6 @@ FULL_ERROR_CODE = "eywxt.save.stuLimit.error"
 TRANSPORT_ERROR_PREFIX = "transport_error:"
 SERVER_ERROR_PREFIX = "server_error:"
 SESSION_LOST_PREFIX = "session_lost:"
-# How the academic system says "not signed in" in a reply it answers with HTTP 200.
-UNAUTHORISED_PREFIX = JW_UNAUTHORISED
 
 
 def describe_replies(outcomes: Mapping[Outcome, int]) -> str:
@@ -141,7 +139,7 @@ def read_reply(
         return _undelivered(name, error_code, response)
     if error_code.startswith(SERVER_ERROR_PREFIX):
         return _refused_with_status(name, error_code, response)
-    if error_code.startswith((SESSION_LOST_PREFIX, UNAUTHORISED_PREFIX)):
+    if error_code.startswith((SESSION_LOST_PREFIX, JW_UNAUTHORISED)):
         return _session_lost(name, error_code, response)
 
     known = _KNOWN_CODES.get(error_code)

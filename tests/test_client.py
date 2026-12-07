@@ -2,7 +2,7 @@ import httpx2
 import pytest
 from http_mock import HTTPMock
 
-from rucourse.client import DEFAULT_USER_AGENT, CourseClient, filter_headers
+from rucourse.client import USER_AGENT, CourseClient, filter_headers
 from rucourse.clock import ServerClock
 from rucourse.outcome import Outcome
 
@@ -33,7 +33,7 @@ async def test_a_capture_without_a_user_agent_sends_the_default(
         await client.select("Test Course", {"ktmc_name": "Test Course"})
     request = httpx_mock.get_request()
     assert request is not None
-    assert request.headers["User-Agent"] == DEFAULT_USER_AGENT
+    assert request.headers["User-Agent"] == USER_AGENT
 
 
 async def test_a_timed_out_request_is_not_sent_again(httpx_mock: HTTPMock) -> None:

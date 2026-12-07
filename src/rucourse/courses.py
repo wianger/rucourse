@@ -5,7 +5,7 @@ from typing import Any, cast
 
 from ruclogin.paths import write_atomically
 
-from .client import DEFAULT_USER_AGENT, filter_headers
+from .client import USER_AGENT, filter_headers
 from .course import Course, renumber
 from .paths import CoursePaths
 
@@ -51,16 +51,12 @@ def save_courses(paths: CoursePaths, courses: Sequence[Course]) -> None:
 def remove_course(paths: CoursePaths, position: int) -> Course:
     """Drop the course at *position*, counted from 1."""
     entries = load_courses(paths)
-    _check_position(position, entries)
+    if not 1 <= position <= len(entries):
+        msg = f"第 {position} 位没有课程。"
+        raise ValueError(msg)
     dropped = entries.pop(position - 1)
     save_courses(paths, renumber(entries))
     return dropped
-
-
-def _check_position(index: int, entries: Sequence[Course]) -> None:
-    if not 1 <= index <= len(entries):
-        msg = f"第 {index} 位没有课程。"
-        raise ValueError(msg)
 
 
 def save_headers(paths: CoursePaths, headers: Mapping[str, str]) -> None:
@@ -75,7 +71,7 @@ def save_headers(paths: CoursePaths, headers: Mapping[str, str]) -> None:
 def load_headers(paths: CoursePaths) -> dict[str, str]:
     if not paths.headers_file.exists():
         LOGGER.warning("没有 headers.json，使用默认 User-Agent。")
-        return {"User-Agent": DEFAULT_USER_AGENT}
+        return {"User-Agent": USER_AGENT}
     try:
         data = cast(object, json.loads(paths.headers_file.read_text(encoding="utf-8")))
     except ValueError as exc:

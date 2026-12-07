@@ -7,13 +7,18 @@ import pytest
 import typer
 from rich.console import Console
 
-from rucourse.commands import check_order, parse_from, parse_until, run_async
+from rucourse.commands import check_order, parse_clock_time, run_async
 from rucourse.present import confirm_the_risk
+
+# A full date the tests can rely on being ahead, whenever they run.
+NEXT_YEAR = datetime.now().year + 1
 
 
 def test_until_accepts_a_bare_time_and_a_full_timestamp() -> None:
-    assert parse_until("2027-01-02 08:30") == datetime(2027, 1, 2, 8, 30)
-    soon = parse_until("23:59")
+    assert parse_clock_time(f"{NEXT_YEAR}-01-02 08:30", "--until") == datetime(
+        NEXT_YEAR, 1, 2, 8, 30
+    )
+    soon = parse_clock_time("23:59", "--until")
     assert soon is not None
     assert soon > datetime.now()
     # A time that has already passed today means the coming one.
@@ -23,20 +28,22 @@ def test_until_accepts_a_bare_time_and_a_full_timestamp() -> None:
 def test_until_refuses_a_date_already_past() -> None:
     """A run that stops the moment it starts is a mistyped date, not a wish."""
     with pytest.raises(Exception, match="已经过了"):
-        parse_until("2020-01-01 06:00")
+        parse_clock_time("2020-01-01 06:00", "--until")
 
 
 def test_until_rejects_nonsense() -> None:
     with pytest.raises(Exception, match="HH:MM"):
-        parse_until("half past nine")
+        parse_clock_time("half past nine", "--until")
 
 
 def test_from_reads_like_until_and_must_come_first() -> None:
     """A Start time is on the same clock and in the same forms as a Stop
     time; one after the other is a night of nothing."""
-    assert parse_from("2027-01-02 08:30") == datetime(2027, 1, 2, 8, 30)
+    assert parse_clock_time(f"{NEXT_YEAR}-01-02 08:30", "--from") == datetime(
+        NEXT_YEAR, 1, 2, 8, 30
+    )
     with pytest.raises(Exception, match=r"--from .* 已经过了"):
-        parse_from("2020-01-01 06:00")
+        parse_clock_time("2020-01-01 06:00", "--from")
     check_order(datetime(2027, 1, 2, 8, 30), datetime(2027, 1, 2, 12, 0))
     with pytest.raises(Exception, match="不早于"):
         check_order(datetime(2027, 1, 2, 12, 0), datetime(2027, 1, 2, 8, 30))

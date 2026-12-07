@@ -26,6 +26,7 @@ from .client import filter_headers
 from .course import SEMESTER_FIELD, Course
 from .courses import load_courses, save_headers
 from .paths import CoursePaths
+from .session import DOMAIN
 
 
 def _name(payload: Mapping[str, Any]) -> str:
@@ -145,19 +146,18 @@ class CourseCollector:
         url: str,
         post_data: str | None,
         headers: Mapping[str, str],
-    ) -> bool:
+    ) -> None:
         parsed = parse_selection_request(url, post_data, headers)
         if parsed is None:
-            return False
+            return
         payload, allowed_headers = parsed
         self.headers = allowed_headers
         if payload in self.payloads or payload in self.known:
             # A duplicate would double the request budget spent on one course.
             self.voice.captured(_name(payload), again=True)
-            return True
+            return
         self.payloads.append(payload)
         self.voice.captured(_name(payload), again=False)
-        return True
 
 
 async def _launch_browser(playwright: Playwright, paths: LoginPaths) -> Browser:
@@ -204,22 +204,21 @@ def _connected(page: Page) -> bool:
 
 async def collect_courses_async(
     *,
-    paths: CoursePaths | None = None,
+    paths: CoursePaths,
     trace: bool = False,
     replace: bool = False,
     voice: CaptureVoice | None = None,
-) -> list[dict[str, Any]]:
-    """Capture courses and return the list as saved.
+) -> None:
+    """Capture courses and save them.
 
     New captures are appended to the saved list, unless *replace* or they are
     for another semester, in which case they replace it.
     """
-    paths = paths or CoursePaths.create()
     paths.ensure()
     voice = voice or ConsoleCaptureVoice()
     login = LoginSession(paths=paths.login_paths, voice=voice)
-    await login.ensure_session("jw")
-    state_path = paths.login_paths.storage_state_path("jw")
+    await login.ensure_session(DOMAIN)
+    state_path = paths.login_paths.storage_state_path(DOMAIN)
     previous = load_courses(paths)
     collector = CourseCollector(
         voice=voice, known=[] if replace else [c.payload for c in previous]
@@ -260,7 +259,6 @@ async def collect_courses_async(
         [c.payload for c in previous], collector.payloads, replace=replace, voice=voice
     )
     save_capture(paths, saved, collector.headers)
-    return saved
 
 
 def save_capture(

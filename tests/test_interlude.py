@@ -35,7 +35,6 @@ def _interlude(
     interlude = Interlude(
         window=RoundWindow(5, server_clock),
         clock=clock,
-        server_clock=server_clock,
         session=cast(Any, session),
     )
     return interlude, clock, session

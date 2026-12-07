@@ -96,12 +96,8 @@ def summary_text(outcome: RunOutcome) -> str:
     if outcome.pending:
         parts.append("还没选上 " + "、".join(outcome.pending))
     if outcome.dropped:
-        parts.append("停止尝试 " + _dropped(outcome.dropped))
+        parts.append("停止尝试 " + "、".join(outcome.dropped_with_reasons))
     return "\n".join(parts)
-
-
-def _dropped(dropped: list[tuple[str, str]]) -> str:
-    return "、".join(f"{name}（{why}）" for name, why in dropped)
 
 
 def summary_mail(outcome: RunOutcome) -> Mail:
@@ -117,11 +113,7 @@ def summary_mail(outcome: RunOutcome) -> Mail:
         sections.append(Section("还没选上", tuple(outcome.pending), Tone.WARN))
     if outcome.dropped:
         sections.append(
-            Section(
-                "停止尝试",
-                tuple(f"{name}（{why}）" for name, why in outcome.dropped),
-                Tone.INFO,
-            )
+            Section("停止尝试", tuple(outcome.dropped_with_reasons), Tone.INFO)
         )
     if outcome.error:
         title, tone, body = "运行已停止", Tone.BAD, (outcome.error,)

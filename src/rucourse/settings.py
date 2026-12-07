@@ -63,8 +63,7 @@ class CourseSettings(BaseModel):
         return value
 
 
-def load_settings(paths: CoursePaths | None = None) -> CourseSettings:
-    paths = paths or CoursePaths.create()
+def load_settings(paths: CoursePaths) -> CourseSettings:
     paths.ensure()
     data = read_table(paths.config_file, "course")
     return build(CourseSettings, data, paths.config_file)
@@ -108,8 +107,7 @@ def _reason(message: str) -> str:
     return message.removeprefix("Value error, ")
 
 
-def write_settings(settings: CourseSettings, paths: CoursePaths | None = None) -> None:
-    paths = paths or CoursePaths.create()
+def write_settings(settings: CourseSettings, paths: CoursePaths) -> None:
     paths.ensure()
     # Only what differs from the defaults: a default written down would
     # outlive a change to it, and a removed setting would be left behind.

@@ -11,8 +11,7 @@ from .commands import (
     EXPECTED_FAILURES,
     check_order,
     console,
-    parse_from,
-    parse_until,
+    parse_clock_time,
     print_error,
     run_async,
     run_night,
@@ -120,7 +119,8 @@ def run(
     paths = CoursePaths.create(config_dir)
     settings = load_settings(paths)
     configure_logging(paths.log_file, debug=debug, console=console)
-    stop_time, start_time = parse_until(until), parse_from(start)
+    stop_time = parse_clock_time(until, "--until")
+    start_time = parse_clock_time(start, "--from")
     check_order(start_time, stop_time)
     # --debug means the user wants the raw log stream, not a table.
     dashboard = RunDashboard(console, enabled=console.is_terminal and not debug)

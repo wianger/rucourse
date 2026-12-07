@@ -134,7 +134,7 @@ def test_no_address_is_off_and_a_failure_is_one_warning(
     notifier = Notifier(EmailRoute("smtp.qq.com", 465, "me@qq.com", "x", "me@qq.com"))
     with caplog.at_level("WARNING", logger="rucourse"):
         notifier.send(Mail("anything"))
-        notifier.wait(5.0)
+        notifier.wait()
     assert "发往 me@qq.com 的邮件失败" in caplog.text
 
 

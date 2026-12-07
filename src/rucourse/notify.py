@@ -83,19 +83,16 @@ class EmailRoute:
 SMTP_TIMEOUT = 15
 
 
+# As long as the slowest delivery may take: an email's SMTP timeout.
+DELIVERY_SECONDS = 20.0
+
+
 class Notifier:
     """Sends each message from a thread of its own and never waits for the
     answer: a notification that stalls a Round costs the seat it is about."""
 
-    def __init__(
-        self,
-        email: EmailRoute | None = None,
-        *,
-        # As long as the slowest delivery may take: an email's SMTP timeout.
-        timeout: float = 20.0,
-    ) -> None:
+    def __init__(self, email: EmailRoute | None = None) -> None:
         self.email = email if email is not None and email.complete else None
-        self.timeout = timeout
         self._threads: list[threading.Thread] = []
 
     @classmethod
@@ -109,9 +106,9 @@ class Notifier:
         self._threads.append(thread)
         thread.start()
 
-    def wait(self, timeout: float | None = None) -> None:
+    def wait(self) -> None:
         """Let what is in flight land, under one shared deadline."""
-        deadline = time.monotonic() + (timeout if timeout is not None else self.timeout)
+        deadline = time.monotonic() + DELIVERY_SECONDS
         for thread in self._threads:
             thread.join(max(0.0, deadline - time.monotonic()))
         self._threads = [t for t in self._threads if t.is_alive()]

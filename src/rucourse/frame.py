@@ -125,7 +125,7 @@ def closing_panel(outcome: RunOutcome) -> RenderableType:
             )
         )
     if outcome.dropped:
-        why = "、".join(f"{name}（{reason}）" for name, reason in outcome.dropped)
+        why = "、".join(outcome.dropped_with_reasons)
         lines.append(Text(f"{theme.PENDING} 停止尝试 {why}", theme.STYLE_WARNING))
     if outcome.per_course:
         table = theme.table("课程", "请求数", "回复", numbers=("请求数",))

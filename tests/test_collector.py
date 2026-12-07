@@ -53,8 +53,8 @@ def test_collector_reports_each_capture_as_it_happens() -> None:
     voice = RecordingVoice()
     collector = CourseCollector(voice=voice)
 
-    assert collector.offer(SELECTION_URL, json.dumps(PAYLOAD), HEADERS) is True
-    assert collector.offer("https://jw.ruc.edu.cn/other", "{}", HEADERS) is False
+    collector.offer(SELECTION_URL, json.dumps(PAYLOAD), HEADERS)
+    collector.offer("https://jw.ruc.edu.cn/other", "{}", HEADERS)
 
     assert collector.payloads == [PAYLOAD]
     assert collector.headers == {"User-Agent": "ua"}
@@ -66,8 +66,8 @@ def test_collector_keeps_one_entry_per_course() -> None:
     voice = RecordingVoice()
     collector = CourseCollector(voice=voice)
 
-    assert collector.offer(SELECTION_URL, json.dumps(PAYLOAD), HEADERS) is True
-    assert collector.offer(SELECTION_URL, json.dumps(PAYLOAD), HEADERS) is True
+    collector.offer(SELECTION_URL, json.dumps(PAYLOAD), HEADERS)
+    collector.offer(SELECTION_URL, json.dumps(PAYLOAD), HEADERS)
 
     assert collector.payloads == [PAYLOAD]
     assert voice.names == [("Algorithms", False), ("Algorithms", True)]
@@ -80,8 +80,8 @@ def test_a_course_already_on_file_is_not_collected_again() -> None:
     collector = CourseCollector(voice=voice, known=[PAYLOAD])
     other = {**PAYLOAD, "ktmc_name": "Compilers"}
 
-    assert collector.offer(SELECTION_URL, json.dumps(PAYLOAD), HEADERS) is True
-    assert collector.offer(SELECTION_URL, json.dumps(other), HEADERS) is True
+    collector.offer(SELECTION_URL, json.dumps(PAYLOAD), HEADERS)
+    collector.offer(SELECTION_URL, json.dumps(other), HEADERS)
 
     assert collector.payloads == [other]
     assert voice.names == [("Algorithms", True), ("Compilers", False)]
