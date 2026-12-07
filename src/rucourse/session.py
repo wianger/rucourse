@@ -174,4 +174,4 @@ class SessionKeeper:
             return
         self.failed_after = None
         LOGGER.info("%s，继续运行。", title)
-        self.notify(Mail(title, Tone.GOOD, body=("继续运行。",)))
+        self.notify(Mail(title, Tone.GOOD, body=("继续运行。",), label="登录恢复"))

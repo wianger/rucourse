@@ -133,6 +133,8 @@ async def test_a_failed_relogin_is_tried_again_later_not_the_end(
     assert told[0].title == "重新登录没有成功"
     assert "下次空闲时会再试" in told[0].body[0]
     assert told[1].title == "重新登录成功"
+    # Green like a win, but never labelled as one.
+    assert told[1].label == "登录恢复"
 
 
 @pytest.mark.parametrize(
