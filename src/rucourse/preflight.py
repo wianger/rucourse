@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import cast
 
 from ruclogin import (
-    CHECK_TIMEOUT_SECONDS,
     LoginSession,
     SessionState,
     check_cookies_detailed,
@@ -298,11 +297,7 @@ class PreFlight:
                     remedy="rucourse login",
                 )
             ], False
-        check = await check_cookies_detailed(
-            cookies,
-            DOMAIN,
-            timeout=CHECK_TIMEOUT_SECONDS,
-        )
+        check = await check_cookies_detailed(cookies, DOMAIN)
         if check.state is SessionState.UNREACHABLE:
             # Not a reason to sign in again: the session was never tested.
             return [

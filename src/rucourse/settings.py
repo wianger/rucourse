@@ -67,7 +67,7 @@ def load_settings(paths: CoursePaths | None = None) -> CourseSettings:
     paths = paths or CoursePaths.create()
     paths.ensure()
     data = read_table(paths.config_file, "course")
-    return build(CourseSettings, data, None, paths.config_file)
+    return build(CourseSettings, data, paths.config_file)
 
 
 def set_setting(paths: CoursePaths, key: str, value: str) -> object:

@@ -3,7 +3,6 @@ from collections.abc import Callable, Mapping
 from datetime import datetime
 
 from ruclogin import (
-    CHECK_TIMEOUT_SECONDS,
     AccountLockedError,
     LoginSession,
     MissingCredentialsError,
@@ -87,11 +86,7 @@ class SessionKeeper:
         if cookies is None:
             await self.renew(client)
             return
-        check = await check_cookies_detailed(
-            cookies,
-            DOMAIN,
-            timeout=CHECK_TIMEOUT_SECONDS,
-        )
+        check = await check_cookies_detailed(cookies, DOMAIN)
         if check.state is SessionState.UNREACHABLE:
             # A timed-out check is not an expired session. Re-authenticating on
             # one would spend a sign-in on nothing; the Round will say for
