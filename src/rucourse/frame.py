@@ -10,7 +10,6 @@ from rich.text import Text
 
 from . import theme
 from .ledger import CourseTally
-from .outcome import Outcome
 from .view import RunView
 from .window import Phase
 
@@ -94,12 +93,11 @@ def _second_line(view: RunView) -> Text:
 def _courses(courses: tuple[CourseTally, ...]) -> Table:
     table = theme.table("#", "课程", "已发", "最近回复", numbers=("#", "已发"))
     for row in courses:
-        won = row.outcomes[Outcome.SELECTED] > 0
         table.add_row(
             str(row.position + 1),
             Text(row.name, theme.STYLE_COURSE),
             str(row.outcomes.total()),
-            Text(row.last_reply, theme.STYLE_OK if won else ""),
+            Text(row.last_reply, theme.STYLE_OK if row.won else ""),
         )
     return table
 
