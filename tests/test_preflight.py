@@ -216,7 +216,6 @@ async def test_a_sound_setup_is_sound(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     paths = _paths(tmp_path, [{"ktmc_name": "a", "jczy013id": CURRENT_SEMESTER}])
-    paths.login_paths.storage_state_path("jw").write_text("{}", encoding="utf-8")
     monkeypatch.setattr(preflight_module, "check_cookies_detailed", always_valid)
     monkeypatch.setattr(preflight_module, "_browser_state", lambda _name: None)
 

@@ -56,8 +56,8 @@ class _Recording:
     def send(self, mail: Mail) -> None:
         self.sent.append(mail)
 
-    def wait(self, timeout: float | None = None) -> None:
-        del timeout
+    def wait(self) -> None:
+        pass
 
 
 def test_the_reporter_sends_the_messages_a_night_is_about() -> None:

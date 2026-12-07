@@ -28,7 +28,6 @@ from hypothesis import (
 from hypothesis import (
     strategies as st,
 )
-from ruclogin import CHECK_TIMEOUT_SECONDS
 from simulation import (
     AcademicSystem,
     Latency,
@@ -40,6 +39,7 @@ from simulation import (
     simulated_courses,
 )
 
+from rucourse.interlude import CHECK_BUDGET
 from rucourse.outcome import Outcome
 from rucourse.paths import CoursePaths
 from rucourse.session import SessionLostError
@@ -67,10 +67,6 @@ class Scenario:
     course_names: list[str]
     for_seconds: float
 
-    @property
-    def period(self) -> int:
-        return self.settings.round_interval_minutes * 60
-
 
 @st.composite
 def scenarios(
@@ -78,7 +74,6 @@ def scenarios(
     *,
     course_names: Sequence[str] = ("first", "second"),
     release_fraction: float | None = None,
-    busy: bool = True,
 ) -> Scenario:
     interval = draw(st.sampled_from(INTERVALS))
     settings = CourseSettings(
@@ -120,10 +115,8 @@ def scenarios(
         releases=releases,
         offset_seconds=offset,
         latency=Latency(low, low + draw(st.floats(min_value=0.0, max_value=0.6))),
-        busy_ratio=draw(st.floats(min_value=0.0, max_value=0.3)) if busy else 0.0,
-        undelivered_ratio=(
-            draw(st.floats(min_value=0.0, max_value=0.1)) if busy else 0.0
-        ),
+        busy_ratio=draw(st.floats(min_value=0.0, max_value=0.3)),
+        undelivered_ratio=draw(st.floats(min_value=0.0, max_value=0.1)),
         seed=draw(st.integers(min_value=0, max_value=2**16)),
     )
     return Scenario(
@@ -273,10 +266,10 @@ async def test_a_session_check_is_never_started_unless_it_can_finish(
     scenario: Scenario,
     tmp_path: Path,
 ) -> None:
-    """A check runs to its own timeout, and the tail of the wait is reserved,
-    so the last check before a window never outlasts the wait."""
+    """A check may run to its own timeout and then sign in again; the tail of
+    the wait is reserved for both, so it never outlasts the wait."""
     report = await _run(scenario, tmp_path)
-    budget = CHECK_TIMEOUT_SECONDS
+    budget = CHECK_BUDGET
 
     for started, _ended in report.checks:
         at = _server_time(report, started)

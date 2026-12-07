@@ -11,14 +11,13 @@ from fake_clock import FakeClock
 
 from rucourse.client import CourseClient
 from rucourse.clock import ServerClock
-from rucourse.closure import Closure
+from rucourse.closure import NOT_FOUND, Closure
 from rucourse.course import Course
 from rucourse.outcome import Reply, read_reply
 from rucourse.settings import CourseSettings
 from rucourse.window import RoundWindow
 
 LATE = datetime(2026, 9, 11, 23, 30, 0)
-NOT_FOUND = "server_error:404"
 NO_SEATS = "eywxt.save.stuLimit.error"
 
 

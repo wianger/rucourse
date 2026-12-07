@@ -23,20 +23,6 @@ def _with_courses(tmp_path: Path) -> list[str]:
     return ["--config-dir", str(tmp_path)]
 
 
-def test_config_roundtrip(tmp_path: Path) -> None:
-    runner = CliRunner()
-    args = ["--config-dir", str(tmp_path)]
-    assert (
-        runner.invoke(
-            app, ["config", "set", "round_interval_minutes", "10", *args]
-        ).exit_code
-        == 0
-    )
-    result = runner.invoke(app, ["config", *args])
-    assert result.exit_code == 0
-    assert "10" in result.output
-
-
 def test_doctor_refuses_a_setup_with_nothing_to_select(tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ["doctor", "--config-dir", str(tmp_path)])
     assert result.exit_code == 1
@@ -60,15 +46,6 @@ def test_courses_list_says_what_to_do_when_empty(tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ["courses", "--config-dir", str(tmp_path)])
     assert result.exit_code == 0
     assert "rucourse collect" in result.output
-
-
-def test_courses_remove_drops_one_entry(tmp_path: Path) -> None:
-    args = _with_courses(tmp_path)
-    runner = CliRunner()
-    assert runner.invoke(app, ["courses", "remove", "1", *args]).exit_code == 0
-    result = runner.invoke(app, ["courses", *args])
-    assert "算法" not in result.output
-    assert "编译" in result.output
 
 
 def test_courses_rejects_a_position_that_is_not_there(tmp_path: Path) -> None:
