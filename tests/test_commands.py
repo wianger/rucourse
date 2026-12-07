@@ -49,11 +49,11 @@ def test_from_reads_like_until_and_must_come_first() -> None:
         check_order(datetime(2027, 1, 2, 12, 0), datetime(2027, 1, 2, 8, 30))
 
 
-@pytest.mark.parametrize(("answer", "code"), [("n\n", 0), ("", 1)])
+@pytest.mark.parametrize(("answer", "code"), [("n\n", 0), ("\n", 0), ("", 1)])
 def test_declining_the_risk_is_not_a_failure(
     monkeypatch: pytest.MonkeyPatch, answer: str, code: int
 ) -> None:
-    """Saying no exits 0; Ctrl+D at the prompt is a cancel, exit 1."""
+    """Saying no, or just Enter, exits 0; Ctrl+D is a cancel, exit 1."""
     monkeypatch.setattr("rucourse.present.has_a_terminal", lambda: True)
 
     async def ask() -> None:
