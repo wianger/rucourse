@@ -1,6 +1,7 @@
 """The stretch between two Windows."""
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 from typing import Any, cast
 
 import pytest
@@ -74,6 +75,19 @@ async def test_a_hold_ends_as_the_first_window_opens() -> None:
     assert clock.now() == MARK + timedelta(hours=2, seconds=-3)
     assert interlude.holding_for is None
     assert session.checks == 1
+
+
+async def test_a_hold_ends_early_enough_for_a_server_that_runs_ahead() -> None:
+    """Fifteen seconds ahead, the server opens the 14:00 Window at 13:59:42
+    here; ending the hold at 13:59:57 would miss the Round entirely."""
+    interlude, clock, _session = _interlude(60)
+    server_clock = interlude.window.server_clock
+    local = server_clock.local_time()
+    date = format_datetime(datetime.fromtimestamp(local + 15, UTC), usegmt=True)
+    server_clock.observe(date, sent_at=local + 0.5, received_at=local + 0.5)
+    await clock.run(interlude.hold(cast(Any, None), MARK + timedelta(hours=2)))
+    assert clock.now() == MARK + timedelta(hours=2, seconds=-18)
+    assert interlude.window.wait_seconds() == 0
 
 
 async def test_a_hold_never_outlasts_the_stop_time() -> None:

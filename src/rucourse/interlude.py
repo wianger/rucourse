@@ -49,8 +49,10 @@ class Interlude:
         On the Local clock, unlike a Window wait: a Start time is the user's
         morning, not the academic system's. The session is checked just
         before the end, since it will not have lasted the hours of a hold.
+        A server that runs ahead opens the Window that much earlier here.
         """
-        until = start_time - timedelta(seconds=OPENS_BEFORE_MARK)
+        ahead = max(0.0, self.window.server_clock.offset)
+        until = start_time - timedelta(seconds=OPENS_BEFORE_MARK + ahead)
         check_at = until - timedelta(seconds=CHECK_BUDGET + CHECK_MARGIN)
         if stop_time is not None:
             until = min(until, stop_time)
