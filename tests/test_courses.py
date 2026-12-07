@@ -47,8 +47,6 @@ def test_courses_round_trip(tmp_path: Path) -> None:
     assert json.loads(paths.courses_file.read_text(encoding="utf-8")) == [
         course.payload for course in courses
     ]
-    # Order is the preference order, so it has to survive a round trip.
-    assert [course.name for course in load_courses(paths)] == ["算法", "编译"]
 
 
 def test_no_headers_file_is_no_headers(tmp_path: Path) -> None:

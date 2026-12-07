@@ -4,6 +4,7 @@ import pytest
 from cookie_checks import always_invalid, always_valid, unreachable
 from driving import StubClient
 from rich.console import Console
+from ruclogin import AccountLockedError, MissingCredentialsError, WrongPasswordError
 
 from rucourse import session as session_module
 from rucourse.client import CourseClient
@@ -63,6 +64,8 @@ async def test_a_check_that_finds_the_session_expired_signs_in_again(
     await _keeper(session).check(cast(CourseClient, client))
 
     assert session.forced_relogin is True
+    # So a session another tool saved meanwhile is taken, not signed over.
+    assert session.rejected == {"SESSION": "fresh", "token": "fresh"}
     # Nobody is at the keyboard mid-run, so waiting for one is five minutes of
     # not sending requests followed by the same failure.
     assert session.waited_for_a_human is False
@@ -132,32 +135,32 @@ async def test_a_failed_relogin_is_tried_again_later_not_the_end(
     assert told[1].title == "重新登录成功"
 
 
-@pytest.mark.parametrize("refusal", ["wrong", "locked"])
-async def test_a_refused_relogin_ends_the_run(
-    refusal: str, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "refusal", [WrongPasswordError, AccountLockedError, MissingCredentialsError]
+)
+async def test_a_sign_in_only_a_person_can_fix_ends_the_run(
+    refusal: type[Exception], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Retrying a wrong password, or into a lock, only makes it worse."""
-    from ruclogin import AccountLockedError, WrongPasswordError
-
+    """Retrying a wrong password, or into a lock, only makes it worse; with
+    nothing saved there is nothing to retry with."""
     monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
 
     class RefusingSession(StubLoginSession):
         async def interactive_login(self, *_args: Any, **_kwargs: Any) -> Any:
-            raise WrongPasswordError if refusal == "wrong" else AccountLockedError
+            raise refusal
 
     with pytest.raises(SessionLostError, match="rucourse login") as caught:
         await _keeper(RefusingSession({"SESSION": "s"})).check(
             cast(CourseClient, StubClient())
         )
-    # One piece of advice, for this tool's own login directory.
+    # One piece of advice, for this tool's own login directory: not
+    # `ruclogin credentials`, which under --config-dir saves elsewhere.
     assert "ruclogin" not in str(caught.value)
 
 
 async def test_a_forgotten_password_is_said_to_be_cleared(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from ruclogin import WrongPasswordError
-
     monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
 
     class Forgetting(StubLoginSession):
@@ -168,37 +171,6 @@ async def test_a_forgotten_password_is_said_to_be_cleared(
         await _keeper(Forgetting({"SESSION": "s"})).check(
             cast(CourseClient, StubClient())
         )
-
-
-async def test_missing_credentials_point_at_this_tools_login(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Not `ruclogin credentials`, which under --config-dir saves elsewhere."""
-    from ruclogin import MissingCredentialsError
-
-    monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
-
-    class NoCredentials(StubLoginSession):
-        async def interactive_login(self, *_args: Any, **_kwargs: Any) -> Any:
-            raise MissingCredentialsError
-
-    with pytest.raises(SessionLostError, match="rucourse login") as caught:
-        await _keeper(NoCredentials({"SESSION": "s"})).check(
-            cast(CourseClient, StubClient())
-        )
-    assert "ruclogin credentials" not in str(caught.value)
-
-
-async def test_a_sign_in_is_told_which_session_was_refused(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """So a session another tool saved meanwhile is taken, not signed over."""
-    login = StubLoginSession({"SESSION": "checked", "token": "checked"})
-    monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
-
-    await _keeper(login).check(cast(CourseClient, StubClient()))
-
-    assert login.rejected == {"SESSION": "checked", "token": "checked"}
 
 
 async def test_renewing_needs_no_check_first(

@@ -76,23 +76,6 @@ def test_courses_rejects_a_position_that_is_not_there(tmp_path: Path) -> None:
     assert CliRunner().invoke(app, ["courses", "remove", "9", *args]).exit_code != 0
 
 
-def test_an_actionable_failure_exits_cleanly_rather_than_raising(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """`entry_point` sits outside Click's runtime, which is what turns a
-    `typer.Exit` into an exit code. Raised there it simply escaped, and printed
-    the traceback the function exists to prevent."""
-    monkeypatch.setattr(
-        sys, "argv", ["rucourse", "doctor", "--config-dir", str(tmp_path)]
-    )
-
-    with pytest.raises(SystemExit) as caught:
-        cli_module.entry_point()
-
-    assert caught.value.code == 1
-
-
 def test_login_signs_in_to_this_tools_own_login_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

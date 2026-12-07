@@ -7,20 +7,6 @@ from rucourse.clock import ServerClock
 from rucourse.outcome import Outcome
 
 
-async def test_course_client_maps_success(httpx_mock: HTTPMock) -> None:
-    httpx_mock.add_response(
-        method="POST",
-        json={"errorCode": "success"},
-    )
-    async with CourseClient(
-        cookies={"SESSION": "session", "token": "token"},
-        headers={"User-Agent": "ua"},
-    ) as client:
-        result = await client.select("Test Course", {"ktmc_name": "Test Course"})
-    assert result.selected is True
-    assert result.resolved is True
-
-
 async def test_a_capture_without_a_user_agent_sends_the_default(
     httpx_mock: HTTPMock,
 ) -> None:
@@ -60,8 +46,10 @@ async def test_responses_feed_the_server_clock(httpx_mock: HTTPMock) -> None:
         headers={"User-Agent": "ua"},
         server_clock=server_clock,
     ) as client:
-        await client.select("Test Course", {"ktmc_name": "Test Course"})
+        result = await client.select("Test Course", {"ktmc_name": "Test Course"})
 
+    assert result.selected is True
+    assert result.resolved is True
     assert server_clock.samples == 1
 
 
