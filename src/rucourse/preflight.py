@@ -13,8 +13,8 @@ from ruclogin import (
     LoginSession,
     SessionState,
     check_cookies_detailed,
-    get_username_and_password,
 )
+from ruclogin.settings import load_settings as load_login_settings
 
 from .course import SEMESTER_FIELD, Course
 from .courses import load_courses
@@ -215,8 +215,8 @@ class PreFlight:
         return findings
 
     def _session_file_findings(self) -> list[Finding]:
-        username, password = get_username_and_password(self.paths.login_paths)
-        saved = bool(username and password)
+        login = load_login_settings(self.paths.login_paths)
+        saved = bool(login.username and login.password)
         return [
             # Without them a session that expires mid-run cannot be renewed.
             Finding(

@@ -329,9 +329,6 @@ class SimulationReport:
     def per_course(self) -> list[tuple[str, int, str]]:
         return self.outcome.per_course
 
-    def requests_for(self, course_name: str) -> list[RequestRecord]:
-        return [record for record in self.requests if record.course_name == course_name]
-
 
 def simulated_courses(names: Sequence[str]) -> list[Course]:
     """Courses in preference order, in a semester the run will not warn about."""
