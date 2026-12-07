@@ -96,6 +96,8 @@ class SessionKeeper:
             await self.renew(client, rejected=cookies)
             return
         else:
+            # Saved by someone else meanwhile, such as `rucourse login`.
+            self._recovered("登录已恢复")
             self.checked_at = self.clock.now()
         client.update_cookies(cookies)
 
@@ -160,12 +162,17 @@ class SessionKeeper:
             return
         finally:
             self.renewing = False
-        if self.failed_after is not None:
-            self.failed_after = None
-            LOGGER.info("重新登录成功，继续运行。")
-            if self.notify is not None:
-                self.notify(Mail("重新登录成功", Tone.GOOD, body=("继续运行。",)))
+        self._recovered("重新登录成功")
         self.checked_at = self.clock.now()
         # The client must be handed the fresh cookies, or re-authenticating is
         # a no-op.
         client.update_cookies(cookies)
+
+    def _recovered(self, title: str) -> None:
+        """End an outage a failed sign-in began, saying so once."""
+        if self.failed_after is None:
+            return
+        self.failed_after = None
+        LOGGER.info("%s，继续运行。", title)
+        if self.notify is not None:
+            self.notify(Mail(title, Tone.GOOD, body=("继续运行。",)))

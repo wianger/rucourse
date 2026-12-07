@@ -226,3 +226,33 @@ async def test_a_session_file_gone_mid_run_is_renewed_without_a_window() -> None
     login = StubLoginSession({})
     await _keeper(login).check(cast(CourseClient, StubClient()))
     assert login.waited_for_a_human is False
+
+
+async def test_a_session_saved_by_someone_else_ends_the_outage(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """After a failed sign-in, `rucourse login` run by hand saves a good
+    session; the next check takes it, and the run says it is back."""
+    told: list[Mail] = []
+
+    class DownSession(StubLoginSession):
+        async def interactive_login(self, *_args: Any, **_kwargs: Any) -> Any:
+            msg = "登录页面打不开"
+            raise TimeoutError(msg)
+
+    keeper = SessionKeeper(
+        login_session=cast(Any, DownSession({"SESSION": "fresh", "token": "fresh"})),
+        dashboard=RunDashboard(Console(), enabled=False),
+        rounds=lambda: 1,
+        notify=told.append,
+    )
+    client = StubClient()
+    await keeper.renew(cast(CourseClient, client))
+    assert keeper.failed_after == 1
+
+    monkeypatch.setattr(session_module, "check_cookies_detailed", always_valid)
+    await keeper.check(cast(CourseClient, client))
+
+    assert keeper.failed_after is None
+    assert [mail.title for mail in told] == ["重新登录没有成功", "登录已恢复"]
+    assert client.cookies == {"SESSION": "fresh", "token": "fresh"}
