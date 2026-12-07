@@ -12,7 +12,7 @@ from typing import Any, cast
 
 import pytest
 from cookie_checks import always_invalid, always_valid, unreachable
-from ruclogin import update_username_and_password
+from ruclogin.credentials import update_username_and_password
 from ruclogin.settings import load_settings as load_login_settings
 
 from rucourse import preflight as preflight_module
