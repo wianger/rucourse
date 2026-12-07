@@ -266,7 +266,6 @@ class PreFlight:
         ]
 
     def _environment_findings(self) -> list[Finding]:
-        writable = os.access(self.paths.log_dir, os.W_OK)
         # A session lasts under two hours, so a night always signs in again,
         # with the browser chosen for ruclogin.
         # The login session has read ruclogin's settings already.
@@ -281,13 +280,6 @@ class PreFlight:
                 severity=Severity.FATAL,
                 detail=browser or f"已安装 playwright 和 {name}",
                 remedy=f"uv run playwright install {name}",
-            ),
-            Finding(
-                name="日志目录",
-                ok=writable,
-                severity=Severity.ADVISORY,
-                detail=str(self.paths.log_dir) + ("" if writable else " 不可写"),
-                remedy="检查目录权限",
             ),
         ]
 
