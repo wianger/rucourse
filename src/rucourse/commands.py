@@ -95,7 +95,7 @@ async def run_night(
     *,
     assume_yes: bool,
     force: bool,
-    dash: RunDashboard | None,
+    dash: RunDashboard,
     stop_time: datetime | None,
     start_time: datetime | None,
 ) -> None:

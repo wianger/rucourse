@@ -6,6 +6,9 @@ from statistics import median
 from timeit import default_timer as timer
 from typing import Protocol
 
+# Enough replies that one slow one cannot move the median far.
+OFFSET_SAMPLES = 9
+
 
 class Clock(Protocol):
     """Every reading of time a run makes, in one place.
@@ -48,9 +51,9 @@ class ServerClock:
     server and local time cannot be mixed up. See ADR-0002.
     """
 
-    def __init__(self, clock: Clock | None = None, samples: int = 9) -> None:
+    def __init__(self, clock: Clock | None = None) -> None:
         self._clock: Clock = clock or SystemClock()
-        self._offsets: deque[float] = deque(maxlen=samples)
+        self._offsets: deque[float] = deque(maxlen=OFFSET_SAMPLES)
 
     def local_time(self) -> float:
         """A raw local wall-clock reading, in epoch seconds, to pair with a Date."""
