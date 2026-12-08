@@ -177,7 +177,12 @@ class CourseClient:
             sent = isinstance(exc, httpx2.TransportError) and not isinstance(
                 exc, never_left
             )
-            return replace(reply, unanswered=sent)
+            if not sent:
+                return reply
+            detail = type(exc).__name__
+            return replace(
+                reply, unanswered=True, message=f"{name} 没有收到回复（{detail}）"
+            )
         lost = _session_lost_reason(response)
         if lost is not None:
             # See ADR-0005.
@@ -211,7 +216,8 @@ def _session_lost_reason(response: httpx2.Response) -> str | None:
 def _failure_code(error: Exception) -> str:
     """Name the failure without claiming more than we know.
 
-    Only a transport error means the request never reached the server.
+    A transport error means no answer came from the server; the request
+    itself may or may not have reached it.
     """
     if isinstance(error, httpx2.HTTPStatusError):
         return f"{SERVER_ERROR_PREFIX}{error.response.status_code}"

@@ -185,3 +185,5 @@ async def test_a_network_failure_is_sent_once_and_says_if_it_may_have_arrived(
     assert reply.outcome is Outcome.UNDELIVERED
     assert reply.status == f"网络：{type(error).__name__}"
     assert reply.unanswered is unanswered
+    said = "没有收到回复" if unanswered else "没有送达"
+    assert said in reply.message

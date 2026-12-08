@@ -112,7 +112,9 @@ it was already taken, or its category quota is spent.
 _Avoid_: terminal, done, finished, complete
 
 **Undelivered**:
-The request never reached the academic system. Distinct from refused, because
+No answer came from the academic system: the request never left, or it may have
+arrived and its reply was lost -- which could still have won the seat. Distinct
+from refused, because
 blaming the university for a local network fault sends the user tuning the wrong
 setting.
 _Avoid_: transport error, failed, rejected

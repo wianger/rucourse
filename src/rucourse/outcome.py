@@ -42,7 +42,8 @@ class Outcome(Enum):
     REFUSED = "被拒绝"
     """The academic system received the request and declined it."""
     UNDELIVERED = "没送达"
-    """The request never reached the academic system."""
+    """No answer came from the academic system: the request never left, or its
+    reply was lost on the way back (see `Reply.unanswered`)."""
     SESSION_LOST = "登录失效"
     """The Session is gone; every request until a fresh sign-in says the same.
     Not a refusal. See ADR-0005."""
@@ -132,8 +133,8 @@ def read_reply(
 ) -> Reply:
     """Read one reply -- or one synthesised failure -- as a single Outcome.
 
-    A transport failure never reached the academic system, while an HTTP status
-    came from it; the two must not be confused.
+    A transport failure brought no answer from the academic system, while an
+    HTTP status came from it; the two must not be confused.
     """
     error_code = str(response.get("errorCode", "unknown"))
     if error_code.startswith(TRANSPORT_ERROR_PREFIX):
