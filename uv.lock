@@ -758,7 +758,7 @@ wheels = [
 [[package]]
 name = "ruclogin"
 version = "1.0.0a3"
-source = { git = "https://github.com/wianger/ruclogin#3320e7b453ecbece6262e8fffa28028757e3684f" }
+source = { git = "https://github.com/wianger/ruclogin#5bae8f748085d558bccc347f0fcc41c629cee46b" }
 dependencies = [
     { name = "ddddocr" },
     { name = "filelock" },
