@@ -6,7 +6,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol, cast
 
-import typer
 from playwright.async_api import (
     Browser,
     BrowserType,
@@ -258,9 +257,10 @@ async def collect_courses_async(
     # Validate before writing: otherwise a run that captured nothing would
     # truncate an existing courses.json to [].
     if not collector.payloads and not collector.headers:
-        raise typer.BadParameter(
+        msg = (
             f"没有抓到选课请求，请确认点的是选课按钮本身。未改动：{paths.courses_file}"
         )
+        raise ValueError(msg)
     saved = merged_list(
         [c.payload for c in previous], collector.payloads, replace=replace, voice=voice
     )
