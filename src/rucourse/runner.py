@@ -10,7 +10,7 @@ from ruclogin import ConsoleVoice, LoginSession
 from .client import CourseClient
 from .clock import Clock, ServerClock, SystemClock
 from .closure import Closure
-from .course import Course, renumber
+from .course import Course
 from .courses import load_courses, load_headers, save_courses
 from .interlude import Interlude
 from .ledger import Ledger
@@ -279,4 +279,4 @@ class CourseRunner:
     def _forget(self, won: Course) -> None:
         """Drop a won course from the saved list; a spent quota stays, for later."""
         kept = [c for c in load_courses(self.paths) if c.payload != won.payload]
-        save_courses(self.paths, renumber(kept))
+        save_courses(self.paths, kept)

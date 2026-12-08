@@ -6,7 +6,7 @@ from typing import Any, cast
 from ruclogin.paths import write_atomically
 
 from .client import filter_headers
-from .course import Course, renumber
+from .course import Course
 from .paths import CoursePaths
 
 LOGGER = logging.getLogger("rucourse")
@@ -55,7 +55,7 @@ def remove_course(paths: CoursePaths, position: int) -> Course:
         msg = f"第 {position} 位没有课程。"
         raise ValueError(msg)
     dropped = entries.pop(position - 1)
-    save_courses(paths, renumber(entries))
+    save_courses(paths, entries)
     return dropped
 
 

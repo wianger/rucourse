@@ -1,6 +1,6 @@
 import logging
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from .semesters import code2semester
@@ -48,10 +48,3 @@ class Course:
     def row(self) -> int:
         """Position as the CLI shows it, counting from 1."""
         return self.position + 1
-
-
-def renumber(courses: Sequence[Course]) -> list[Course]:
-    """Re-rank a list, so no Course carries a stale position."""
-    return [
-        replace(course, position=position) for position, course in enumerate(courses)
-    ]
