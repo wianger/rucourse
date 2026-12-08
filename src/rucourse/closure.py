@@ -5,7 +5,7 @@ from datetime import datetime
 from .client import CourseClient
 from .clock import Clock
 from .course import Course
-from .outcome import Reply
+from .outcome import Outcome, Reply
 from .window import RoundWindow
 
 LOGGER = logging.getLogger("rucourse")
@@ -56,7 +56,8 @@ class Closure:
                 # A real request, so a real reply: a probe that wins a seat is
                 # still a seat.
                 on_reply(reply)
-                if not is_not_found(reply):
+                # A probe that never arrived was not answered either.
+                if not is_not_found(reply) and reply.outcome is not Outcome.UNDELIVERED:
                     LOGGER.info("教务系统恢复了（%s）。", reply.status)
                     return
         finally:

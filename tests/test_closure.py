@@ -24,13 +24,19 @@ NO_SEATS = "eywxt.save.stuLimit.error"
 class NightClient:
     """Answers "not found" until a given moment, then like a real system."""
 
-    def __init__(self, clock: FakeClock, *, open_from: float | None = None) -> None:
+    def __init__(
+        self, clock: FakeClock, *, open_from: float | None = None, lost: int = 0
+    ) -> None:
         self.clock = clock
         self.open_from = open_from
+        self.lost = lost
+        """How many of the first probes never arrive."""
         self.sent_at: list[float] = []
 
     async def select(self, name: str, _payload: dict[str, Any]) -> Any:
         self.sent_at.append(self.clock.elapsed)
+        if len(self.sent_at) <= self.lost:
+            return read_reply(name, {"errorCode": "transport_error:ConnectError"})
         closed = self.open_from is None or self.clock.elapsed < self.open_from
         return read_reply(name, {"errorCode": NOT_FOUND if closed else NO_SEATS})
 
@@ -66,6 +72,20 @@ async def test_a_closure_is_probed_once_a_mark_until_the_system_reopens() -> Non
     assert all(reply.error_code == NOT_FOUND for reply in replies[:-1])
     assert replies[-1].error_code == NO_SEATS
     assert closure.closed is False
+
+
+async def test_a_probe_that_never_arrived_does_not_end_a_closure() -> None:
+    """Otherwise a blip on the network sends a whole Round at a closed system."""
+    clock = FakeClock(LATE)
+    closure, replies = _closure(clock)
+    client = NightClient(clock, open_from=6.5 * 3600, lost=1)
+
+    await clock.run(
+        closure.wait(cast(CourseClient, client), _course(), on_reply=replies.append)
+    )
+
+    assert clock.now() == datetime(2026, 9, 12, 6, 0, 0)
+    assert len(client.sent_at) == 78
 
 
 async def test_the_stop_time_still_ends_a_run_in_closure() -> None:
