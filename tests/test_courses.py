@@ -30,10 +30,13 @@ def test_missing_course_file_reads_as_empty(tmp_path: Path) -> None:
     assert load_courses(_paths(tmp_path)) == []
 
 
-def test_malformed_course_file_is_reported_not_ignored(tmp_path: Path) -> None:
+@pytest.mark.parametrize("data", [{"not": "a list"}, [None, {"ktmc_name": "算法"}]])
+def test_malformed_course_file_is_reported_not_ignored(
+    tmp_path: Path, data: object
+) -> None:
     paths = _paths(tmp_path)
-    paths.courses_file.write_text(json.dumps({"not": "a list"}), encoding="utf-8")
-    with pytest.raises(ValueError, match="应为 JSON 数组"):
+    paths.courses_file.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="应为课程组成的 JSON 数组"):
         load_courses(paths)
 
 
@@ -70,7 +73,7 @@ def test_a_corrupt_course_file_names_itself_and_the_remedy(tmp_path: Path) -> No
     with pytest.raises(ValueError, match="格式有误") as caught:
         load_courses(paths)
     assert str(paths.courses_file) in str(caught.value)
-    assert "rucourse collect" in str(caught.value)
+    assert "rucourse collect --replace" in str(caught.value)
 
 
 def test_saving_leaves_no_scratch_file_behind(tmp_path: Path) -> None:

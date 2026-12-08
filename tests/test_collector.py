@@ -262,14 +262,26 @@ async def test_a_stale_period_falls_back_to_the_selection_centre() -> None:
     assert page.went_to == [DIRECT_URL, SELECTION_PAGE_URL]
 
 
+@pytest.mark.parametrize(
+    ("saved", "replace", "opens"),
+    [
+        (json.dumps([PERIOD]), False, PERIOD),
+        # A broken list is what --replace is for: it must not refuse to start.
+        ("[{", True, None),
+    ],
+)
 async def test_collect_opens_the_selection_page_from_the_last_capture(
-    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    saved: str,
+    replace: bool,
+    opens: Any,
 ) -> None:
     """The opener existed, with tests, and was never called: collect went to
     the index every time."""
     paths = CoursePaths.create(tmp_path)
     paths.ensure()
-    paths.courses_file.write_text(json.dumps([PERIOD]), encoding="utf-8")
+    paths.courses_file.write_text(saved, encoding="utf-8")
     opened: list[Any] = []
 
     async def fake_open(page: Any, voice: Any, *, previous: Any = None) -> None:
@@ -320,9 +332,9 @@ async def test_collect_opens_the_selection_page_from_the_last_capture(
     monkeypatch.setattr(collector_module, "open_the_selection_page", fake_open)
 
     with pytest.raises(_StopCollectingError):
-        await collect_courses_async(paths=paths)
+        await collect_courses_async(paths=paths, replace=replace)
 
-    assert opened == [PERIOD]
+    assert opened == [opens]
 
 
 def test_a_capture_is_saved_owner_only_and_keeps_headers_it_did_not_get(

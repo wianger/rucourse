@@ -219,7 +219,13 @@ async def collect_courses_async(
     login = LoginSession(paths=paths.login_paths, voice=voice)
     await login.ensure_session(DOMAIN)
     state_path = paths.login_paths.storage_state_path(DOMAIN)
-    previous = load_courses(paths)
+    try:
+        previous = load_courses(paths)
+    except ValueError:
+        # A list beyond reading is what --replace is for.
+        if not replace:
+            raise
+        previous = []
     collector = CourseCollector(
         voice=voice, known=[] if replace else [c.payload for c in previous]
     )

@@ -23,17 +23,21 @@ def load_courses(paths: CoursePaths) -> list[Course]:
         # to know which file, and that re-capturing replaces it.
         msg = (
             f"课程列表 {paths.courses_file} 格式有误（{exc}），"
-            "请重新运行 `rucourse collect`。"
+            "请运行 `rucourse collect --replace` 重新抓取。"
         )
         raise ValueError(msg) from None
-    if not isinstance(data, list):
-        msg = f"课程列表格式有误（应为 JSON 数组）：{paths.courses_file}"
+    # Every entry a course: one skipped would shift the numbers `courses
+    # remove` goes by.
+    items = cast(list[object], data) if isinstance(data, list) else None
+    if items is None or not all(isinstance(item, dict) for item in items):
+        msg = (
+            f"课程列表 {paths.courses_file} 格式有误（应为课程组成的 JSON 数组），"
+            "请运行 `rucourse collect --replace` 重新抓取。"
+        )
         raise ValueError(msg)
-    items = cast(list[object], data)
     return [
         Course.from_payload(cast(Mapping[str, Any], item), position)
         for position, item in enumerate(items)
-        if isinstance(item, dict)
     ]
 
 
