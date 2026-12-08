@@ -1,5 +1,4 @@
 import json
-import logging
 import os
 import sys
 from dataclasses import dataclass
@@ -21,8 +20,6 @@ from .paths import CoursePaths
 from .semesters import selectable_code
 from .session import DOMAIN
 from .settings import CourseSettings
-
-LOGGER = logging.getLogger("rucourse")
 
 
 class Severity(Enum):
