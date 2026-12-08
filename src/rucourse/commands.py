@@ -9,6 +9,7 @@ import typer
 from rich.console import Console
 from rich.markup import escape
 from rich.text import Text
+from ruclogin import MissingCredentialsError, WrongPasswordError
 
 from .paths import CoursePaths
 from .preflight import PreFlight
@@ -47,6 +48,9 @@ def run_async[T](coro: Coroutine[Any, Any, T]) -> T:
 def print_error(error: BaseException | str) -> None:
     """An error as it is: its text may hold brackets that are not markup."""
     console.print(Text(str(error), style="red"))
+    # ruclogin says what to do; which command does it here is ours to say.
+    if isinstance(error, (MissingCredentialsError, WrongPasswordError)):
+        console.print("请运行 `rucourse login` 保存学号和密码。")
 
 
 def parse_clock_time(value: str | None, flag: str) -> datetime | None:

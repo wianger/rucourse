@@ -6,8 +6,10 @@ from io import StringIO
 import pytest
 import typer
 from rich.console import Console
+from ruclogin import WrongPasswordError
 
-from rucourse.commands import check_order, parse_clock_time, run_async
+from rucourse import commands as commands_module
+from rucourse.commands import check_order, parse_clock_time, print_error, run_async
 from rucourse.present import confirm_the_risk
 
 # A full date the tests can rely on being ahead, whenever they run.
@@ -62,3 +64,15 @@ def test_declining_the_risk_is_not_a_failure(
     with pytest.raises(typer.Exit) as caught:
         run_async(ask())
     assert caught.value.exit_code == code
+
+
+def test_a_wrong_password_is_answered_with_this_tools_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ruclogin's own command would save the password where --config-dir does
+    not look; `rucourse login` saves it here."""
+    out = StringIO()
+    monkeypatch.setattr(commands_module, "console", Console(file=out, width=200))
+    print_error(WrongPasswordError())
+    assert "rucourse login" in out.getvalue()
+    assert "ruclogin" not in out.getvalue()
