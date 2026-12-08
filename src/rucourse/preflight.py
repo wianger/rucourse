@@ -265,7 +265,7 @@ class PreFlight:
                 name="浏览器",
                 ok=browser is None,
                 severity=Severity.FATAL,
-                detail=browser or f"已安装 playwright 和 {name}",
+                detail=browser or f"已下载 {name}",
                 remedy=f"uv run playwright install {name}",
             ),
         ]

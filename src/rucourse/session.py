@@ -57,7 +57,7 @@ class SessionKeeper:
         or captcha that failed it is unlikely to be different seconds on. One
         try per Interlude, counted in Rounds rather than minutes, so a few
         seconds either way never skip one."""
-        # The dashboard's clock, not a fourth parameter: the time a check
+        # The dashboard's clock, not another parameter: the time a check
         # happened is shown on the same screen, so it is read on that clock.
         self.clock = dashboard.clock
         self.checked_at: datetime | None = None
