@@ -47,8 +47,9 @@ verbosity at construction and make the mistake unspellable.
 reading with a `Date` header, and it returns wall-clock epoch seconds rather
 than a monotonic value on purpose: it is being compared against the server's
 wall clock. It belongs to the class whose whole job is that comparison. The
-only other crossing is the dashboard's next Mark, shown in local time by taking
-the measured offset off the server-clock Mark.
+other crossings: the dashboard's next Mark, shown in local time by taking the
+measured offset off the server-clock Mark; and the end of a `--from` hold, a
+Local-clock deadline brought forward by however far the server runs ahead.
 
 `FakeClock` advances only when every task in the run is parked on it. That
 holds only while all waiting goes through the clock: an `asyncio.wait_for`

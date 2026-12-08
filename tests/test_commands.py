@@ -18,11 +18,10 @@ def test_until_accepts_a_bare_time_and_a_full_timestamp() -> None:
     assert parse_clock_time(f"{NEXT_YEAR}-01-02 08:30", "--until") == datetime(
         NEXT_YEAR, 1, 2, 8, 30
     )
-    soon = parse_clock_time("23:59", "--until")
-    assert soon is not None
-    assert soon > datetime.now()
-    # A time that has already passed today means the coming one.
-    assert soon - datetime.now() < timedelta(days=1)
+    # Midnight has passed today, so it means the coming one: tomorrow's.
+    midnight = parse_clock_time("00:00", "--until")
+    assert midnight is not None
+    assert midnight.date() == (datetime.now() + timedelta(days=1)).date()
 
 
 def test_until_refuses_a_date_already_past() -> None:
