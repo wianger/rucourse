@@ -4,10 +4,10 @@ import os
 import sys
 from dataclasses import dataclass
 from enum import Enum
-from importlib.util import find_spec
 from pathlib import Path
 from typing import cast
 
+import playwright
 from ruclogin import (
     LoginSession,
     SessionState,
@@ -76,10 +76,6 @@ def _browser_state(browser: str) -> str | None:
     Read from the files, not by starting Playwright: its sync API refuses to
     run inside an event loop, and a run's pre-flight is inside one.
     """
-    if find_spec("playwright") is None:
-        return "没有安装 playwright，运行中需要重新登录时会失败"
-    import playwright
-
     manifest = Path(playwright.__file__).parent / "driver" / "package" / "browsers.json"
     try:
         listed = cast(
