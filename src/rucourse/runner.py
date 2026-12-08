@@ -151,7 +151,6 @@ class CourseRunner:
             else:
                 self._stop_reason = "意外错误"
                 self._error = f"运行因错误停止：{exc!r}"
-            LOGGER.error(self._error)
             raise
         finally:
             screen.cancel()
