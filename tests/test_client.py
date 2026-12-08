@@ -64,7 +64,7 @@ async def test_an_http_error_is_reported_as_the_server_refusing(
     ) as client:
         result = await client.select("Test Course", {"ktmc_name": "Test Course"})
 
-    assert result.outcome is not Outcome.UNDELIVERED
+    assert result.outcome is Outcome.REFUSED
     assert result.status == "HTTP 503"
     assert len(httpx_mock.get_requests()) == 1  # sent once, never retried
 

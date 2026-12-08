@@ -3,11 +3,10 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
-from driving import drive
+from driving import StubClient, drive
 from fake_clock import FakeClock
 
 from rucourse.course import Course
-from rucourse.outcome import read_reply
 from rucourse.runner import RunOutcome
 from rucourse.settings import CourseSettings
 from rucourse.window import LASTS, OPENS_BEFORE_MARK
@@ -15,30 +14,17 @@ from rucourse.window import LASTS, OPENS_BEFORE_MARK
 BASE = datetime(2026, 7, 27, 15, 0, 0)
 
 
-class RecordingClient:
+class RecordingClient(StubClient):
     """Answers instantly and remembers when each request was sent."""
 
     def __init__(self, clock: FakeClock, *, succeed_after: int) -> None:
+        super().__init__(succeed_after=succeed_after)
         self.clock = clock
-        self.succeed_after = succeed_after
         self.sent_at: list[float] = []
-        self.attempts: dict[str, int] = {}
 
     async def select(self, name: str, _payload: dict[str, Any]) -> Any:
         self.sent_at.append(self.clock.elapsed)
-        self.attempts[name] = self.attempts.get(name, 0) + 1
-        code = (
-            "success"
-            if self.attempts[name] >= self.succeed_after
-            else "eywxt.save.stuLimit.error"
-        )
-        return read_reply(name, {"errorCode": code})
-
-    def update_cookies(self, cookies: dict[str, str]) -> None:
-        del cookies
-
-    async def read_clock(self) -> None:
-        return None
+        return await super().select(name, _payload)
 
 
 @pytest.fixture

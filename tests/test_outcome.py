@@ -38,32 +38,13 @@ def test_an_unknown_code_is_unrecognised() -> None:
     assert reply.resolved is False
 
 
-def test_a_request_that_never_arrived_is_undelivered() -> None:
-    """It was not refused: nobody at the university ever saw it."""
-    reply = _classify("transport_error:ConnectTimeout")
-    assert reply.outcome is Outcome.UNDELIVERED
-    assert reply.status == "网络：ConnectTimeout"
-
-
-def test_an_http_status_is_refused_not_undelivered() -> None:
-    """It reached the server; saying otherwise sends the user to check the wifi."""
-    reply = _classify("server_error:503")
-    assert reply.outcome is Outcome.REFUSED
-    assert reply.status == "HTTP 503"
-
-
-def test_a_busy_server_is_refused_not_undelivered() -> None:
-    """The request arrived and was declined, which is what Refused means --
-    not Unrecognised, which would send the reader looking for a reply we
-    failed to understand."""
-    reply = _classify("服务器繁忙，请稍后再试！")
-    assert reply.outcome is Outcome.REFUSED
-    assert reply.status == "服务器繁忙"
-
-
 def test_every_refusal_the_system_speaks_is_recognised() -> None:
-    for code in REFUSAL_LABELS:
-        assert _classify(code).outcome is Outcome.REFUSED
+    """Arrived and declined, which is what Refused means -- not Unrecognised,
+    which would send the reader looking for a reply we failed to understand."""
+    for code, label in REFUSAL_LABELS.items():
+        reply = _classify(code)
+        assert reply.outcome is Outcome.REFUSED
+        assert reply.status == label
 
 
 def test_the_end_of_selection_is_its_own_outcome() -> None:
