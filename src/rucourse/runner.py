@@ -122,6 +122,7 @@ class CourseRunner:
         if not self.pending:
             msg = "课程列表是空的，请先运行 `rucourse collect`。"
             raise ValueError(msg)
+        self.ledger.expect(self.pending)
         # The rest of the list's checks are the pre-flight's, which --force
         # can overrule; repeating them here would not let it.
         headers = load_headers(self.paths)

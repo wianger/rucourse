@@ -52,6 +52,13 @@ class Ledger:
         self._unanswered: set[int] = set()
         """Courses with a request whose answer was lost on the way back."""
 
+    def expect(self, courses: list[Course]) -> None:
+        """A row for every course from the start, in preference order."""
+        for course in courses:
+            self.courses.setdefault(
+                course.position, CourseTally(course.position, course.name)
+            )
+
     def start_round(self) -> None:
         self.rounds += 1
         self._round.clear()

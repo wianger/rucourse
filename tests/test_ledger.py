@@ -76,3 +76,16 @@ def test_two_sections_of_one_course_are_each_won() -> None:
     assert ledger.record_reply(COURSE, success).won
     assert not ledger.record_reply(COURSE, success).won
     assert ledger.record_reply(second, success).won
+
+
+def test_every_course_has_a_row_before_any_reply() -> None:
+    """A run held until morning shows its list, in preference order, all night."""
+    second = Course.from_payload({"ktmc_name": "编译", "jczy013id": "2026-2027-1"}, 1)
+    ledger = Ledger()
+    ledger.expect([COURSE, second])
+    ledger.start_round()
+    ledger.record_reply(second, read_reply("编译", {"errorCode": FULL}))
+    assert [(name, sent) for name, sent, _ in ledger.per_course()] == [
+        ("算法", 0),
+        ("编译", 1),
+    ]
