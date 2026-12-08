@@ -25,6 +25,7 @@ from rucourse.runner import CourseRunner
 from rucourse.session import SessionKeeper
 from rucourse.settings import CourseSettings
 from rucourse.ui import RunDashboard
+from rucourse.window import Phase
 
 SETTINGS = CourseSettings()
 
@@ -202,6 +203,14 @@ async def test_a_lost_session_inside_a_round_is_renewed_at_once(
     # One reply proved it; nothing more was sent on the dead session.
     assert client.replies == ["session_lost:HTTP 401", "success"]
     assert outcome.pending == []
+
+
+def test_a_lost_session_stops_the_round_not_the_run(tmp_path: Path) -> None:
+    """The screen must not say the night is over while it signs in again."""
+    runner = _runner(tmp_path)
+    runner.ledger.session_lost = True
+    assert not runner._sending()
+    assert runner.phase() is not Phase.FINISHED
 
 
 async def test_a_won_course_leaves_the_list_on_disk(tmp_path: Path) -> None:

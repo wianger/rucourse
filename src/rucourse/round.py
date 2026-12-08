@@ -7,7 +7,6 @@ from .client import CourseClient
 from .course import Course
 from .outcome import Reply
 from .pacing import RateLimiter
-from .window import Phase
 
 LOGGER = logging.getLogger("rucourse")
 
@@ -25,12 +24,12 @@ class Round:
         *,
         client: CourseClient,
         limiter: RateLimiter,
-        phase: Callable[[], Phase],
+        sending: Callable[[], bool],
         on_reply: Callable[[Reply, Course, list[Course]], None],
     ) -> None:
         self.client = client
         self.limiter = limiter
-        self.phase = phase
+        self.sending = sending
         self.on_reply = on_reply
         self.sent = 0
         """Requests launched during the last round."""
@@ -41,9 +40,9 @@ class Round:
         self.sent = 0
         requests: list[asyncio.Task[None]] = []
         try:
-            while courses and self.phase() is Phase.SENDING:
+            while courses and self.sending():
                 await self.limiter.wait()
-                if not courses or self.phase() is not Phase.SENDING:
+                if not courses or not self.sending():
                     break  # the wait for the pacer outlasted the window
                 # Whichever was asked for least: a rotating index would skip a
                 # course whenever another one is removed mid-round.

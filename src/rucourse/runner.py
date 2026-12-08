@@ -165,7 +165,7 @@ class CourseRunner:
         round_ = Round(
             client=client,
             limiter=self.limiter,
-            phase=self.phase,
+            sending=self._sending,
             on_reply=self._handle_reply,
         )
         if self.start_time is not None:
@@ -216,13 +216,12 @@ class CourseRunner:
             error=self._error,
         )
 
+    def _sending(self) -> bool:
+        """A lost session ends the round, not the run: it signs in again."""
+        return not self.ledger.session_lost and self.phase() is Phase.SENDING
+
     def phase(self) -> Phase:
-        if (
-            self._finished
-            or self.ledger.session_lost
-            or self.ledger.selection_over
-            or self._past_stop_time()
-        ):
+        if self._finished or self.ledger.selection_over or self._past_stop_time():
             return Phase.FINISHED
         return Phase.INTERLUDE if self.interlude.holding_for else self.window.phase()
 

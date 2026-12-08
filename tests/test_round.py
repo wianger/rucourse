@@ -7,7 +7,6 @@ from rucourse.course import Course
 from rucourse.outcome import Reply, read_reply
 from rucourse.pacing import RateLimiter
 from rucourse.round import Round
-from rucourse.window import Phase
 
 
 def _courses(count: int) -> list[Course]:
@@ -36,19 +35,19 @@ def _ignore(_reply: Reply, _course: Course, _courses: list[Course]) -> None:
     """What a reply means is the runner's to say; a Round only sends."""
 
 
-def _round(client: SlowClient, phase: Callable[[], Phase]) -> Round:
+def _round(client: SlowClient, sending: Callable[[], bool]) -> Round:
     return Round(
         client=cast(CourseClient, client),
         limiter=RateLimiter(1000),
-        phase=phase,
+        sending=sending,
         on_reply=_ignore,
     )
 
 
-def _open_for(launches: int) -> Callable[[], Phase]:
-    """The phase is read twice per launch: before and after the pacer."""
-    phases = iter([Phase.SENDING] * (2 * launches) + [Phase.INTERLUDE] * 100)
-    return lambda: next(phases)
+def _open_for(launches: int) -> Callable[[], bool]:
+    """Asked twice per launch: before and after the pacer."""
+    answers = iter([True] * (2 * launches) + [False] * 100)
+    return lambda: next(answers)
 
 
 async def test_a_round_stops_when_the_window_closes() -> None:
@@ -56,12 +55,6 @@ async def test_a_round_stops_when_the_window_closes() -> None:
     client.gate.set()
     await _round(client, _open_for(3)).run(_courses(2))
     assert len(client.sent) == 3
-
-
-async def test_a_round_stops_when_the_run_is_over() -> None:
-    client = SlowClient()
-    await _round(client, lambda: Phase.FINISHED).run(_courses(2))
-    assert client.sent == []
 
 
 async def test_a_round_waits_for_what_it_launched() -> None:
@@ -84,8 +77,7 @@ async def test_requests_are_shared_equally_when_a_course_is_removed() -> None:
     client = SlowClient()
     client.gate.set()
     courses = _courses(3)
-    phase = _open_for(7)
-    round_ = _round(client, phase)
+    round_ = _round(client, _open_for(7))
 
     def remove_one(_reply: Reply, course: Course, courses: list[Course]) -> None:
         if course.position == 0 and course in courses:
