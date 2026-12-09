@@ -4,7 +4,12 @@ import pytest
 from cookie_checks import always_invalid, always_valid, unreachable
 from driving import StubClient
 from rich.console import Console
-from ruclogin import AccountLockedError, MissingCredentialsError, WrongPasswordError
+from ruclogin import (
+    AccountLockedError,
+    BrowserMissingError,
+    MissingCredentialsError,
+    WrongPasswordError,
+)
 
 from rucourse import session as session_module
 from rucourse.client import CourseClient
@@ -158,6 +163,23 @@ async def test_a_sign_in_only_a_person_can_fix_ends_the_run(
     # One piece of advice, for this tool's own login directory: not
     # `ruclogin credentials`, which under --config-dir saves elsewhere.
     assert "ruclogin" not in str(caught.value)
+
+
+async def test_a_missing_browser_ends_the_run_with_how_to_get_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Retrying every Interlude until the Stop time cannot download it."""
+    monkeypatch.setattr(session_module, "check_cookies_detailed", always_invalid)
+
+    class BrowserlessSession(StubLoginSession):
+        async def interactive_login(self, *_args: Any, **_kwargs: Any) -> Any:
+            msg = "请先运行 `playwright install chromium`。"
+            raise BrowserMissingError(msg)
+
+    with pytest.raises(SessionLostError, match="playwright install chromium"):
+        await _keeper(BrowserlessSession({"SESSION": "s"})).check(
+            cast(CourseClient, StubClient())
+        )
 
 
 async def test_a_forgotten_password_is_said_to_be_cleared(

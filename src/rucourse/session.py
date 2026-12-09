@@ -4,6 +4,7 @@ from datetime import datetime
 
 from ruclogin import (
     AccountLockedError,
+    BrowserMissingError,
     LoginSession,
     MissingCredentialsError,
     SessionState,
@@ -22,7 +23,8 @@ DOMAIN = "jw"
 
 class SessionLostError(RuntimeError):
     """The session is gone and no sign-in can bring it back without a person:
-    no saved password, a wrong one, or a locked account.
+    no saved password, a wrong one, a locked account, or no browser to sign in
+    with.
 
     Raised rather than logged: every later request would be refused. A sign-in
     that merely did not finish is not this; it is tried again later.
@@ -133,6 +135,10 @@ class SessionKeeper:
                 f"登录已失效，重新登录没有成功：{exc}。"
                 "请运行 `rucourse login` 后重新开始。"
             )
+            raise SessionLostError(msg) from exc
+        except BrowserMissingError as exc:
+            # No number of retries downloads a browser; the message says how.
+            msg = f"登录已失效，重新登录没有成功：{exc}装好后重新开始。"
             raise SessionLostError(msg) from exc
         except (TimeoutError, RuntimeError, OSError) as exc:
             first = self.failed_after is None

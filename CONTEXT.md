@@ -159,7 +159,7 @@ suspected from a check between Rounds. Answered by signing in again at once,
 without a person, because every request until then is wasted. A sign-in that
 merely did not finish is tried again after the next Round, until the Stop time;
 the run ends only when no sign-in can succeed without a person: no saved
-password, a wrong one, or a locked account.
+password, a wrong one, a locked account, or no browser downloaded.
 _Avoid_: logout, timeout, auth failure
 
 **Semester code**:
