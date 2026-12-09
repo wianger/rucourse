@@ -41,7 +41,7 @@ class Outcome(Enum):
     """Seats exist, but the shared category quota is spent."""
     REFUSED = "被拒绝"
     """The academic system received the request and declined it."""
-    UNDELIVERED = "没送达"
+    UNDELIVERED = "没回复"
     """No answer came from the academic system: the request never left, or its
     reply was lost on the way back (see `Reply.unanswered`)."""
     SESSION_LOST = "登录失效"
@@ -110,7 +110,7 @@ def _undelivered(name: str, error_code: str, response: dict[str, Any]) -> Reply:
         outcome=Outcome.UNDELIVERED,
         error_code=error_code,
         response=response,
-        message=f"{name} 的请求没有送达服务器（{detail}）",
+        message=f"{name} 没有收到回复（{detail}）",
         status=f"网络：{detail}",
     )
 

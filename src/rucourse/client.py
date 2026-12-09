@@ -177,12 +177,7 @@ class CourseClient:
             sent = isinstance(exc, httpx2.TransportError) and not isinstance(
                 exc, never_left
             )
-            if not sent:
-                return reply
-            detail = type(exc).__name__
-            return replace(
-                reply, unanswered=True, message=f"{name} 没有收到回复（{detail}）"
-            )
+            return replace(reply, unanswered=sent)
         lost = _session_lost_reason(response)
         if lost is not None:
             # See ADR-0005.
