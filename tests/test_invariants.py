@@ -293,7 +293,7 @@ async def test_the_stop_time_is_honoured(
 
 
 @PROPERTY
-@given(scenario=scenarios())
+@given(scenario=scenarios(release_fraction=0.25))
 async def test_a_resolved_course_is_left_alone(
     scenario: Scenario,
     tmp_path: Path,
