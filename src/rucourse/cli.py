@@ -37,7 +37,7 @@ ConfigDir = Annotated[
     typer.Option(
         "--config-dir",
         envvar="RUCOURSE_CONFIG_DIR",
-        help="使用单独的状态目录。",
+        help="使用单独的配置和状态目录。",
     ),
 ]
 
